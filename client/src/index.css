@@ -285,6 +285,44 @@
   transform: translateY(-2px);
   box-shadow: 0 6px 18px rgba(20, 43, 69, .07);
 }
+/* Header nav customization — NavBlock sets --hf-* vars from block content;
+   the defaults below reproduce the original theme look exactly, so nothing
+   changes until the header editor's Menu/Dropdown colors are set. */
+.public-site .hf-nav .public-nav-link {
+  color: var(--hf-m-text, hsl(var(--text-muted)));
+  background: var(--hf-m-bg, transparent);
+}
+.public-site .hf-nav .public-nav-link:hover {
+  color: var(--hf-m-hover, hsl(var(--text-base)));
+  border-color: var(--hf-m-hover, hsl(var(--primary)));
+  background: var(--hf-m-bg, transparent);
+}
+.public-site .hf-nav .public-nav-link.hf-active {
+  color: var(--hf-m-active, hsl(var(--text-base)));
+  border-color: var(--hf-m-active, hsl(var(--primary)));
+  background: var(--hf-m-bg, transparent);
+}
+.public-site .hf-nav .hf-dd-panel {
+  background: var(--hf-dd-bg, hsl(var(--surface)));
+}
+.public-site .hf-nav .hf-dd-link {
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+}
+.public-site .hf-nav .hf-dd-link:hover {
+  color: var(--hf-dd-hover, hsl(var(--primary)));
+  background: hsl(var(--surface-raised));
+}
+.public-site .hf-nav .hf-dd-link.hf-active {
+  color: var(--hf-dd-active, hsl(var(--primary)));
+}
+.public-site .hf-nav .hf-cta {
+  background: var(--hf-cta-bg, hsl(var(--primary)));
+  color: var(--hf-cta-text, hsl(var(--primary-foreground)));
+  border-color: var(--hf-cta-bg, hsl(var(--primary)));
+}
+.public-site .hf-nav .hf-cta:hover {
+  background: var(--hf-cta-bg, hsl(var(--primary-hover)));
+}
 .public-site .public-footer {
   background: hsl(var(--background));
   border-color: hsl(var(--border));

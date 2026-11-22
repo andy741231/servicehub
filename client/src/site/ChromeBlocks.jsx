@@ -67,14 +67,30 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
     return currentPath.startsWith(href);
   };
 
-  const drawerLink = (item, className, key) => (
-    <a key={key} href={item.href || '#'} className={className} onClick={(e) => { if (edit) e.preventDefault(); setMobileOpen(false); }}>
+  const drawerLink = (item, active, className, key) => (
+    <a key={key} href={item.href || '#'} className={`hf-dd-link ${active ? 'hf-active' : ''} ${className}`} onClick={(e) => { if (edit) e.preventDefault(); setMobileOpen(false); }}>
       {item.label}
     </a>
   );
 
+  // Menu/dropdown/CTA colors live on content and arrive as --hf-* CSS vars
+  // (see index.css .hf-nav rules — unset vars fall back to the theme look).
+  const m = c?.menu || {};
+  const dd = c?.dropdown || {};
+  const vars = {};
+  if (m.text) vars['--hf-m-text'] = m.text;
+  if (m.background) vars['--hf-m-bg'] = m.background;
+  if (m.active) vars['--hf-m-active'] = m.active;
+  if (m.hover) vars['--hf-m-hover'] = m.hover;
+  if (dd.text) vars['--hf-dd-text'] = dd.text;
+  if (dd.background) vars['--hf-dd-bg'] = dd.background;
+  if (dd.active) vars['--hf-dd-active'] = dd.active;
+  if (dd.hover) vars['--hf-dd-hover'] = dd.hover;
+  if (cta?.textColor) vars['--hf-cta-text'] = cta.textColor;
+  if (cta?.backgroundColor) vars['--hf-cta-bg'] = cta.backgroundColor;
+
   return (
-    <div className={cc} style={sStyle}>
+    <div className={`hf-nav ${cc}`} style={{ ...vars, ...sStyle }}>
       <div className={containerClass} style={{ minHeight: '82px' }}>
         <LogoBlock c={c?.logo} base={`${base}logo.`} />
 
@@ -87,17 +103,15 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
                 return (
                   <div key={i} className="relative group">
                     <button
-                      className={`public-nav-link flex items-center gap-1 px-3.5 py-2 text-sm font-medium transition-colors ${
-                        active ? 'text-primary bg-primary-light' : 'text-muted hover:text-text-base hover:bg-surface-raised'
-                      }`}
+                      className={`public-nav-link flex items-center gap-1 px-3.5 py-2 text-sm font-medium transition-colors ${active ? 'hf-active' : ''}`}
                     >
                       {item.label}
                       <ChevronDown className="w-3.5 h-3.5 opacity-60 group-hover:rotate-180 transition-transform duration-200" />
                     </button>
                     <div className="absolute left-0 top-full hidden group-hover:block pt-1">
-                      <div className="bg-surface rounded-xl shadow-xl border border-border-soft py-1.5 min-w-[180px] overflow-hidden">
+                      <div className="hf-dd-panel rounded-xl shadow-xl border border-border-soft py-1.5 min-w-[180px] overflow-hidden">
                         {item.children.map((child, ci) => (
-                          <a key={ci} href={child.href || '#'} className="flex items-center px-4 py-2.5 text-sm text-muted hover:bg-surface-raised hover:text-primary transition-colors" onClick={(e) => edit && e.preventDefault()}>
+                          <a key={ci} href={child.href || '#'} className="hf-dd-link flex items-center px-4 py-2.5 text-sm transition-colors" onClick={(e) => edit && e.preventDefault()}>
                             {child.label}
                           </a>
                         ))}
@@ -110,9 +124,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
                 <a
                   key={i}
                   href={item.href || '#'}
-                  className={`public-nav-link px-3.5 py-2 text-sm font-medium transition-colors ${
-                    active ? 'text-primary bg-primary-light' : 'text-muted hover:text-text-base hover:bg-surface-raised'
-                  }`}
+                  className={`public-nav-link px-3.5 py-2 text-sm font-medium transition-colors ${active ? 'hf-active' : ''}`}
                   onClick={(e) => edit && e.preventDefault()}
                 >
                   {item.label}
@@ -128,7 +140,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
             hrefPath={`${base}cta.href`}
             text={cta?.text}
             href={cta?.href}
-            className="public-header-cta hidden md:inline-flex"
+            className="public-header-cta hf-cta hidden md:inline-flex"
             after={<span aria-hidden="true">→</span>}
             optional
             placeholder="Button"
@@ -152,11 +164,11 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
         <div className="md:hidden border-t border-border-soft bg-surface px-4 pb-4 pt-2 space-y-1">
           {nav.map((item, i) => (
             <div key={i}>
-              {drawerLink(item, `block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                isActive(item.href) ? 'text-primary bg-primary-light' : 'text-muted hover:bg-surface-raised'}`, `nav-${i}`)}
+              {drawerLink(item, isActive(item.href), 'block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors', `nav-${i}`)}
               {item.children?.map((child, ci) => drawerLink(
                 child,
-                'block pl-8 py-2 text-sm text-subtle hover:text-text-base hover:bg-surface-raised rounded-lg transition-colors',
+                false,
+                'block pl-8 py-2 text-sm text-subtle rounded-lg transition-colors',
                 `nav-${i}-${ci}`,
               ))}
             </div>

@@ -1,0 +1,179 @@
+/**
+ * HeaderEditor — the simplified header surface.
+ *
+ * The header is ONE fixed structure (the `nav` chrome block): a live preview
+ * of the real header bar on the canvas — no block chrome, picker, or column
+ * controls — plus a focused form for the only things a header needs:
+ *
+ *   Logo        upload / update / remove the brand image (+ title, subtitle)
+ *   Menu        nav link text · background · active · hover colors
+ *   Dropdown    item text · panel background · active · hover colors
+ *   Button      CTA label, link URL, text and background color
+ *
+ * Colors are stored on the nav block's `content.menu` / `content.dropdown` /
+ * `content.cta` and render through --hf-* CSS vars (index.css .hf-nav), so the
+ * public site and this preview share one render path — empty values fall back
+ * to the theme look exactly.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChromeDataContext, NavBlock } from '../../site/ChromeBlocks.jsx';
+import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
+import CanvasFrame from './editor/CanvasFrame.jsx';
+import { ImageField } from './editor/BlockSettingsPanel.jsx';
+import { makeDefaultBlockContent } from './editor/editorUtils.js';
+import ColorPicker from '../../components/ColorPicker.jsx';
+import useSiteColorPresets from './useSiteColorPresets.js';
+
+function ColorRow({ label, value, onChange }) {
+  const presets = useSiteColorPresets();
+  return (
+    <div className="flex items-center justify-between py-1.5">
+      <span className="text-sm text-text-base">{label}</span>
+      <div className="flex items-center gap-2">
+        <ColorPicker value={value} onChange={onChange} label={label} allowAlpha={false} presets={presets} />
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="default"
+          className="w-24 px-2 py-1 text-xs font-mono border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+        />
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <label className="block">
+      <span className="field-label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+const inputCls = 'input-field w-full h-9 px-3 text-sm';
+
+export default function HeaderEditor({ header, onChange, pageData, breakpoint = 'desktop', styles }) {
+  const [canvasDoc, setCanvasDoc] = useState(null);
+  const siteTokens = useMemo(() => resolveSiteTokens(pageData.siteStyle), [pageData.siteStyle]);
+  useSiteFonts(siteTokens, !!pageData.siteStyle);
+
+  // The nav block holds every editable header value. `header.sections` is
+  // already migrated on load; if a draft somehow lost its nav block we
+  // re-seed it on the first edit.
+  const navAt = useMemo(() => {
+    for (let s = 0; s < (header.sections || []).length; s++) {
+      const b = (header.sections[s].blocks || []).findIndex((x) => x.type === 'nav');
+      if (b >= 0) return { s, b };
+    }
+    return { s: 0, b: -1 };
+  }, [header.sections]);
+
+  const navContent = navAt.b >= 0 ? header.sections[navAt.s].blocks[navAt.b].content || {} : makeDefaultBlockContent('nav');
+
+  const patchContent = useCallback((patch) => {
+    const next = JSON.parse(JSON.stringify(header.sections || []));
+    if (!next.length) next.push({ id: `sec-${crypto.randomUUID()}`, blocks: [] });
+    const sec = next[navAt.s] || next[0];
+    if (navAt.b < 0) {
+      sec.blocks = sec.blocks || [];
+      sec.blocks.unshift({ id: `block-${crypto.randomUUID()}`, type: 'nav', content: { ...makeDefaultBlockContent('nav'), ...patch }, fluid: { colStart: 1, colEnd: 25, rowStart: 1, rowEnd: 2, zIndex: 0 } });
+    } else {
+      const blk = sec.blocks[navAt.b];
+      sec.blocks[navAt.b] = { ...blk, content: { ...(blk.content || {}), ...patch } };
+    }
+    onChange({ ...header, sections: next });
+  }, [header, navAt, onChange]);
+
+  const patchLogo = useCallback((patch) => patchContent({ logo: { ...(navContent.logo || {}), ...patch } }), [patchContent, navContent.logo]);
+  const patchMenu = useCallback((patch) => patchContent({ menu: { ...(navContent.menu || {}), ...patch } }), [patchContent, navContent.menu]);
+  const patchDropdown = useCallback((patch) => patchContent({ dropdown: { ...(navContent.dropdown || {}), ...patch } }), [patchContent, navContent.dropdown]);
+  const patchCta = useCallback((patch) => patchContent({ cta: { ...(navContent.cta || {}), ...patch } }), [patchContent, navContent.cta]);
+
+  // Preview only: a nav-link click must never load the real site inside the
+  // canvas (same guard ChromeEditor uses).
+  useEffect(() => {
+    if (!canvasDoc) return undefined;
+    const stopNav = (e) => { if (e.target?.closest?.('a[href]')) e.preventDefault(); };
+    canvasDoc.addEventListener('click', stopNav, true);
+    return () => canvasDoc.removeEventListener('click', stopNav, true);
+  }, [canvasDoc]);
+
+  const isMobile = breakpoint === 'mobile';
+  const chromeStyle = styles?.backgroundColor ? { backgroundColor: styles.backgroundColor, color: styles.textColor } : {};
+  const logo = navContent.logo || {};
+  const menu = navContent.menu || {};
+  const dropdown = navContent.dropdown || {};
+  const cta = navContent.cta || {};
+
+  return (
+    <div>
+      <CanvasFrame
+        width={isMobile ? 375 : breakpoint === 'tablet' ? 768 : '100%'}
+        minHeight="110px"
+        onDocument={setCanvasDoc}
+        title="Header preview"
+        className={isMobile || breakpoint === 'tablet' ? 'rounded-xl shadow-dropdown bg-surface' : 'bg-surface'}
+      >
+        <ChromeDataContext.Provider value={{ nav: pageData.nav || [], title: pageData.title || '', currentPath: '/' }}>
+          <div className="public-site bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
+            <header className="relative bg-surface/80 backdrop-blur-sm border-b border-border-soft/60" style={chromeStyle}>
+              <NavBlock c={navContent} />
+            </header>
+          </div>
+        </ChromeDataContext.Provider>
+      </CanvasFrame>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-4">
+        {/* Logo */}
+        <div className="bg-surface border border-border rounded-card px-5 py-4">
+          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-2">Logo</h3>
+          <ImageField label="Image" value={logo.imageUrl || ''} onChange={(v) => patchLogo({ imageUrl: v })} />
+          <div className="space-y-2 mt-3">
+            <Field label="Title">
+              <input className={inputCls} value={logo.text || ''} placeholder="Site name" onChange={(e) => patchLogo({ text: e.target.value })} />
+            </Field>
+            <Field label="Subtitle">
+              <input className={inputCls} value={logo.subtitle || ''} placeholder="Your City, USA" onChange={(e) => patchLogo({ subtitle: e.target.value })} />
+            </Field>
+          </div>
+        </div>
+
+        {/* Menu links */}
+        <div className="bg-surface border border-border rounded-card px-5 py-4">
+          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-1">Menu</h3>
+          <p className="text-[11px] text-subtle pb-1">Links come from your pages.</p>
+          <ColorRow label="Text" value={menu.text || ''} onChange={(v) => patchMenu({ text: v })} />
+          <ColorRow label="Background" value={menu.background || ''} onChange={(v) => patchMenu({ background: v })} />
+          <ColorRow label="Active" value={menu.active || ''} onChange={(v) => patchMenu({ active: v })} />
+          <ColorRow label="Hover" value={menu.hover || ''} onChange={(v) => patchMenu({ hover: v })} />
+        </div>
+
+        {/* Dropdown */}
+        <div className="bg-surface border border-border rounded-card px-5 py-4">
+          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-1">Dropdown</h3>
+          <ColorRow label="Text" value={dropdown.text || ''} onChange={(v) => patchDropdown({ text: v })} />
+          <ColorRow label="Background" value={dropdown.background || ''} onChange={(v) => patchDropdown({ background: v })} />
+          <ColorRow label="Active" value={dropdown.active || ''} onChange={(v) => patchDropdown({ active: v })} />
+          <ColorRow label="Hover" value={dropdown.hover || ''} onChange={(v) => patchDropdown({ hover: v })} />
+        </div>
+
+        {/* CTA button */}
+        <div className="bg-surface border border-border rounded-card px-5 py-4">
+          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-2">Button</h3>
+          <div className="space-y-2">
+            <Field label="Text">
+              <input className={inputCls} value={cta.text || ''} placeholder="Plan a visit" onChange={(e) => patchCta({ text: e.target.value })} />
+            </Field>
+            <Field label="Link">
+              <input className={inputCls} value={cta.href || ''} placeholder="/visit" onChange={(e) => patchCta({ href: e.target.value })} />
+            </Field>
+          </div>
+          <ColorRow label="Text color" value={cta.textColor || ''} onChange={(v) => patchCta({ textColor: v })} />
+          <ColorRow label="Background" value={cta.backgroundColor || ''} onChange={(v) => patchCta({ backgroundColor: v })} />
+        </div>
+      </div>
+    </div>
+  );
+}

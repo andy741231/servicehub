@@ -1,15 +1,19 @@
 /**
  * HeaderFooter.jsx
- * Edit the SHARED site header and footer (stored on the "home" page) — as
- * fluid sections, exactly like page content. The canvas (ChromeEditor) is
- * the same Fluid Engine surface the Web Editor uses: click to edit text and
- * links in place, add/remove blocks and sections, drag between sections,
- * and set a section's column layout in the inspector.
+ * Edit the SHARED site header and footer (stored on the "home" page).
+ *
+ * Header — a fixed structure with a live preview + focused form (HeaderEditor):
+ * logo image/title, menu & dropdown colors, and the CTA button. No block
+ * chrome — the header is always the nav block.
+ *
+ * Footer — the same Fluid Engine surface the Web Editor uses (ChromeEditor):
+ * click to edit text and links in place, add/remove blocks, and set the
+ * section's column layout in the inspector.
  *
  * Data shape: header/footer keep their chrome-level `styles` (bar colors)
- * and gain `sections` + `fluid: true`. Older records are migrated on load
- * by ensureChromeSections() — the public renderer keeps a legacy fallback,
- * so nothing on the site changes until Save + Publish here.
+ * and `sections` + `fluid: true`. Older records are migrated on load by
+ * ensureChromeSections() — the public renderer keeps a legacy fallback, so
+ * nothing on the site changes until Save + Publish here.
  */
 import { useState, useEffect } from 'react';
 import { useBlocker } from 'react-router-dom';
@@ -22,6 +26,7 @@ import ColorPicker from '../../components/ColorPicker';
 import useSiteColorPresets from './useSiteColorPresets';
 import BuilderBreakpointSelector from '../../components/builder/BuilderBreakpointSelector';
 import ChromeEditor from './ChromeEditor';
+import HeaderEditor from './HeaderEditor';
 import { ensureChromeSections } from './chromeSections';
 
 const DEFAULT_HEADER = {
@@ -237,22 +242,32 @@ export default function HeaderFooter() {
       <div className="flex items-center justify-between mb-3">
         <p className="text-xs text-muted">
           {tab === 'header'
-            ? 'Edit the header like a page: click text and the button to edit in place, add blocks, and set columns by clicking the bar\'s empty space. Navigation links come from your pages (Pages screen).'
+            ? 'Preview the live header, then set the logo, menu and button styles below. Navigation links come from your pages (Pages screen).'
             : 'Edit the footer like a page: click text and links to edit in place, add blocks, and set columns by clicking the footer\'s empty space.'}
         </p>
         <BuilderBreakpointSelector value={breakpoint} onChange={setBreakpoint} />
       </div>
 
       <div className="rounded-card border border-border bg-surface-tertiary p-3">
-        <ChromeEditor
-          chrome={tab}
-          sections={chromeObj.sections || []}
-          onChange={(next) => setChromeObj((c) => ({ ...c, sections: next }))}
-          pageData={stagePageData}
-          breakpoint={breakpoint}
-          styles={chromeObj.styles}
-          toast={toast}
-        />
+        {tab === 'header' ? (
+          <HeaderEditor
+            header={chromeObj}
+            onChange={(next) => setChromeObj(() => next)}
+            pageData={stagePageData}
+            breakpoint={breakpoint}
+            styles={chromeObj.styles}
+          />
+        ) : (
+          <ChromeEditor
+            chrome="footer"
+            sections={chromeObj.sections || []}
+            onChange={(next) => setChromeObj((c) => ({ ...c, sections: next }))}
+            pageData={stagePageData}
+            breakpoint={breakpoint}
+            styles={chromeObj.styles}
+            toast={toast}
+          />
+        )}
       </div>
 
       {/* Chrome-level colors — they tint the bar itself (blocks can set their own). */}
