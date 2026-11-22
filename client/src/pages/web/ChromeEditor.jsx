@@ -27,7 +27,7 @@
  *   styles      header.styles / footer.styles (chrome-element colors)
  *   toast       optional (msg, opts) => void for clipboard feedback
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Columns3, Paintbrush } from 'lucide-react';
 import CanvasFrame from './editor/CanvasFrame.jsx';
 import FluidSection from './editor/fluid/FluidSection.jsx';
@@ -36,7 +36,7 @@ import { ChromeDataContext } from '../../site/ChromeBlocks.jsx';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
 import {
   BLOCK_TYPES, createBlock, createSection,
-  autoStackFluid, isTypingTarget,
+  autoStackFluid, isTypingTarget, isTextEntryTarget,
 } from './editor/editorUtils.js';
 import { copyBlocks as copyBlocksToItems, copyStyle, pasteBlocks, BlockClipboardContext } from './editor/blockClipboard.js';
 import { applyColumns, restackSection, sectionColumns, columnSpan, shortestColumn, COLUMN_OPTIONS } from './editor/fluid/columnLayout.js';
@@ -86,13 +86,18 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
 
   const deleteBlocks = useCallback((ids) => {
     const idSet = new Set(ids);
+    const snapshot = sections; // pre-delete state for the Undo toast
     apply((ss) => ss.map((s) => {
       if (!(s.blocks || []).some((b) => idSet.has(b.id))) return s;
       const next = { ...s, blocks: s.blocks.filter((b) => !idSet.has(b.id)) };
       return { ...next, blocks: restackSection(next) };
     }));
     setSelectedBlockIds(new Set());
-  }, [apply]);
+    toast?.(`${ids.length === 1 ? 'Block' : `${ids.length} blocks`} deleted`, {
+      type: 'info', duration: 6000,
+      action: { label: 'Undo', onClick: () => onChange(snapshot) },
+    });
+  }, [apply, sections, onChange, toast]);
 
   const duplicateBlock = useCallback((sIdx, bIdx) => {
     apply((ss) => ss.map((s, i) => {
@@ -220,7 +225,7 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
     apply((ss) => ss.map((s, i) => (i === sIdx ? { ...s, blocks } : s)));
     setSelectedSection(null);
     setSelectedBlockIds(new Set(ids));
-    toast?.(`${ids.length === 1 ? `${blockLabel(blockClip[0].type)} pasted` : `${ids.length} blocks pasted`} into section ${sIdx + 1}`, { type: 'success', duration: 2000 });
+    toast?.(`${ids.length === 1 ? `${blockLabel(blockClip[0].type)} pasted` : `${ids.length} blocks pasted`}`, { type: 'success', duration: 2000 });
   }, [blockClip, sections, selectedSection, hoveredSection, locate, apply, toast]);
 
   const copyStyleFrom = useCallback((id) => {
@@ -251,40 +256,74 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
   }), [blockClip, styleClip, cutBlocksAction, copyBlocksAction, pasteFromClipboard, pasteStyleTo, copyStyleFrom, withSelection]);
 
   // —— Keyboard shortcuts (parent + iframe doc) ————————————————————————————————
+  // Order mirrors WebEditor: text fields return first; Escape and the
+  // mod-shortcuts run BEFORE the isTypingTarget gate (which treats buttons as
+  // typing targets, so Esc on a focused toolbar button would die there);
+  // single-key shortcuts run last, behind that gate.
   useEffect(() => {
     const onKey = (e) => {
-      if (isTypingTarget(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
+      if (isTextEntryTarget(e.target)) return;
       if (e.key === 'Escape') {
-        if (selectedBlockIds.size) {
+        if (pickerAt != null) { setPickerAt(null); setLastAdded(null); }
+        else if (selectedBlockIds.size) {
           const at = locate([...selectedBlockIds][0]);
           setSelectedBlockIds(new Set());
           if (at) setSelectedSection(at.sIdx);
         } else if (selectedSection != null) setSelectedSection(null);
         return;
       }
+      if (mod) {
+        if (e.target?.closest?.('[role="dialog"], [role="menu"]')) return;
+        // Highlighted text (canvas or admin page) keeps native copy/cut.
+        const textSelected = !!(canvasDoc || document).getSelection?.()?.toString() || !!document.getSelection?.()?.toString();
+        if (e.altKey) {
+          if (e.code === 'KeyC' && selectedBlockIds.size) { e.preventDefault(); copyStyleFrom([...selectedBlockIds][0]); }
+          if (e.code === 'KeyV' && selectedBlockIds.size && styleClip) { e.preventDefault(); pasteStyleTo([...selectedBlockIds]); }
+          return;
+        }
+        switch (e.code) {
+          case 'KeyX': if (selectedBlockIds.size && !textSelected) { e.preventDefault(); cutBlocksAction([...selectedBlockIds]); } break;
+          case 'KeyC': if (selectedBlockIds.size && !textSelected) { e.preventDefault(); copyBlocksAction([...selectedBlockIds]); } break;
+          case 'KeyV': if (blockClip?.length) { e.preventDefault(); pasteFromClipboard({}); } break;
+          default: break;
+        }
+        return;
+      }
+      if (isTypingTarget(e.target)) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBlockIds.size) {
         e.preventDefault();
         deleteBlocks([...selectedBlockIds]);
-        return;
-      }
-      if (!mod) return;
-      if (e.altKey) {
-        if (e.code === 'KeyC' && selectedBlockIds.size) { e.preventDefault(); copyStyleFrom([...selectedBlockIds][0]); }
-        if (e.code === 'KeyV' && selectedBlockIds.size && styleClip) { e.preventDefault(); pasteStyleTo([...selectedBlockIds]); }
-        return;
-      }
-      switch (e.code) {
-        case 'KeyX': if (selectedBlockIds.size) { e.preventDefault(); cutBlocksAction([...selectedBlockIds]); } break;
-        case 'KeyC': if (selectedBlockIds.size) { e.preventDefault(); copyBlocksAction([...selectedBlockIds]); } break;
-        case 'KeyV': if (blockClip?.length) { e.preventDefault(); pasteFromClipboard({}); } break;
-        default: break;
       }
     };
     const docs = [document, canvasDoc].filter(Boolean);
     docs.forEach((d) => d.addEventListener('keydown', onKey));
     return () => docs.forEach((d) => d.removeEventListener('keydown', onKey));
-  }, [canvasDoc, selectedBlockIds, selectedSection, blockClip, styleClip, locate, deleteBlocks, cutBlocksAction, copyBlocksAction, pasteFromClipboard, copyStyleFrom, pasteStyleTo]);
+  }, [canvasDoc, pickerAt, selectedBlockIds, selectedSection, blockClip, styleClip, locate, deleteBlocks, cutBlocksAction, copyBlocksAction, pasteFromClipboard, copyStyleFrom, pasteStyleTo]);
+
+  // Links on the stage are preview, not navigation: a click must never load
+  // the real page inside the canvas iframe (it would strand the editor and
+  // silently drop unsaved edits). Editable `fields` links still open their
+  // popover — preventDefault doesn't stop React onClick.
+  useEffect(() => {
+    if (!canvasDoc) return undefined;
+    const stopNav = (e) => {
+      if (e.target?.closest?.('a[href]')) e.preventDefault();
+    };
+    canvasDoc.addEventListener('click', stopNav, true);
+    return () => canvasDoc.removeEventListener('click', stopNav, true);
+  }, [canvasDoc]);
+
+  // Clicking outside the editor drops the selection — a stray Backspace or
+  // Ctrl+C anywhere else in the admin UI can't then hit a selected block.
+  const rootRef = useRef(null);
+  useEffect(() => {
+    const onDown = (e) => {
+      if (rootRef.current && !rootRef.current.contains(e.target)) clearSelection();
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [clearSelection]);
 
   // —— Derived selection for the inspector —————————————————————————————————————
   const selectedAt = selectedBlockIds.size === 1 ? locate([...selectedBlockIds][0]) : null;
@@ -308,15 +347,26 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
     else updateBlockContent(selectedAt.sIdx, selectedAt.bIdx, patch);
   };
   const numInput = (value, onNum, placeholder = 'auto') => (
+    <div className="relative">
+      <input
+        type="number" min="0" value={value ?? ''} placeholder={placeholder}
+        onChange={(e) => onNum(e.target.value === '' ? '' : Number(e.target.value))}
+        className="input-field w-full h-8 pl-2 pr-7 text-xs"
+      />
+      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-subtle pointer-events-none">px</span>
+    </div>
+  );
+  // Compact side input for the logo's padding/margin rows (labels say "px").
+  const sideInput = (value, onNum, aria) => (
     <input
-      type="number" min="0" value={value ?? ''} placeholder={placeholder}
+      type="number" min="0" value={value ?? ''} placeholder="0" aria-label={aria}
       onChange={(e) => onNum(e.target.value === '' ? '' : Number(e.target.value))}
-      className="input-field w-full h-8 px-2 text-xs"
+      className="input-field w-full h-8 px-1.5 text-xs text-center"
     />
   );
 
   return (
-    <div className="flex min-h-[520px] -mx-1">
+    <div ref={rootRef} className="flex flex-col lg:flex-row min-h-[520px] -mx-1">
       {pickerAt != null && (
         <div className="relative z-20">
           <BlockPicker
@@ -333,7 +383,9 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
       <div className="flex-1 min-w-0 px-1">
         <CanvasFrame
           width={isMobile ? 375 : breakpoint === 'tablet' ? 768 : '100%'}
-          minHeight="420px"
+          // Chrome is short — a tall white floor under an 82px bar reads like
+          // page content. Keep just enough room for hover chrome.
+          minHeight={chrome === 'header' ? '150px' : '400px'}
           onDocument={setCanvasDoc}
           title={`${chrome === 'header' ? 'Header' : 'Footer'} canvas`}
           className={isMobile || breakpoint === 'tablet' ? 'rounded-xl shadow-dropdown bg-surface' : 'bg-surface'}
@@ -387,8 +439,8 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
         </CanvasFrame>
       </div>
 
-      {/* Slim inspector — section layout + block design + logo sizing */}
-      <aside className="w-[248px] shrink-0 border-l border-border pl-4 ml-2 site-editor-chrome" aria-label="Inspector">
+      {/* Slim inspector — chrome layout + block design + logo sizing */}
+      <aside className="w-full lg:w-[248px] lg:shrink-0 border-t lg:border-t-0 lg:border-l border-border pt-3 lg:pt-0 lg:pl-4 lg:ml-2 site-editor-chrome" aria-label="Inspector">
         {!selectedAt && !selSectionObj && (
           <p className="text-xs text-subtle pt-1">Select a block to edit it, or click the {chrome}'s empty space for its columns and spacing.</p>
         )}
@@ -412,12 +464,6 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
                 <option value="free">Free layout</option>
               </select>
             </label>
-            <ColorPicker
-              label="Background"
-              value={selSectionObj.backgroundColor || ''}
-              presets={presets}
-              onChange={(v) => updateSection(selectedSection, { backgroundColor: v })}
-            />
             <div className="grid grid-cols-2 gap-2">
               <label className="block"><span className="field-label">Padding top</span>
                 {numInput(selSectionObj.paddingTop, (v) => updateSection(selectedSection, { paddingTop: v }), '0')}</label>
@@ -444,8 +490,12 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
               presets={presets}
               onChange={(v) => updateSelectedBlockStyle({ color: v })}
             />
-            <label className="block"><span className="field-label">Padding top</span>
-              {numInput(selectedAt.block.style?.paddingTop, (v) => updateSelectedBlockStyle({ paddingTop: v }), '0')}</label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block"><span className="field-label">Padding top</span>
+                {numInput(selectedAt.block.style?.paddingTop, (v) => updateSelectedBlockStyle({ paddingTop: v }), '0')}</label>
+              <label className="block"><span className="field-label">Padding bottom</span>
+                {numInput(selectedAt.block.style?.paddingBottom, (v) => updateSelectedBlockStyle({ paddingBottom: v }), '0')}</label>
+            </div>
 
             {logoObj && (
               <div className="space-y-2 pt-2 border-t border-border">
@@ -454,17 +504,21 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
                   <label className="block"><span className="text-[11px] text-subtle">Width</span>{numInput(logoObj.width, (v) => updateLogo({ width: v }))}</label>
                   <label className="block"><span className="text-[11px] text-subtle">Height</span>{numInput(logoObj.height, (v) => updateLogo({ height: v }), '32')}</label>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {['top', 'right', 'bottom', 'left'].map((side) => (
-                    <label key={`p-${side}`} className="block"><span className="text-[11px] text-subtle">Pad {side}</span>
-                      {numInput(logoObj.padding?.[side], (v) => updateLogo({ padding: { ...(logoObj.padding || {}), [side]: v } }), '0')}</label>
-                  ))}
+                <div>
+                  <span className="text-[11px] text-subtle">Padding (px) — top · right · bottom · left</span>
+                  <div className="grid grid-cols-4 gap-1 mt-1">
+                    {['top', 'right', 'bottom', 'left'].map((side) => (
+                      <div key={side}>{sideInput(logoObj.padding?.[side], (v) => updateLogo({ padding: { ...(logoObj.padding || {}), [side]: v } }), `Padding ${side}`)}</div>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {['top', 'right', 'bottom', 'left'].map((side) => (
-                    <label key={`m-${side}`} className="block"><span className="text-[11px] text-subtle">Margin {side}</span>
-                      {numInput(logoObj.margin?.[side], (v) => updateLogo({ margin: { ...(logoObj.margin || {}), [side]: v } }), '0')}</label>
-                  ))}
+                <div>
+                  <span className="text-[11px] text-subtle">Margin (px) — top · right · bottom · left</span>
+                  <div className="grid grid-cols-4 gap-1 mt-1">
+                    {['top', 'right', 'bottom', 'left'].map((side) => (
+                      <div key={side}>{sideInput(logoObj.margin?.[side], (v) => updateLogo({ margin: { ...(logoObj.margin || {}), [side]: v } }), `Margin ${side}`)}</div>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}

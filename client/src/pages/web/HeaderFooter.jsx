@@ -12,10 +12,12 @@
  * so nothing on the site changes until Save + Publish here.
  */
 import { useState, useEffect } from 'react';
+import { useBlocker } from 'react-router-dom';
 import { Save, Check, AlertCircle, Send, RefreshCw } from 'lucide-react';
 import api from '../../utils/api';
 import PageHeader from '../../components/PageHeader';
 import { useToast } from '../../components/Toast';
+import { useConfirm } from '../../components/Dialog';
 import ColorPicker from '../../components/ColorPicker';
 import useSiteColorPresets from './useSiteColorPresets';
 import BuilderBreakpointSelector from '../../components/builder/BuilderBreakpointSelector';
@@ -65,6 +67,7 @@ export default function HeaderFooter() {
   const [breakpoint, setBreakpoint] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
 
   const { toast, ToastMount } = useToast();
+  const { confirmDialog, ConfirmDialogMount } = useConfirm();
 
   useEffect(() => {
     // The admin endpoint returns the draft, which is what Save writes to. (The
@@ -89,6 +92,40 @@ export default function HeaderFooter() {
   }, []);
 
   const isDirty = original && JSON.stringify({ header, footer }) !== JSON.stringify(original);
+
+  // ─── Dirty-exit protection (same pattern as the page editor) ───────────────
+  // Tab close / refresh / external navigation → browser prompt.
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (e) => { e.preventDefault(); e.returnValue = ''; return ''; };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isDirty]);
+
+  // In-app navigation → try to save first, then ask before losing changes.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    !!isDirty && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        await saveDraft();
+        if (!cancelled) blocker.proceed();
+      } catch {
+        const ok = await confirmDialog({
+          title: "Couldn't save your latest changes",
+          message: 'Your unsaved header and footer edits could not be saved. Leave anyway and lose them?',
+          confirmLabel: 'Leave without saving',
+          cancelLabel: 'Stay',
+          variant: 'warning',
+        });
+        if (cancelled) return;
+        if (ok) blocker.proceed(); else blocker.reset();
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [blocker.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveDraft = async () => {
     await api.put('/web/home', { header, footer });
@@ -200,8 +237,8 @@ export default function HeaderFooter() {
       <div className="flex items-center justify-between mb-3">
         <p className="text-xs text-muted">
           {tab === 'header'
-            ? 'Edit the header like a page: click text and the button to edit in place, add blocks and sections, set columns in the inspector. Navigation links come from your pages (Pages screen).'
-            : 'Edit the footer like a page: click text and links to edit in place, add blocks and sections, set columns in the inspector.'}
+            ? 'Edit the header like a page: click text and the button to edit in place, add blocks, and set columns by clicking the bar\'s empty space. Navigation links come from your pages (Pages screen).'
+            : 'Edit the footer like a page: click text and links to edit in place, add blocks, and set columns by clicking the footer\'s empty space.'}
         </p>
         <BuilderBreakpointSelector value={breakpoint} onChange={setBreakpoint} />
       </div>
@@ -238,6 +275,7 @@ export default function HeaderFooter() {
       </div>
 
       {ToastMount}
+      {ConfirmDialogMount}
     </div>
   );
 }

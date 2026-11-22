@@ -40,7 +40,7 @@ const mkBlock = (type, content, fluid) => ({ ...createBlock(type), content, flui
 const HEADER_ROW = 82; // the fixed header bar's height — keep parity
 const FOOTER_ROW = 56; // finer pitch so footer text rows stay compact
 
-const chromeSection = ({ columns = 1, rowHeight, blocks = [], ...over }) => {
+const chromeSection = ({ columns = 1, rowHeight, contentWidth, blocks = [], ...over }) => {
   const section = createSection({ paddingTop: 0, paddingBottom: 0, ...over });
   // Chrome is exactly as tall as its rows + padding — never "fill screen",
   // and no trailing spacer row the page editor's 4-row floor would add.
@@ -48,6 +48,7 @@ const chromeSection = ({ columns = 1, rowHeight, blocks = [], ...over }) => {
     ...section.fluidConfig,
     columns, fillScreen: false, minHeight: 0, minRows: 1, trimTrailing: true,
     ...(rowHeight ? { rowHeight } : {}),
+    ...(contentWidth ? { contentWidth } : {}),
   };
   section.blocks = blocks;
   return { ...section, blocks: sectionColumns(section) ? restackSection(section) : section.blocks };
@@ -97,7 +98,8 @@ const seedFooter = (header, footer, { title, nav } = {}) => {
     mkBlock('footer-text', { content: tagline, size: 'xs', align: 'right' }, thirdCol(2, 5, 6)),
   );
 
-  return [chromeSection({ columns: null, rowHeight: FOOTER_ROW, paddingTop: 48, paddingBottom: 8, blocks })];
+  // Legacy footer was centred (max-w-6xl) with px-6 — keep that width.
+  return [chromeSection({ columns: null, rowHeight: FOOTER_ROW, paddingTop: 48, paddingBottom: 8, paddingLeft: 24, paddingRight: 24, blocks, contentWidth: 'medium' })];
 };
 
 /* Fold multi-section chrome into the one-section model ("the header IS
@@ -113,6 +115,14 @@ const collapseChrome = (chrome, sections) => {
   first.fluidConfig.minHeight = 0;
   first.fluidConfig.minRows = 1;
   first.fluidConfig.trimTrailing = true;
+  if (chrome === 'footer') {
+    // Footer content is centred with side padding — it must not touch the
+    // window edge (the legacy footer's max-w-6xl + px-6).
+    first.fluidConfig.contentWidth = first.fluidConfig.contentWidth || 'medium';
+    // (paddingLeft isn't exposed in the inspector — 0 means "not set".)
+    first.paddingLeft = first.paddingLeft || 24;
+    first.paddingRight = first.paddingRight || 24;
+  }
   if (list.length === 1) return [first];
 
   let base = Math.max(0, Math.max(0, ...first.blocks.map((b) => b.fluid?.rowEnd ?? 2)) - 1); // next free row

@@ -42,6 +42,7 @@ export function LogoBlock({ c, cc = '', sStyle, base = '' }) {
       href="/"
       className={`public-brand flex items-center gap-3 font-bold text-sm shrink-0 hover:opacity-75 transition-opacity ${cc}`}
       style={sStyle}
+      onClick={(e) => edit && e.preventDefault()}
     >
       {imageUrl
         ? <Image path={`${base}imageUrl`} value={imageUrl} alt={text} className="object-contain" style={logoStyle} />
@@ -67,7 +68,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
   };
 
   const drawerLink = (item, className, key) => (
-    <a key={key} href={item.href || '#'} className={className} onClick={() => setMobileOpen(false)}>
+    <a key={key} href={item.href || '#'} className={className} onClick={(e) => { if (edit) e.preventDefault(); setMobileOpen(false); }}>
       {item.label}
     </a>
   );
@@ -96,7 +97,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
                     <div className="absolute left-0 top-full hidden group-hover:block pt-1">
                       <div className="bg-surface rounded-xl shadow-xl border border-border-soft py-1.5 min-w-[180px] overflow-hidden">
                         {item.children.map((child, ci) => (
-                          <a key={ci} href={child.href || '#'} className="flex items-center px-4 py-2.5 text-sm text-muted hover:bg-surface-raised hover:text-primary transition-colors">
+                          <a key={ci} href={child.href || '#'} className="flex items-center px-4 py-2.5 text-sm text-muted hover:bg-surface-raised hover:text-primary transition-colors" onClick={(e) => edit && e.preventDefault()}>
                             {child.label}
                           </a>
                         ))}
@@ -112,6 +113,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
                   className={`public-nav-link px-3.5 py-2 text-sm font-medium transition-colors ${
                     active ? 'text-primary bg-primary-light' : 'text-muted hover:text-text-base hover:bg-surface-raised'
                   }`}
+                  onClick={(e) => edit && e.preventDefault()}
                 >
                   {item.label}
                 </a>
