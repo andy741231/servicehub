@@ -341,8 +341,8 @@ screens. It searches across app content scoped to the user's accessible apps.
 ### Icon Buttons
 
 All icon-only buttons must meet the **44×44px minimum touch target**. Use
-`min-w-[44px] min-h-[44px]` on the button element. The `.icon-btn-sm` utility
-class (28×28) is for **non-interactive** decorative icons only.
+`min-w-[44px] min-h-[44px]` on the button element. Smaller 28×28 icon sizing
+is for **non-interactive** decorative icons only.
 
 ```
 <!-- Correct: 44px touch target -->
@@ -440,26 +440,24 @@ These are preferred over creating dedicated tokens for each opacity level.
 
 ## Ready-made Utility Classes
 
-These component classes are defined in `client/src/index.css` (`@layer utilities`).
+These component classes are defined in `client/src/index.css` (`@layer components`).
 Prefer them over re-implementing the same styles inline. All are token-based and
-adapt to dark mode automatically.
+adapt to dark mode automatically. Stacked Tailwind utilities override them
+(components sort before utilities) — e.g. `card p-4` gives 16px padding.
 
 **Typography:** `.text-display` · `.text-heading` · `.text-subheading` ·
 `.text-body` · `.text-small` · `.text-label` · `.text-code`
 
-**Containers & chrome:** `.card` · `.page-container` · `.page-title` ·
-`.page-subtitle` · `.section-header` · `.section-title` · `.empty-state`
+**Containers:** `.card` · `.empty-state`
 
 **Buttons:** `.btn-primary` · `.btn-secondary` · `.btn-ghost` · `.btn-danger`
 (all include hover/active/disabled states)
 
-**Form controls:** `.input-field` · `.textarea-field` · `.field-label` ·
-`.field-hint`
+**Form controls:** `.input-field` (`.has-icon` variant adds left padding for a
+leading icon) · `.textarea-field` · `.field-label` · `.field-hint`
 
 **Badges / pills:** `.badge` plus `.badge-success` · `.badge-warning` ·
 `.badge-danger` · `.badge-info` · `.badge-neutral` · `.badge-primary`
-
-**Icon buttons:** `.icon-btn-sm` (28×28 hover-reveal action button)
 
 **Elevation:** `.elevation-0` (flat) · `.elevation-1` (raised) ·
 `.elevation-2` (elevated/hover) · `.elevation-3` (floating: modals, dropdowns)
@@ -606,7 +604,7 @@ To change colors, fonts, spacing, or any token:
 - [x] **Modal/Dialog** — `Dialog.jsx` is now a shared component with token-based styling.
 - [x] **Dashboard patterns** — Bento stats grid, hero stat card, stat tile with sparkline, QuickAction card, ChartCard, dashboard skeleton loading, and CTA bar are all implemented and documented in the Dashboard Patterns section above.
 - [x] **Hex cleanup (theme tokens)** — `FormAnalytics.jsx` SVG grid/point strokes now use `var(--chart-grid)` / `var(--surface)`. `FormRenderer.jsx` star rating fallback uses `var(--text-subtle)`.
-- [x] **`badge-*` classes** — `.badge-success`, `.badge-warning`, `.badge-danger`, `.badge-info`, `.badge-neutral` defined in `index.css` (`@layer utilities`). Documented in Badges / Status Pills section and Ready-made Utility Classes section.
+- [x] **`badge-*` classes** — `.badge-success`, `.badge-warning`, `.badge-danger`, `.badge-info`, `.badge-neutral` defined in `index.css` (`@layer components`). Documented in Badges / Status Pills section and Ready-made Utility Classes section.
 - [x] **`scrollbar-none`** — Utility class defined in `index.css` (`@layer utilities`). Documented in Ready-made Utility Classes section. (Formerly used for TopBar tab scroll; tabs moved to sidebar drill-down.)
 - [x] **Text token naming** — Standardized: `text-text-base` (kept — `text-base` conflicts with Tailwind's font-size utility), `text-subtle` (short form, alias of `--color-subtle`), `text-inverse` (short form, alias of `--color-inverse`), `text-muted` (already short). All `text-text-subtle` → `text-subtle` and `text-text-inverse` → `text-inverse` migrations complete.
 - [x] **`bg-muted`** — Works correctly. `--color-muted` is defined in `index.css` as `hsl(var(--text-muted))`, so `bg-muted` produces a medium-gray background that adapts to dark mode. Used in FormsList for "closed" status dots and WebEditor for the unpublished-changes indicator.

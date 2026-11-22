@@ -148,7 +148,7 @@ export default function Settings() {
                   type="text"
                   value={profile.name}
                   onChange={onProfileChange}
-                  className="input-field pl-9"
+                  className="input-field has-icon"
                   autoComplete="name"
                   required
                 />
@@ -165,7 +165,7 @@ export default function Settings() {
                   type="email"
                   value={profile.email}
                   onChange={onProfileChange}
-                  className="input-field pl-9"
+                  className="input-field has-icon"
                   autoComplete="email"
                   required
                 />
@@ -182,7 +182,7 @@ export default function Settings() {
                   type="text"
                   value={profile.username}
                   onChange={onProfileChange}
-                  className="input-field pl-9"
+                  className="input-field has-icon"
                   autoComplete="username"
                   required
                 />
@@ -240,7 +240,7 @@ export default function Settings() {
                   type="password"
                   value={passwords.currentPassword}
                   onChange={onPwChange}
-                  className="input-field pl-9"
+                  className="input-field has-icon"
                   autoComplete="current-password"
                   required
                 />
@@ -257,7 +257,7 @@ export default function Settings() {
                   type="password"
                   value={passwords.newPassword}
                   onChange={onPwChange}
-                  className="input-field pl-9"
+                  className="input-field has-icon"
                   autoComplete="new-password"
                   required
                   minLength={6}
@@ -276,7 +276,7 @@ export default function Settings() {
                   type="password"
                   value={passwords.confirmPassword}
                   onChange={onPwChange}
-                  className="input-field pl-9"
+                  className="input-field has-icon"
                   autoComplete="new-password"
                   required
                   minLength={6}
