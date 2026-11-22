@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { useParams, useNavigate, useBlocker } from 'react-router-dom';
 import { Plus, Edit3, Rows3, AlertCircle } from 'lucide-react';
 import api from '../../../utils/api';
@@ -21,6 +21,8 @@ import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../../site/s
 import { mobilePlacements, isMobileAuto, MOBILE_GRID_COLUMNS } from '../../../site/SiteSections';
 import { SiteHeader, SiteFooter } from '../../../site/SiteChrome';
 import FluidSection from './fluid/FluidSection.jsx';
+import SectionGap from './fluid/SectionGap.jsx';
+import { copyBlocks, copyStyle as copyBlockStyle, pasteBlocks, BlockClipboardContext } from './blockClipboard';
 import { isTypingTarget, isTextEntryTarget } from './editorUtils';
 import { blockTypeLabel } from './BlockSettingsPanel';
 
@@ -150,6 +152,36 @@ export default function WebEditor() {
   // Document inside the canvas iframe (CanvasFrame) — keyboard shortcuts and
   // DOM lookups must also cover it.
   const [canvasDoc, setCanvasDoc] = useState(null);
+  // Pointer position over the canvas, for the one-pill-per-gap "Add Section"
+  // affordance (SectionGap) and for Ctrl+V's target section.
+  const [hoveredSectionIndex, setHoveredSectionIndex] = useState(null);
+  const [hoveredGap, setHoveredGap] = useState(null);
+  const onSectionHover = useCallback((i, on) => setHoveredSectionIndex((cur) => (on ? i : cur === i ? null : cur)), []);
+  const onGapHover = useCallback((g, on) => setHoveredGap((cur) => (on ? g : cur === g ? null : cur)), []);
+  // While a block is dragged in from the Add Block panel, mark the canvas
+  // document so the "Add Section" pills let the drop through (index.css).
+  // Set synchronously at dragstart — a React re-render could come after the
+  // drop on a fast drag. (Bubble phase: the picker's own handler, which
+  // sets the drag data, has run by then.)
+  useEffect(() => {
+    if (!canvasDoc) return undefined;
+    const root = canvasDoc.documentElement;
+    const on = (e) => { if (Array.from(e.dataTransfer?.types || []).includes('application/x-site-block')) root.setAttribute('data-block-drag', ''); };
+    const off = () => root.removeAttribute('data-block-drag');
+    document.addEventListener('dragstart', on);
+    document.addEventListener('dragend', off);
+    canvasDoc.addEventListener('drop', off);
+    return () => {
+      document.removeEventListener('dragstart', on);
+      document.removeEventListener('dragend', off);
+      canvasDoc.removeEventListener('drop', off);
+      off();
+    };
+  }, [canvasDoc]);
+  // In-app clipboards (blockClipboard.js) — never the OS clipboard. Both
+  // last until replaced or the editor closes.
+  const [blockClipboard, setBlockClipboard] = useState(null); // [{ type, content, style, cols, rows }]
+  const [styleClipboard, setStyleClipboard] = useState(null); // a block's style object
 
   // Accessible confirm dialog (replaces window.confirm)
   const { confirmDialog, ConfirmDialogMount } = useConfirm();
@@ -481,6 +513,29 @@ export default function WebEditor() {
         return;
       }
 
+      // Clipboard (in-app, never the OS clipboard — blockClipboard.js):
+      //   Ctrl/Cmd+X / C / V           cut / copy / paste blocks
+      //   Ctrl/Cmd+Alt(Option)+C / V   copy / paste style
+      // Text fields returned above, so native cut/copy/paste of text is
+      // untouched; so is copying text selected on the canvas, and anything
+      // inside a dialog or menu. The style pair is matched on e.code: on a
+      // Mac, Option+C types "ç", so e.key isn't "c".
+      if (mod && !e.shiftKey && viewMode === 'edit' && previewDevice !== 'tablet' && !e.target?.closest?.('[role="dialog"], [role="menu"]')) {
+        const code = e.code;
+        const textSelected = !!(canvasDoc || document).getSelection?.()?.toString() || !!document.getSelection?.()?.toString();
+        if (e.altKey) {
+          if (code === 'KeyC' && selectedBlockIds.size > 0) { e.preventDefault(); copyStyleFrom([...selectedBlockIds].pop()); return; }
+          if (code === 'KeyV' && selectedBlockIds.size > 0 && styleClipboard) { e.preventDefault(); pasteStyleTo([...selectedBlockIds]); return; }
+        } else {
+          if ((key === 'x' || key === 'c') && selectedBlockIds.size > 0 && !textSelected) {
+            e.preventDefault();
+            if (key === 'x') cutBlocks([...selectedBlockIds]); else copyBlocksToClipboard([...selectedBlockIds]);
+            return;
+          }
+          if (key === 'v' && blockClipboard) { e.preventDefault(); pasteFromClipboard(); return; }
+        }
+      }
+
       // Single-key shortcuts below must not fire while a button, menu or
       // dialog has focus (e.g. Delete on a focused <select> deleted the block).
       if (isTypingTarget(e.target)) return;
@@ -516,22 +571,8 @@ export default function WebEditor() {
       // Delete/Backspace: Delete selected block(s)
       if (selectedBlockIds.size > 0 && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault();
-        // One block: same path as the toolbar's Delete (with the Undo toast).
-        if (selectedBlockIds.size === 1) {
-          const [id] = selectedBlockIds;
-          const sIdx = sections.findIndex((sec) => (sec.blocks || []).some((b) => b.id === id));
-          if (sIdx >= 0) deleteBlock(sIdx, sections[sIdx].blocks.findIndex((b) => b.id === id));
-          setSelectedBlockIds(new Set());
-          return;
-        }
-        const newSections = sections.map((sec) => ({
-          ...sec,
-          blocks: (sec.blocks || []).filter((b) => !selectedBlockIds.has(b.id)),
-        }));
-        setSections(newSections);
-        saveToHistory(newSections, header, footer);
-        setSelectedBlockIds(new Set());
-        toast(`${selectedBlockIds.size} blocks deleted`, { type: 'info', duration: 6000, action: { label: 'Undo', onClick: () => handleUndo() } });
+        deleteBlocks([...selectedBlockIds]);
+        return;
       }
 
       // Ctrl/Cmd + P: toggle in-editor Preview (matches the Preview toolbar button)
@@ -559,7 +600,7 @@ export default function WebEditor() {
       document.removeEventListener('keydown', handleKeyDown);
       canvasDoc?.removeEventListener('keydown', handleKeyDown);
     };
-  }, [sections, selectedBlockIds, selectedSectionIndex, blockPaletteTarget, addSectionAfterIndex, header, footer, viewport, canvasDoc]);
+  }, [sections, selectedBlockIds, selectedSectionIndex, blockPaletteTarget, addSectionAfterIndex, header, footer, viewport, canvasDoc, blockClipboard, styleClipboard, hoveredSectionIndex, viewMode, previewDevice]);
 
   const saveToHistory = (newSections, newHeader, newFooter) => {
     flushPendingHistory(); // keep typing entries ordered before this one
@@ -797,7 +838,7 @@ export default function WebEditor() {
     saveToHistoryDebounced(newSections, header, footer);
   };
 
-  const deleteBlock = (sIdx, bIdx) => {
+  const deleteBlock = (sIdx, bIdx, { verb = 'deleted' } = {}) => {
     const sec = sections[sIdx];
     const deletedBlock = sec?.blocks?.[bIdx];
     if (!deletedBlock) return;
@@ -806,7 +847,7 @@ export default function WebEditor() {
     // Undo toast — same as Ctrl+Z when nothing else changed since the delete,
     // otherwise re-insert the block at its original position.
     const deleteEntryIndex = historyRef.current.index;
-    toast('Block deleted', {
+    toast(`Block ${verb}`, {
       type: 'info',
       duration: 6000,
       action: {
@@ -830,8 +871,150 @@ export default function WebEditor() {
         },
       },
     });
-    setAnnouncement(`Block deleted from section ${sIdx + 1}`);
+    setAnnouncement(`Block ${verb} from section ${sIdx + 1}`);
   };
+
+  /** Where a block is: { sIdx, bIdx }, or null. */
+  const locateBlock = (id, list = sections) => {
+    for (let sIdx = 0; sIdx < list.length; sIdx++) {
+      const bIdx = (list[sIdx].blocks || []).findIndex((b) => b.id === id);
+      if (bIdx >= 0) return { sIdx, bIdx };
+    }
+    return null;
+  };
+
+  /**
+   * Delete several blocks (any sections) as one undo step. One block goes
+   * through deleteBlock, so it gets the same Undo toast as the toolbar's
+   * Delete. Column-mode sections are re-stacked.
+   */
+  const deleteBlocks = (ids, { verb = 'deleted' } = {}) => {
+    const idSet = new Set(ids);
+    if (idSet.size === 1) {
+      const at = locateBlock(ids[0]);
+      if (at) deleteBlock(at.sIdx, at.bIdx, { verb });
+      setSelectedBlockIds(new Set());
+      return;
+    }
+    const newSections = sections.map((sec) => {
+      if (!(sec.blocks || []).some((b) => idSet.has(b.id))) return sec;
+      const remaining = sec.blocks.filter((b) => !idSet.has(b.id));
+      return { ...sec, blocks: sectionColumns(sec) ? restackSection({ ...sec, blocks: remaining }) : remaining };
+    });
+    setSections(newSections);
+    saveToHistory(newSections, header, footer);
+    setSelectedBlockIds(new Set());
+    toast(`${idSet.size} blocks ${verb}`, { type: 'info', duration: 6000, action: { label: 'Undo', onClick: () => handleUndo() } });
+    setAnnouncement(`${idSet.size} blocks ${verb}`);
+  };
+
+  // —— Clipboard (cut / copy / paste blocks, copy / paste style) ———————————————
+
+  /** Blocks by id, in page order (so a multi-block paste keeps their order). */
+  const blocksInPageOrder = (ids) => {
+    const idSet = new Set(ids);
+    return sections.flatMap((s) => (s.blocks || []).filter((b) => idSet.has(b.id)));
+  };
+
+  const copyBlocksToClipboard = (ids, { quiet = false } = {}) => {
+    const blocks = blocksInPageOrder(ids);
+    if (!blocks.length) return null;
+    setBlockClipboard(copyBlocks(blocks));
+    if (!quiet) {
+      const what = blocks.length === 1 ? `${blockTypeLabel(blocks[0].type) || 'Block'} copied` : `${blocks.length} blocks copied`;
+      toast(`${what} — paste with Ctrl+V`, { type: 'info', duration: 2500 });
+      setAnnouncement(what);
+    }
+    return blocks;
+  };
+
+  /** Cut = copy, then the normal delete (same Undo toast). */
+  const cutBlocks = (ids) => {
+    const blocks = copyBlocksToClipboard(ids, { quiet: true });
+    if (!blocks) return;
+    deleteBlocks(blocks.map((b) => b.id), { verb: 'cut' });
+  };
+
+  /**
+   * Paste the block clipboard. Target, in order: after the given block (or
+   * the selected block); else the given / selected / hovered section with the
+   * normal add-block placement (column mode: next free column slot); else
+   * the last section (a blank one is made when the page has none).
+   */
+  const pasteFromClipboard = ({ afterBlockId = null, sectionIndex = null } = {}) => {
+    if (!blockClipboard?.length) return;
+    let sIdx = null;
+    let afterIndex = null;
+    const anchorId = afterBlockId ?? (sectionIndex == null && selectedBlockIds.size ? [...selectedBlockIds].pop() : null);
+    const at = anchorId ? locateBlock(anchorId) : null;
+    if (at) { sIdx = at.sIdx; afterIndex = at.bIdx; }
+    else if (sectionIndex != null) sIdx = sectionIndex;
+    else if (selectedSectionIndex != null && sections[selectedSectionIndex]) sIdx = selectedSectionIndex;
+    else if (hoveredSectionIndex != null && sections[hoveredSectionIndex]) sIdx = hoveredSectionIndex;
+    else sIdx = sections.length - 1;
+    let working = sections;
+    if (!working[sIdx]) {
+      working = [...sections, createSection({ fluidConfig: { ...DEFAULT_SECTION.fluidConfig, columns: DEFAULT_COLUMNS } })];
+      sIdx = working.length - 1;
+    }
+    const { blocks, ids } = pasteBlocks(working[sIdx], blockClipboard, { afterIndex });
+    const newSections = working.map((s, i) => (i === sIdx ? { ...s, blocks } : s));
+    setSections(newSections);
+    saveToHistory(newSections, header, footer);
+    setSelectedSectionIndex(null);
+    setSelectedBlockIds(new Set(ids));
+    const what = ids.length === 1 ? `${blockTypeLabel(blockClipboard[0].type) || 'Block'} pasted` : `${ids.length} blocks pasted`;
+    toast(`${what} into section ${sIdx + 1}`, { type: 'success', duration: 2500 });
+    setAnnouncement(`${what} into section ${sIdx + 1}`);
+    revealAfterRender(`[data-block-id="${ids[0]}"]`);
+  };
+
+  const copyStyleFrom = (id) => {
+    const at = locateBlock(id);
+    if (!at) return;
+    const block = sections[at.sIdx].blocks[at.bIdx];
+    setStyleClipboard(copyBlockStyle(block));
+    toast('Style copied — paste it on another block', { type: 'info', duration: 2500 });
+    setAnnouncement(`${blockTypeLabel(block.type) || 'Block'} style copied`);
+  };
+
+  /**
+   * Replace the style of the given blocks with the copied one (the whole
+   * object — keys a block type doesn't render are simply unused). One undo step.
+   */
+  const pasteStyleTo = (ids) => {
+    if (!styleClipboard) return;
+    const idSet = new Set(ids);
+    const newSections = sections.map((sec) => ((sec.blocks || []).some((b) => idSet.has(b.id))
+      ? { ...sec, blocks: sec.blocks.map((b) => (idSet.has(b.id) ? { ...b, style: JSON.parse(JSON.stringify(styleClipboard)) } : b)) }
+      : sec));
+    setSections(newSections);
+    saveToHistory(newSections, header, footer);
+    toast(idSet.size === 1 ? 'Style pasted' : `Style pasted on ${idSet.size} blocks`, { type: 'success', duration: 2500 });
+    setAnnouncement('Style pasted');
+  };
+
+  /** Toolbar/menu actions act on the whole selection when the block is part of it. */
+  const withSelection = (id) => (selectedBlockIds.has(id) ? [...selectedBlockIds] : [id]);
+  const clipboardActions = {
+    canPasteBlock: !!blockClipboard?.length,
+    canPasteStyle: !!styleClipboard,
+    cutBlock: (id) => cutBlocks(withSelection(id)),
+    copyBlock: (id) => copyBlocksToClipboard(withSelection(id)),
+    pasteAfter: (id) => pasteFromClipboard({ afterBlockId: id }),
+    pasteIntoSection: (sIdx) => pasteFromClipboard({ sectionIndex: sIdx }),
+    copyStyle: (id) => copyStyleFrom(id),
+    pasteStyle: (id) => pasteStyleTo(withSelection(id)),
+  };
+
+  // —— "Add Section" gaps ——————————————————————————————————————————————————————
+  // Gap g is the boundary below section g (-1: above the first). One pill per
+  // gap, so a selected section next to a hovered one can't show two.
+  const sectionHasSelectedBlock = (i) => (sections[i]?.blocks || []).some((b) => selectedBlockIds.has(b.id));
+  const sectionWantsGaps = (i) => i >= 0 && i < sections.length
+    && (hoveredSectionIndex === i || selectedSectionIndex === i) && !sectionHasSelectedBlock(i);
+  const gapActive = (g) => !sectionHasSelectedBlock(g) && !sectionHasSelectedBlock(g + 1)
+    && (hoveredGap === g || sectionWantsGaps(g) || sectionWantsGaps(g + 1));
 
   const duplicateBlock = (sIdx, bIdx) => {
     const sec = sections[sIdx];
@@ -1271,10 +1454,17 @@ export default function WebEditor() {
                 </div>
               )}
 
-              {/* Fluid sections */}
+              {/* Fluid sections, with one "Add Section" pill per gap between
+                  them (SectionGap). A gap shows when a neighbour is hovered or
+                  selected — never next to a section whose block is selected
+                  (that block's toolbar owns the area). */}
+              <BlockClipboardContext.Provider value={clipboardActions}>
               {sections.map((section, sIdx) => (
+                <Fragment key={section.id || sIdx}>
+                {previewDevice !== 'tablet' && sIdx === 0 && (
+                  <SectionGap index={-1} active={gapActive(-1)} onAdd={(g) => setAddSectionAfterIndex(g)} onHoverChange={onGapHover} />
+                )}
                 <FluidSection
-                  key={section.id || sIdx}
                   section={section}
                   sectionIndex={sIdx}
                   selected={selectedSectionIndex === sIdx}
@@ -1298,12 +1488,18 @@ export default function WebEditor() {
                   onSaveSection={saveSection}
                   onMoveSectionUp={(i) => moveSection(i, -1)}
                   onMoveSectionDown={(i) => moveSection(i, 1)}
-                  onAddSectionBelow={(i) => setAddSectionAfterIndex(i)}
+                  hovered={hoveredSectionIndex === sIdx}
+                  onHoverChange={onSectionHover}
                   onAddNestedBlock={(sIdx, bIdx, colIndex, type) => addNestedBlock(sIdx, bIdx, colIndex, type)}
                   readOnly={previewDevice === 'tablet'}
                   viewport={viewport}
                 />
+                {previewDevice !== 'tablet' && sIdx < sections.length - 1 && (
+                  <SectionGap index={sIdx} active={gapActive(sIdx)} onAdd={(g) => setAddSectionAfterIndex(g)} onHoverChange={onGapHover} />
+                )}
+                </Fragment>
               ))}
+              </BlockClipboardContext.Provider>
 
               {/* Bottom add-section hint */}
               {sections.length > 0 && previewDevice !== 'tablet' && (

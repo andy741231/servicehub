@@ -2,8 +2,9 @@ import { useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react
 import { Rnd } from 'react-rnd';
 import {
   Trash2, Copy, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, GripVertical, Layers,
-  Pencil, SlidersHorizontal,
+  Pencil, SlidersHorizontal, MoreHorizontal, Scissors, ClipboardCopy, ClipboardPaste, Paintbrush, PaintBucket, CornerLeftUp,
 } from 'lucide-react';
+import { useBlockClipboard } from '../blockClipboard.js';
 import SiteBlock from '../../../../site/SiteBlock.jsx';
 import { gridItemStyle as siteGridItemStyle } from '../../../../site/SiteSections.jsx';
 import { SiteEditProvider } from '../siteEditBridge.jsx';
@@ -32,6 +33,8 @@ export default function FluidBlock({
   gapV,
   colWidth,
   selected,
+  sectionActive = false, // the section's own toolbars are showing (FluidSection)
+  onHoverChange,
   readOnly,
   onSelect,
   onUpdate,
@@ -45,6 +48,7 @@ export default function FluidBlock({
   onDelete,
   onDuplicate,
   onOpenInspector,
+  onSelectSection, // select the parent section (same as Esc)
   onShowGrid,
   onHideGrid,
   onGuidesChange,
@@ -57,6 +61,12 @@ export default function FluidBlock({
   const interactive = !flowStyle; // drag/resize available
   const [isHovered, setIsHovered] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  // Tell the section (it hides its own hover preview while a block has one).
+  const hoverRef = useRef(onHoverChange);
+  hoverRef.current = onHoverChange;
+  useEffect(() => { hoverRef.current?.(isHovered); }, [isHovered]);
+  useEffect(() => () => hoverRef.current?.(false), []);
+  const clipboard = useBlockClipboard();
 
   // Inline text/image editing inside the block (dashed outline, no resize
   // handles while active). Called by the editable site fields. Also ensures
@@ -193,6 +203,10 @@ export default function FluidBlock({
   // the page (above = under the editor toolbar) and the overlay-less mobile
   // flow — there the chrome goes inside, toolbar in the top-right corner.
   const chromeInside = !interactive || (sectionIndex === 0 && fluid.rowStart <= 1);
+  // The hover name chip also goes inside for a top-row block while its
+  // section's toolbars are showing (they sit over the section's top edge,
+  // where the chip would otherwise go).
+  const labelInside = chromeInside || (sectionActive && fluid.rowStart <= 1);
 
   const atLeftEdge = fluid.colStart <= 1;
   const atRightEdge = fluid.colEnd >= gridColumns + 1;
@@ -283,45 +297,42 @@ export default function FluidBlock({
 
   // ── Layering ────────────────────────────────────────────────────────────
   const handleLayering = (action) => onLayer?.(action); // FluidSection.layerBlock
+  const [openMenu, setOpenMenu] = useState(null); // 'arrange' | 'more' | null
+  useEffect(() => { if (!selected) setOpenMenu(null); }, [selected]);
   // The four layer commands live in one "Arrange" menu (they were four
   // look-alike arrow buttons, easy to confuse with move up/down).
-  const [arrangeOpen, setArrangeOpen] = useState(false);
-  const arrangeRef = useRef(null);
-  useEffect(() => {
-    if (!arrangeOpen) return undefined;
-    const box = arrangeRef.current;
-    const doc = box?.ownerDocument;
-    box?.querySelector('[role="menuitem"]')?.focus();
-    const onDown = (e) => { if (!box?.contains(e.target)) setArrangeOpen(false); };
-    doc?.addEventListener('mousedown', onDown, true);
-    return () => doc?.removeEventListener('mousedown', onDown, true);
-  }, [arrangeOpen]);
-  useEffect(() => { if (!selected) setArrangeOpen(false); }, [selected]);
-  const arrangeKeys = (e) => {
-    const items = [...(arrangeRef.current?.querySelectorAll('[role="menuitem"]') || [])];
-    const i = items.indexOf(e.target.ownerDocument.activeElement);
-    if (e.key === 'Escape') { e.stopPropagation(); setArrangeOpen(false); arrangeRef.current?.querySelector('[aria-haspopup]')?.focus(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
-  };
   const ARRANGE = [
-    ['front', 'Bring to front', ChevronsUp],
-    ['forward', 'Bring forward', ArrowUp],
-    ['backward', 'Send backward', ArrowDown],
-    ['back', 'Send to back', ChevronsDown],
+    { label: 'Bring to front', Icon: ChevronsUp, onSelect: () => handleLayering('front') },
+    { label: 'Bring forward', Icon: ArrowUp, onSelect: () => handleLayering('forward') },
+    { label: 'Send backward', Icon: ArrowDown, onSelect: () => handleLayering('backward') },
+    { label: 'Send to back', Icon: ChevronsDown, onSelect: () => handleLayering('back') },
   ];
+  // "More": clipboard commands (WebEditor's in-app clipboard). Shortcuts
+  // are listed in the keyboard help (EditorDialogs).
+  const MORE = clipboard ? [
+    ...(onSelectSection ? [{ label: 'Select section', Icon: CornerLeftUp, shortcut: 'Esc', onSelect: onSelectSection }, { separator: true }] : []),
+    { label: 'Cut', Icon: Scissors, shortcut: 'Ctrl+X', onSelect: () => clipboard.cutBlock(block.id) },
+    { label: 'Copy', Icon: ClipboardCopy, shortcut: 'Ctrl+C', onSelect: () => clipboard.copyBlock(block.id) },
+    { label: 'Paste below', Icon: ClipboardPaste, shortcut: 'Ctrl+V', onSelect: () => clipboard.pasteAfter(block.id), disabled: !clipboard.canPasteBlock },
+    { separator: true },
+    { label: 'Copy style', Icon: Paintbrush, shortcut: 'Ctrl+Alt+C', onSelect: () => clipboard.copyStyle(block.id) },
+    { label: 'Paste style', Icon: PaintBucket, shortcut: 'Ctrl+Alt+V', onSelect: () => clipboard.pasteStyle(block.id), disabled: !clipboard.canPasteStyle },
+  ] : null;
 
   // ── Read-only (no editor chrome) ────────────────────────────────────────
   if (readOnly) {
     return <div style={itemStyle}><SiteBlock block={block} /></div>;
   }
 
-  // Outline: hover / selected → solid, inline text editing → dashed
+  // Outline: selected → solid 2px (actions), hover → thin and faint (a
+  // preview, distinct from "active"), inline text editing → dashed.
   const outlineStyle = isEditing
     ? { outline: '2px dashed hsl(var(--admin-primary))', outlineOffset: '6px', borderRadius: '2px' }
-    : ((isHovered && !selected) || selected)
+    : selected
       ? { outline: '2px solid hsl(var(--admin-primary))', outlineOffset: '6px', borderRadius: '2px' }
-      : { outline: '2px solid transparent', outlineOffset: '6px', borderRadius: '2px' };
+      : isHovered
+        ? { outline: '1px solid hsl(var(--admin-primary) / 0.45)', outlineOffset: '6px', borderRadius: '2px' }
+        : { outline: '2px solid transparent', outlineOffset: '6px', borderRadius: '2px' };
 
   const typeLabel = blockTypeLabel(block.type);
   const accessibleName = `${typeLabel} block, row ${fluid.rowStart}, column ${fluid.colStart}`;
@@ -343,46 +354,40 @@ export default function FluidBlock({
         <SlidersHorizontal className="w-4 h-4" />
       </button>
       {interactive && onLayer && (
-        <>
-          <div className="relative" ref={arrangeRef} onKeyDown={arrangeKeys}>
-            <button
-              onClick={() => setArrangeOpen((v) => !v)}
-              title="Arrange (stacking order for overlapping blocks)"
-              aria-label="Arrange"
-              aria-haspopup="menu"
-              aria-expanded={arrangeOpen}
-              className={`${btn} ${arrangeOpen ? 'bg-surface-raised' : ''}`}
-            >
-              <Layers className="w-4 h-4" />
-            </button>
-            {arrangeOpen && (
-              <div role="menu" aria-label="Arrange" className="absolute left-0 top-full mt-1 min-w-[170px] rounded-lg bg-white p-1 shadow-[0_4px_16px_rgba(16,20,30,0.18)]">
-                {ARRANGE.map(([action, label, Icon]) => (
-                  <button
-                    key={action}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => { handleLayering(action); setArrangeOpen(false); }}
-                    className="w-full flex items-center gap-2 px-2.5 min-h-[32px] rounded-md text-xs font-medium text-text-base hover:bg-surface-raised focus:bg-surface-raised focus:outline-none"
-                  >
-                    <Icon className="w-4 h-4 text-muted" aria-hidden="true" /> {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </>
+        <ToolbarMenu
+          label="Arrange"
+          title="Arrange (stacking order for overlapping blocks)"
+          Icon={Layers}
+          items={ARRANGE}
+          btn={btn}
+          open={openMenu === 'arrange'}
+          onOpenChange={(v) => setOpenMenu(v ? 'arrange' : null)}
+        />
       )}
       <button onClick={onDuplicate} title="Duplicate" aria-label="Duplicate block" className={btn}><Copy className="w-4 h-4" /></button>
+      {MORE && (
+        <ToolbarMenu
+          label="More block actions"
+          title="More: cut, copy, paste, copy style"
+          Icon={MoreHorizontal}
+          items={MORE}
+          btn={btn}
+          wide
+          open={openMenu === 'more'}
+          onOpenChange={(v) => setOpenMenu(v ? 'more' : null)}
+        />
+      )}
       <button onClick={onDelete} title="Delete" aria-label="Delete block" className={btn} style={{ color: 'hsl(var(--danger, 0 84% 60%))' }}><Trash2 className="w-4 h-4" /></button>
     </div>
   );
 
-  // Hover label (block type), like Squarespace's block name tag.
+  // Hover label (block type), like Squarespace's block name tag. A preview:
+  // soft chip (white, primary text) — the solid primary look is for selection.
   const hoverLabel = isHovered && !selected && !isEditing && (
     <span
-      className="site-editor-chrome site-editor-ui absolute z-[100] px-2 py-0.5 rounded text-[11px] font-semibold text-white pointer-events-none"
-      style={{ top: chromeInside ? 6 : -24, left: chromeInside ? 6 : 0, background: 'hsl(var(--admin-primary))', transformOrigin: chromeInside ? 'top left' : 'bottom left' }}
+      className="site-editor-chrome site-editor-ui absolute z-[100] px-2 py-0.5 rounded bg-white text-[11px] font-semibold border pointer-events-none"
+      data-block-preview=""
+      style={{ top: labelInside ? 6 : -24, left: labelInside ? 6 : 0, color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary) / 0.35)', transformOrigin: labelInside ? 'top left' : 'bottom left' }}
     >
       {typeLabel}
     </span>
@@ -517,5 +522,65 @@ export default function FluidBlock({
         </Rnd>
       )}
     </>
+  );
+}
+
+/**
+ * A toolbar button with a dropdown menu (Arrange, More). Lives in the canvas
+ * iframe, so it listens on its own document for outside clicks. Items:
+ * { label, Icon, onSelect, disabled?, shortcut? } or { separator: true }.
+ */
+function ToolbarMenu({ label, title, Icon, items, btn, open, onOpenChange, wide = false }) {
+  const boxRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const box = boxRef.current;
+    const doc = box?.ownerDocument;
+    box?.querySelector('[role="menuitem"]:not([disabled])')?.focus();
+    const onDown = (e) => { if (!box?.contains(e.target)) onOpenChange(false); };
+    doc?.addEventListener('mousedown', onDown, true);
+    return () => doc?.removeEventListener('mousedown', onDown, true);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onKeyDown = (e) => {
+    const list = [...(boxRef.current?.querySelectorAll('[role="menuitem"]:not([disabled])') || [])];
+    const i = list.indexOf(e.target.ownerDocument.activeElement);
+    if (e.key === 'Escape') { e.stopPropagation(); onOpenChange(false); boxRef.current?.querySelector('[aria-haspopup]')?.focus(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length]?.focus(); }
+  };
+  return (
+    <div className="relative" ref={boxRef} onKeyDown={onKeyDown}>
+      <button
+        type="button"
+        onClick={() => onOpenChange(!open)}
+        title={title}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`${btn} ${open ? 'bg-surface-raised' : ''}`}
+      >
+        <Icon className="w-4 h-4" />
+      </button>
+      {open && (
+        <div role="menu" aria-label={label} className={`absolute left-0 top-full mt-1 ${wide ? 'min-w-[220px]' : 'min-w-[170px]'} rounded-lg bg-white p-1 shadow-[0_4px_16px_rgba(16,20,30,0.18)]`}>
+          {items.map((item, idx) => (item.separator ? (
+            <div key={`sep-${idx}`} role="separator" className="my-1 h-px bg-border" />
+          ) : (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              onClick={() => { onOpenChange(false); item.onSelect(); }}
+              className="w-full flex items-center gap-2 px-2.5 min-h-[32px] rounded-md text-xs font-medium text-text-base text-left hover:bg-surface-raised focus:bg-surface-raised focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              <item.Icon className="w-4 h-4 text-muted" aria-hidden="true" />
+              <span className="flex-1">{item.label}</span>
+              {item.shortcut && <kbd className="text-[10px] font-sans text-muted">{item.shortcut}</kbd>}
+            </button>
+          )))}
+        </div>
+      )}
+    </div>
   );
 }

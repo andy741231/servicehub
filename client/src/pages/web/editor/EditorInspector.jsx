@@ -579,7 +579,7 @@ export default function EditorInspector({
         </div>
         <div className="p-5 text-sm text-muted space-y-2">
           <p className="text-text-base font-medium">Nothing selected</p>
-          <p>Click a block to change its settings, design and layout. Hover a section and use its gear for background and spacing.</p>
+          <p>Click a block to change its settings, design and layout. Click a section's background (or press Esc with a block selected) for its background and spacing.</p>
         </div>
       </aside>
     );

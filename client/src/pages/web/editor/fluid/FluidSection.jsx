@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import {
   Plus, Copy, Trash2, MoveUp, MoveDown,
-  SlidersHorizontal, Smartphone, RotateCcw, BookmarkPlus, ChevronDown, Eye, EyeOff,
+  SlidersHorizontal, Smartphone, RotateCcw, BookmarkPlus, ChevronDown, Eye, EyeOff, ClipboardPaste,
 } from 'lucide-react';
 import { blockTypeLabel } from '../BlockSettingsPanel.jsx';
+import { useBlockClipboard } from '../blockClipboard.js';
 
 /**
  * Section menu (the "Hero ▾" chip): less frequent section actions. Lives in
@@ -109,7 +110,8 @@ export default function FluidSection({
   onSaveSection,
   onMoveSectionUp,
   onMoveSectionDown,
-  onAddSectionBelow,
+  hovered = false, // pointer is over this section (tracked by WebEditor)
+  onHoverChange,
   onUpdateBlockContent,
   onAddNestedBlock,
   onOpenInspector,
@@ -136,7 +138,11 @@ export default function FluidSection({
   const columns = isMobile ? null : sectionColumns(section);
   const colSpanCells = columns ? columnSpan(columns, gridColumns) : 1;
 
-  const [isHovered, setIsHovered] = useState(false);
+  // The block under the pointer, if any (FluidBlock reports it): a hovered
+  // block owns the hover preview, so the section doesn't show its own.
+  const [hoveredBlockId, setHoveredBlockId] = useState(null);
+  const onBlockHover = (id, on) => setHoveredBlockId((cur) => (on ? id : cur === id ? null : cur));
+  const clipboard = useBlockClipboard();
   const [guides, setGuides] = useState({ vertical: [], horizontal: [] });
   const gridRef = useRef(null);
   const [colWidth, setColWidth] = useState(40);
@@ -302,13 +308,31 @@ export default function FluidSection({
     ? { ...flow.containerStyle, position: 'relative', isolation: 'isolate' }
     : { ...metrics.gridStyle, position: 'relative', isolation: 'isolate' };
 
-  // One toolbar at a time: while a block in this section is selected, the
-  // block's toolbar is shown and the section chrome steps aside.
-  const chromeVisible = (isHovered || selected) && !hasSelectedBlock;
+  // ── Chrome model: hover = preview, selection = actions ──────────────────
+  // Precedence, highest first (one owner of each kind at a time):
+  //   1. hovered block   — soft outline + name chip (preview only, never clickable)
+  //   2. selected block  — solid outline, toolbar, drag/resize handles
+  //   3. hovered section — soft outline + name chip (preview only)
+  //   4. selected section — solid outline, section toolbars; its boundary
+  //      "Add Section" pills come from WebEditor (SectionGap), one per gap.
+  // Why: hovering never adds a second set of buttons, so toolbars can't stack
+  // or collide; what you can click is always what you selected. Details:
+  //   - A selected block owns the chrome: its section shows nothing (and the
+  //     pills at that section's edges step aside — WebEditor).
+  //   - Previews go to the innermost hovered thing: a hovered block hides
+  //     its section's preview. Nothing already selected shows a preview.
+  //   - A selected section yields to a hovered block inside it: it keeps its
+  //     outline but its toolbars fade back (still clickable — hovering them
+  //     ends the block hover and they return to full strength), and row-1
+  //     blocks put their name chip inside so it can't sit under them.
+  const blockHovered = hoveredBlockId != null;
+  const actionsVisible = selected && !hasSelectedBlock;
+  const actionsDimmed = actionsVisible && blockHovered;
+  const previewVisible = hovered && !selected && !hasSelectedBlock && !blockHovered;
   // Section chrome is z-[2000]: above every block's drag overlay (z 100 + the
   // block's layer, up to 1100 for "bring to front"), otherwise clicking
   // "Add Block" / "Edit Section" over a block selected the block instead.
-  const chromeStyle = { opacity: chromeVisible ? 1 : 0, pointerEvents: chromeVisible ? 'auto' : 'none' };
+  const chromeStyle = { opacity: actionsVisible ? (actionsDimmed ? 0.3 : 1) : 0, pointerEvents: actionsVisible ? 'auto' : 'none' };
   const pillShadow = 'shadow-[0_2px_8px_rgba(16,20,30,0.15),0_1px_2px_rgba(16,20,30,0.08)]';
   // Chip label: what the section is, from its first block ("Hero", "Gallery").
   const sectionTypeLabel = blocks.length ? blockTypeLabel(blocks[0].type) : 'Empty section';
@@ -331,6 +355,8 @@ export default function FluidSection({
       gapV={gapV}
       colWidth={colWidth}
       selected={selectedBlockIds?.has(block.id) ?? false}
+      sectionActive={actionsVisible}
+      onHoverChange={(on) => onBlockHover(block.id, on)}
       readOnly={readOnly}
       onSelect={(additive) => onSelectBlock(block.id, { additive })}
       onClearSelection={onClearSelection}
@@ -345,6 +371,7 @@ export default function FluidSection({
       onDelete={() => onDeleteBlock(sectionIndex, bIdx)}
       onDuplicate={() => onDuplicateBlock(sectionIndex, bIdx)}
       onOpenInspector={onOpenInspector}
+      onSelectSection={() => onSelectSection(sectionIndex)}
       onShowGrid={() => setShowGrid(true)}
       onHideGrid={() => { setShowGrid(false); setGuides({ vertical: [], horizontal: [] }); }}
       onGuidesChange={setGuides}
@@ -402,17 +429,21 @@ export default function FluidSection({
       className="relative group"
       style={{
         ...sectionStyle,
-        outline: chromeVisible ? '2px solid hsl(var(--admin-primary))' : '2px solid transparent',
-        outlineOffset: -2,
+        // Selected: solid 2px (actions). Hover preview: a thin, faint line —
+        // never the solid outline that means "this is active".
+        outline: actionsVisible
+          ? '2px solid hsl(var(--admin-primary))'
+          : previewVisible ? '1px solid hsl(var(--admin-primary) / 0.45)' : '2px solid transparent',
+        outlineOffset: actionsVisible ? -2 : -1,
         transition: 'outline-color .08s ease',
         // Each section is its own stacking context (z-index 0+), so its blocks'
         // transparent drag overlays (z 100+) can't cover toolbars/panels that
         // overflow from a neighbouring section. The active section is raised
         // so its overflowing chrome stays on top.
-        zIndex: (selected || hasSelectedBlock) ? 6 : isHovered ? 5 : 0,
+        zIndex: (selected || hasSelectedBlock) ? 6 : hovered ? 5 : 0,
       }}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      onMouseEnter={() => onHoverChange?.(sectionIndex, true)}
+      onMouseLeave={() => { onHoverChange?.(sectionIndex, false); setHoveredBlockId(null); }}
       onMouseDown={(e) => {
         // Click on the section's own background (not a block or chrome) selects it.
         if (e.target === e.currentTarget) onSelectSection(sectionIndex);
@@ -430,21 +461,18 @@ export default function FluidSection({
       aria-label={sectionAccessibleName}
       aria-current={selected ? 'true' : undefined}
     >
-      {/* ── Top-center: + Add Section (above) ───────────────────────────── */}
+      {/* "Add Section" pills are not here: WebEditor renders one per gap
+          between sections (SectionGap), so two neighbours never stack two. */}
+
+      {/* ── Hover preview: the section's name (not clickable) ───────────── */}
       {!readOnly && (
         <div
-          className="site-editor-chrome site-editor-ui absolute left-1/2 -translate-x-1/2 z-[2000] transition-opacity duration-100"
-          // First section sits under the sticky toolbar — keep its pill inside.
-          style={{ top: sectionIndex === 0 ? 8 : -14, transformOrigin: sectionIndex === 0 ? 'top center' : 'center', ...chromeStyle }}
+          className="site-editor-chrome site-editor-ui absolute left-2 top-2 z-[1999] inline-flex items-center h-6 px-2 rounded-md bg-white text-[11px] font-semibold border pointer-events-none transition-opacity duration-100"
+          style={{ transformOrigin: 'top left', opacity: previewVisible ? 1 : 0, color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary) / 0.35)' }}
+          aria-hidden="true"
+          data-section-preview=""
         >
-          <button
-            onClick={(e) => { e.stopPropagation(); onAddSectionBelow(sectionIndex - 1); }}
-            className={`inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-white text-[12px] font-semibold border ${pillShadow}`}
-            style={{ color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary))' }}
-            title="Add section above"
-          >
-            <Plus className="w-3 h-3" /> Add Section
-          </button>
+          {blocks.length ? `${sectionTypeLabel} section` : sectionTypeLabel}
         </div>
       )}
 
@@ -468,6 +496,7 @@ export default function FluidSection({
             <SectionMenu
               label={sectionTypeLabel}
               items={[
+                ...(clipboard ? [{ label: 'Paste block here', Icon: ClipboardPaste, onSelect: () => clipboard.pasteIntoSection(sectionIndex), disabled: !clipboard.canPasteBlock }] : []),
                 ...(onSaveSection ? [{ label: 'Save section', Icon: BookmarkPlus, onSelect: () => onSaveSection(sectionIndex) }] : []),
                 { label: 'Move section up', Icon: MoveUp, onSelect: () => onMoveSectionUp(sectionIndex), disabled: sectionIndex === 0 },
                 { label: 'Move section down', Icon: MoveDown, onSelect: () => onMoveSectionDown(sectionIndex), disabled: isLastSection },
@@ -540,20 +569,6 @@ export default function FluidSection({
               <RotateCcw className="w-3 h-3" /> Reset to auto layout
             </button>
           )}
-        </div>
-      )}
-
-      {/* ── Bottom-center: + Add Section (below; omitted on last section where the page-level CTA sits) */}
-      {!readOnly && !isLastSection && (
-        <div className="site-editor-chrome site-editor-ui absolute left-1/2 -translate-x-1/2 z-[2000] transition-opacity duration-100" style={{ bottom: -14, transformOrigin: 'center', ...chromeStyle }}>
-          <button
-            onClick={(e) => { e.stopPropagation(); onAddSectionBelow(sectionIndex); }}
-            className={`inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-white text-[12px] font-semibold border ${pillShadow}`}
-            style={{ color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary))' }}
-            title="Add section below"
-          >
-            <Plus className="w-3 h-3" /> Add Section
-          </button>
         </div>
       )}
 

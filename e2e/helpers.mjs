@@ -8,6 +8,7 @@
  * site pages are never touched.
  */
 import fs from 'node:fs';
+import { expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
@@ -145,6 +146,18 @@ export async function selectBlock(page, label) {
   const box = await b.boundingBox();
   await page.mouse.click(box.x + box.width - 30, box.y + box.height - 20);
   return b;
+}
+
+/**
+ * Select a section, so its toolbars show. Hover only previews a section
+ * (outline + name), so tests select it — by keyboard (sections are focusable
+ * and Enter selects them), which works even when blocks cover every pixel.
+ */
+export async function selectSection(page, s) {
+  await s.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await s.focus();
+  await s.press('Enter');
+  await expect(s).toHaveAttribute('aria-current', 'true');
 }
 
 /**

@@ -87,7 +87,7 @@ export default function SectionPicker({ siteTokens, onAdd, onClose, confirm }) {
       <div className="p-6 overflow-y-auto flex-1">
         {savedError && <p className="mb-3 text-sm text-danger" role="alert">{savedError}</p>}
         {category === 'Saved' && saved.length === 0 && !savedError && (
-          <p className="text-sm text-muted">No saved sections yet. Hover a section on the page and choose <strong>Save section</strong> in its toolbar to reuse it on other pages.</p>
+          <p className="text-sm text-muted">No saved sections yet. Select a section on the page and choose <strong>Save section</strong> in its toolbar to reuse it on other pages.</p>
         )}
         <ul className="grid gap-5" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${THUMB_W}px, 1fr))` }}>
           {shown.map((t) => (

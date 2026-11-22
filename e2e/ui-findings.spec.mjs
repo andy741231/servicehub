@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api, FIXTURE_SECTIONS,
-  canvas, openEditor, block, section, selectBlock, inspectorTitle, nextSave, pickBlock,
+  canvas, openEditor, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
 } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
@@ -37,7 +37,7 @@ async function addSection(page, name) {
 async function addBlock(page, n, name) {
   const s = section(page, n);
   await s.scrollIntoViewIfNeeded();
-  await s.hover();
+  await selectSection(page, s);
   await s.getByRole('button', { name: 'Add Block', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Add block' })).toBeVisible();
   await (await pickBlock(page, name)).click();
@@ -97,7 +97,7 @@ test('U4: section actions are one compact row; clicking near a block edge select
   await openEditor(page, fixture.slug);
   const s2 = section(page, 2);
   await s2.scrollIntoViewIfNeeded();
-  await s2.hover();
+  await selectSection(page, s2);
   const bar = s2.getByRole('toolbar', { name: 'Section actions' });
   await expect(bar).toBeVisible();
   expect((await bar.boundingBox()).height).toBeLessThan(44);
@@ -270,7 +270,7 @@ test('U40/V1: the canvas never shrinks below 80%, controls keep their size, sele
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   const s3 = section(page, 3);
   await s3.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await s3.hover();
+  await selectSection(page, s3);
   await s3.getByRole('button', { name: 'Add Block', exact: true }).click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
   await expect(picker).toBeVisible();
@@ -572,7 +572,7 @@ test('R8: save a section and reuse it from Add section → Saved', async ({ page
   // Save section 3 (Features) under a name.
   const s3 = section(page, 3);
   await s3.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await s3.hover();
+  await selectSection(page, s3);
   await s3.getByRole('button', { name: /^Section menu/ }).click();
   await canvas(page).getByRole('menuitem', { name: 'Save section' }).click();
   const dlg = page.getByRole('dialog');
@@ -741,7 +741,7 @@ test('RS1: top bar — icon device switcher, solid Publish, rarer actions in the
 test('RS2: Add Block — category rail with tiles; search spans categories; Enter adds the first match', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
-  await s1.hover();
+  await selectSection(page, s1);
   await s1.getByRole('button', { name: 'Add Block', exact: true }).click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
   const rail = picker.getByRole('tablist', { name: 'Block categories' });
@@ -766,7 +766,7 @@ test('RS2: Add Block — category rail with tiles; search spans categories; Ente
 test('RS3: hide a section — dimmed in the editor, gone from the published page', async ({ page, browser }) => {
   await openEditor(page, fixture.slug);
   const s2 = section(page, 2);
-  await s2.hover();
+  await selectSection(page, s2);
   let save = nextSave(page, fixture.slug);
   await s2.getByRole('button', { name: 'Hide section on the site' }).click();
   await save;
@@ -776,7 +776,7 @@ test('RS3: hide a section — dimmed in the editor, gone from the published page
     await expect(v.locator('.public-site').getByText('One community')).toHaveCount(0); // the trust bar
     await expect(v.locator('.public-site').getByText('Find your place.').first()).toBeVisible(); // others still there
   });
-  await s2.hover();
+  await selectSection(page, s2);
   save = nextSave(page, fixture.slug);
   await s2.getByRole('button', { name: 'Show section on the site' }).click();
   await save;
@@ -789,7 +789,7 @@ test('RS4/RS5: section inspector — spacing, content width, overlay % (old valu
   await api('PUT', `/${fixture.slug}`, { header: {}, footer: {}, sections });
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
-  await s1.hover();
+  await selectSection(page, s1);
   await s1.getByRole('button', { name: 'Section settings' }).click();
   await expect(inspector(page).getByRole('tab', { name: 'Section' })).toHaveAttribute('aria-selected', 'true');
   await expect(inspector(page).getByRole('radio', { name: 'Image' })).toHaveAttribute('aria-checked', 'true');
@@ -818,7 +818,7 @@ test('RS4/RS5: section inspector — spacing, content width, overlay % (old valu
 test('RS6: Page tab — rename the page (the address stays on the Pages screen)', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
-  await s1.hover();
+  await selectSection(page, s1);
   await s1.getByRole('button', { name: 'Section settings' }).click();
   await inspector(page).getByRole('tab', { name: 'Page' }).click();
   const title = inspector(page).getByRole('textbox', { name: /^Page title/ });
@@ -836,7 +836,7 @@ test('RS7: new blocks — Accordion, Code, Audio, Social links, Spacer, Form —
   await openEditor(page, fixture.slug);
   // Each one can be added from the panel.
   const s1 = section(page, 1);
-  await s1.hover();
+  await selectSection(page, s1);
   await s1.getByRole('button', { name: 'Add Block', exact: true }).click();
   for (const name of ['Accordion', 'Code', 'Audio', 'Social links', 'Spacer', 'Form']) {
     const save = nextSave(page, fixture.slug);
@@ -891,7 +891,7 @@ test('RS7: new blocks — Accordion, Code, Audio, Social links, Spacer, Form —
 test('RS8: section video background — set in the inspector, plays on the site', async ({ page, browser }) => {
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
-  await s1.hover();
+  await selectSection(page, s1);
   await s1.getByRole('button', { name: 'Section settings' }).click();
   await inspector(page).getByRole('radio', { name: 'Video' }).click();
   const save = nextSave(page, fixture.slug);
@@ -949,7 +949,7 @@ test('CM1: switch a section to columns and back — freeform stays exactly as it
   await openEditor(page, fixture.slug);
   const before = (await saved())[2].blocks[0].fluid;
   const s3 = section(page, 3);
-  await s3.hover();
+  await selectSection(page, s3);
   await s3.getByRole('button', { name: 'Section settings' }).click();
   const cols = inspector(page).getByRole('radiogroup', { name: 'Columns' });
   await expect(cols.getByRole('radio', { name: 'Free' })).toHaveAttribute('aria-checked', 'true'); // existing sections
@@ -970,7 +970,7 @@ test('CM2: new blocks are one column wide and go to the shortest column; no laye
   await columnFixture();
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
-  await s1.hover();
+  await selectSection(page, s1);
   await s1.getByRole('button', { name: 'Add Block', exact: true }).click();
   let save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Image')).click();
@@ -1340,7 +1340,7 @@ test('N2: Button block and the optional hero button', async ({ page }) => {
 test('N3: section background photo with overlay is saved and rendered', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
-  await s1.hover();
+  await selectSection(page, s1);
   await s1.getByRole('button', { name: 'Section settings' }).click();
   await inspector(page).getByRole('radio', { name: 'Image' }).click();
   let save = nextSave(page, fixture.slug);

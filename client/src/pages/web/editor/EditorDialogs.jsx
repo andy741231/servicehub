@@ -49,6 +49,11 @@ export default function EditorDialogs({ showKeyboardHelp, onCloseKeyboardHelp })
                   { action: 'Select parent / close', shortcut: 'Esc' },
                   { action: 'Nudge block', shortcut: 'Arrow keys' },
                   { action: 'Delete block', shortcut: 'Delete' },
+                  { action: 'Cut block', shortcut: 'Ctrl/Cmd + X' },
+                  { action: 'Copy block', shortcut: 'Ctrl/Cmd + C' },
+                  { action: 'Paste block (below selection)', shortcut: 'Ctrl/Cmd + V' },
+                  { action: 'Copy block style', shortcut: 'Ctrl/Cmd + Alt + C' },
+                  { action: 'Paste block style', shortcut: 'Ctrl/Cmd + Alt + V' },
                   { action: 'Show layout grid', shortcut: 'G' },
                   { action: 'Show Help', shortcut: '?' },
                 ].map(({ action, shortcut }) => (
@@ -72,6 +77,10 @@ export default function EditorDialogs({ showKeyboardHelp, onCloseKeyboardHelp })
                   <li className="flex items-start gap-2">
                     <span className="text-primary mt-0.5">-</span>
                     <span>Drag blocks from Add block straight onto the page</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-primary mt-0.5">-</span>
+                    <span>Cut a block and paste it into another section to move it — the block's ⋯ menu has Cut, Copy, Paste and Copy/Paste style too</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-primary mt-0.5">-</span>

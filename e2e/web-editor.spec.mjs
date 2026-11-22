@@ -5,9 +5,9 @@
  */
 import { test, expect } from '@playwright/test';
 import {
-  authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage,
+  authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api,
   FIXTURE_SECTIONS, comparable, diffPaths, canvas, openEditor, block, section,
-  selectBlock, inspectorTitle, nextSave, pickBlock,
+  selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
 } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
@@ -154,7 +154,7 @@ test('block picker: search + Enter adds below; drag inserts and pushes blocks do
   await openEditor(page, fixture.slug);
   const s2 = section(page, 2);
   await s2.scrollIntoViewIfNeeded();
-  await s2.hover();
+  await selectSection(page, s2);
   await s2.getByRole('button', { name: 'Add Block', exact: true }).click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
   await picker.getByRole('searchbox', { name: 'Search blocks' }).fill('calendar');
@@ -170,9 +170,12 @@ test('block picker: search + Enter adds below; drag inserts and pushes blocks do
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   const s3 = section(page, 3);
   await s3.scrollIntoViewIfNeeded();
-  await s3.hover();
+  await selectSection(page, s3);
   await s3.getByRole('button', { name: 'Add Block', exact: true }).click();
   const grid = s3.locator(':scope > div.relative').last();
+  // Keep the drop row clear of the sticky editor toolbar (selecting the
+  // section scrolled it to the centre; opening the panel shrank the canvas).
+  await grid.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const gb = await grid.boundingBox();
   save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Quote')).dragTo(grid, { targetPosition: { x: gb.width / 2, y: 20 } });
@@ -239,7 +242,7 @@ test('send to back keeps layers non-negative and the block editable', async ({ p
   await openEditor(page, fixture.slug);
   // Add a second block to the hero section so there is something to layer.
   const s1 = section(page, 1);
-  await s1.hover();
+  await selectSection(page, s1);
   await s1.getByRole('button', { name: 'Add Block', exact: true }).click();
   let save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Text')).click();
@@ -269,13 +272,13 @@ test('mobile view is a real phone viewport with auto layout, customize and reset
     .evaluate((el) => getComputedStyle(el.parentElement).gridTemplateColumns.split(' ').length)).toBe(1);
   const s4 = section(page, 4);
   await s4.scrollIntoViewIfNeeded();
-  await s4.hover();
+  await selectSection(page, s4);
   await expect(s4.locator('.react-draggable')).toHaveCount(0); // auto layout: no drag overlays
   let save = nextSave(page, fixture.slug);
   await s4.getByRole('button', { name: /Auto layout/ }).click();
   await save;
   expect((await saved())[3].blocks[0].fluidMobile).toMatchObject({ colStart: 1, colEnd: 7 });
-  await s4.hover();
+  await selectSection(page, s4);
   save = nextSave(page, fixture.slug);
   await s4.getByRole('button', { name: /Reset to auto/ }).click();
   await save;
@@ -293,7 +296,7 @@ test('image upload saves the uploaded asset URL (not a temporary blob: URL)', as
   await openEditor(page, fixture.slug);
   const s5 = section(page, 5);
   await s5.scrollIntoViewIfNeeded();
-  await s5.hover();
+  await selectSection(page, s5);
   await s5.getByRole('button', { name: 'Add Block', exact: true }).click();
   let save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Gallery')).click();
@@ -341,4 +344,190 @@ test('preview hides the editor; exit saves and returns to Pages', async ({ page 
   await page.getByRole('button', { name: 'Exit editor' }).click(); // before autosave fires
   await page.waitForURL('**/hub-admin/web/pages');
   expect((await saved())[0].blocks[0].content.title).toMatch(/!/);
+});
+
+// ── UX polish: chrome states, block cut/paste, style copy/paste ──────────
+
+/** Each "Add Section" gap: index, shown (opacity 1), pill centre (page coords inside the canvas). */
+const gapState = (page) => canvas(page).locator('[data-section-gap]').evaluateAll((els) => els.map((el) => {
+  const pill = el.firstElementChild;
+  const r = pill.getBoundingClientRect();
+  return { gap: Number(el.dataset.sectionGap), shown: getComputedStyle(pill).opacity === '1', x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}));
+const shownGaps = async (page) => (await gapState(page)).filter((g) => g.shown).map((g) => g.gap);
+const opacityOf = (loc) => loc.evaluate((el) => getComputedStyle(el).opacity);
+const outlineWidth = (loc) => loc.evaluate((el) => getComputedStyle(el).outlineWidth);
+
+test('Add Section: one pill per gap, also with one neighbour selected and the other hovered', async ({ page }) => {
+  await openEditor(page, fixture.slug);
+  const c = canvas(page);
+  // One gap element above the first section and one between each pair; no
+  // pills inside sections any more (they used to come in pairs per boundary).
+  await expect(c.locator('[data-section-gap]')).toHaveCount(5);
+  for (const n of [1, 2, 3, 4, 5]) await expect(section(page, n).getByRole('button', { name: 'Add Section' })).toHaveCount(0);
+
+  const s2 = section(page, 2);
+  const s3 = section(page, 3);
+  await selectSection(page, s2);
+  // Hover section 3 (just inside its top, away from the centred pill).
+  const b3 = await s3.boundingBox();
+  await page.mouse.move(b3.x + 120, b3.y + 60);
+  // Selected s2 → gaps 0 and 1; hovered s3 → gaps 1 and 2. Gap 1 is shared: one pill.
+  await expect.poll(() => shownGaps(page)).toEqual([0, 1, 2]);
+  const gaps = await gapState(page);
+  const boundary = gaps.find((g) => g.gap === 1);
+  expect(gaps.filter((g) => g.shown && Math.abs(g.y - boundary.y) < 24)).toHaveLength(1);
+
+  // Moving onto the pill keeps it (no flicker away), and it adds a section there.
+  const pill = c.locator('[data-section-gap="1"] button');
+  await pill.hover();
+  await expect.poll(() => shownGaps(page)).toContain(1);
+  await pill.click();
+  await expect(page.getByRole('tablist', { name: 'Section categories' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tablist', { name: 'Section categories' })).toHaveCount(0);
+
+  // A selected block owns its section's edges: no pills there, even with
+  // the neighbour hovered.
+  await selectBlock(page, 'Trust bar');
+  const b3b = await s3.boundingBox();
+  await page.mouse.move(b3b.x + 120, b3b.y + 60);
+  await expect.poll(() => shownGaps(page)).toEqual([2]);
+  expect(await saved()).toEqual(comparable(FIXTURE_SECTIONS)); // nothing changed
+});
+
+test('hover previews (thin outline + name), selection shows the actions', async ({ page }) => {
+  await openEditor(page, fixture.slug);
+  const c = canvas(page);
+  const s2 = section(page, 2);
+  const tbBlock = block(page, 'Trust bar');
+  await s2.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = await s2.boundingBox();
+  const tb = await tbBlock.boundingBox();
+  const sectionBar = s2.getByRole('toolbar', { name: 'Section actions' }).locator('..');
+  const chip = s2.locator('[data-section-preview]');
+
+  // Bare section background (below the trust bar): the section previews.
+  await page.mouse.move(box.x + 40, (tb.y + tb.height + box.y + box.height) / 2);
+  await expect.poll(() => opacityOf(chip)).toBe('1');
+  await expect(chip).toHaveText('Trust bar section');
+  expect(await outlineWidth(s2)).toBe('1px');
+  expect(await opacityOf(sectionBar)).toBe('0'); // no actions from hovering
+
+  // Over the block: the block previews; the section's preview steps back.
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+  const label = c.locator('[data-block-preview]');
+  await expect(label).toHaveText('Trust bar');
+  await expect(label).toHaveCSS('background-color', 'rgb(255, 255, 255)'); // soft chip, not the solid "active" fill
+  await expect.poll(() => opacityOf(chip)).toBe('0');
+  await expect.poll(() => outlineWidth(tbBlock)).toBe('1px');
+  await expect(c.getByRole('toolbar', { name: 'Block actions' })).toHaveCount(0);
+
+  // Selected: solid outline + toolbar, no preview chip.
+  await selectBlock(page, 'Trust bar');
+  await expect(c.getByRole('toolbar', { name: 'Block actions' })).toBeVisible();
+  await expect(label).toHaveCount(0);
+  expect(await outlineWidth(tbBlock)).toBe('2px');
+
+  // Esc → the section is selected: its toolbars show, and fade back while a
+  // block inside it is hovered (still there, still clickable).
+  await page.keyboard.press('Escape');
+  await expect(s2).toHaveAttribute('aria-current', 'true');
+  const tb2 = await tbBlock.boundingBox();
+  const box2 = await s2.boundingBox();
+  await page.mouse.move(box2.x + 40, (tb2.y + tb2.height + box2.y + box2.height) / 2);
+  await expect.poll(() => opacityOf(sectionBar)).toBe('1');
+  expect(await outlineWidth(s2)).toBe('2px');
+  await page.mouse.move(tb2.x + tb2.width / 2, tb2.y + tb2.height / 2);
+  await expect.poll(() => opacityOf(sectionBar)).toBe('0.3');
+  await expect(label).toHaveText('Trust bar');
+  expect(await outlineWidth(s2)).toBe('2px'); // keeps its outline for context
+});
+
+test('cut a block and paste it into another section; undo restores both steps', async ({ page }) => {
+  await openEditor(page, fixture.slug);
+  await selectBlock(page, 'Trust bar');
+  let save = nextSave(page, fixture.slug);
+  await page.keyboard.press('Control+x');
+  await save;
+  expect((await saved())[1].blocks).toHaveLength(0);
+  await expect(page.getByText('Block cut', { exact: true })).toBeVisible(); // the delete toast, with Undo (not the sr-only announcement)
+  await expect(section(page, 2).getByText('Empty section — add a block to begin')).toBeVisible();
+
+  // Paste goes below the selected block.
+  await selectBlock(page, 'Hero');
+  save = nextSave(page, fixture.slug);
+  await page.keyboard.press('Control+v');
+  await save;
+  const s1 = (await saved())[0];
+  expect(s1.blocks.map((b) => b.type)).toEqual(['hero', 'trust-bar']);
+  expect(s1.blocks[1].content).toEqual(FIXTURE_SECTIONS[1].blocks[0].content);
+  expect(s1.blocks[1].fluid).toMatchObject({ colStart: 1, colEnd: 25, rowStart: s1.blocks[0].fluid.rowEnd, rowEnd: s1.blocks[0].fluid.rowEnd + 2 });
+  await expect.poll(() => inspectorTitle(page)).toMatch(/Trust bar block/); // the pasted block is selected
+
+  // Undo: paste, then cut — back to the fixture.
+  save = nextSave(page, fixture.slug);
+  await page.keyboard.press('Control+z');
+  await save;
+  save = nextSave(page, fixture.slug);
+  await page.keyboard.press('Control+z');
+  await save;
+  expect(diffPaths(comparable(FIXTURE_SECTIONS), await saved())).toEqual([]);
+});
+
+test('copy a block and paste it into a column-mode section (next free column slot)', async ({ page }) => {
+  // Section 3 in 3 columns: features spans all three, a quote sits under it in column 1.
+  const sections = JSON.parse(JSON.stringify(FIXTURE_SECTIONS));
+  sections[2].fluidConfig = { ...sections[2].fluidConfig, columns: 3 };
+  sections[2].blocks.push({ type: 'quote', fluid: { colStart: 1, colEnd: 9, rowStart: 9, rowEnd: 11, zIndex: 0 }, content: { quote: 'Left column.', citation: 'Q' } });
+  await api('PUT', `/${fixture.slug}`, { header: {}, footer: {}, sections });
+  await openEditor(page, fixture.slug);
+
+  await selectBlock(page, 'Trust bar');
+  await page.keyboard.press('Control+c');
+  await expect(page.getByText('Trust bar copied — paste with Ctrl+V')).toBeVisible();
+  await selectSection(page, section(page, 3));
+  const save = nextSave(page, fixture.slug);
+  await page.keyboard.press('Control+v');
+  await save;
+  const after = await saved();
+  expect(after[1].blocks).toHaveLength(1); // copy, not cut
+  const pasted = after[2].blocks.find((b) => b.type === 'trust-bar');
+  // Columns end at rows 11 / 9 / 9 → column 2 is the shortest; one column wide.
+  expect(pasted.fluid).toMatchObject({ colStart: 9, colEnd: 17, rowStart: 9, rowEnd: 11 });
+  expect(pasted.content).toEqual(FIXTURE_SECTIONS[1].blocks[0].content);
+});
+
+test('copy style from one block type, paste it on others (menu and Ctrl+Alt+V; one undo step)', async ({ page }) => {
+  const style = { backgroundColor: '#f3e9d2', color: '#203040', paddingTop: 24, textAlign: 'center' };
+  const sections = JSON.parse(JSON.stringify(FIXTURE_SECTIONS));
+  sections[1].blocks[0].style = style;
+  await api('PUT', `/${fixture.slug}`, { header: {}, footer: {}, sections });
+  await openEditor(page, fixture.slug);
+  const c = canvas(page);
+
+  await selectBlock(page, 'Trust bar');
+  await c.getByRole('button', { name: 'More block actions' }).click();
+  await expect(c.getByRole('menuitem', { name: /Paste style/ })).toBeDisabled(); // nothing copied yet
+  await c.getByRole('menuitem', { name: /Copy style/ }).click();
+
+  await selectBlock(page, 'Events');
+  await c.getByRole('button', { name: 'More block actions' }).click();
+  let save = nextSave(page, fixture.slug);
+  await c.getByRole('menuitem', { name: /Paste style/ }).click();
+  await save;
+  expect((await saved())[4].blocks[0].style).toEqual(style);
+  await expect(block(page, 'Events').locator('.site-block').first()).toHaveCSS('background-color', 'rgb(243, 233, 210)');
+
+  // Keyboard, on a third block type.
+  await selectBlock(page, 'Hero');
+  save = nextSave(page, fixture.slug);
+  await page.keyboard.press('Control+Alt+v');
+  await save;
+  expect((await saved())[0].blocks[0].style).toEqual(style);
+  save = nextSave(page, fixture.slug);
+  await page.keyboard.press('Control+z');
+  await save;
+  expect((await saved())[0].blocks[0].style).toBeNull(); // one undo removes the whole paste
+  expect((await saved())[4].blocks[0].style).toEqual(style);
 });

@@ -11,6 +11,7 @@
  * component, we test the bounded history logic in isolation here.
  */
 
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 
 const MAX_HISTORY = 50;
