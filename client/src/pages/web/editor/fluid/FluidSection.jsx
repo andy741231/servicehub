@@ -121,6 +121,9 @@ export default function FluidSection({
   isLastSection,
   viewport = 'desktop',
   readOnly,
+  bare = false, // chrome-as-section mode (Header & Footer): no section chip/toolbar —
+              // the section IS the chrome bar, so only blocks get chrome
+  label,        // accessible/preview name override ("Header", "Footer")
 }) {
   const cfg = section.fluidConfig || DEFAULT_CFG;
   const isMobile = viewport === 'mobile';
@@ -339,7 +342,7 @@ export default function FluidSection({
   // Hidden on the public site (fluidConfig.hidden; SiteSections skips it).
   const hidden = !!cfg?.hidden;
 
-  const sectionAccessibleName = `Section ${sectionIndex + 1}${blocks.length > 0 ? `, ${blocks.length} block${blocks.length !== 1 ? 's' : ''}` : ''}`;
+  const sectionAccessibleName = (label || `Section ${sectionIndex + 1}`) + (blocks.length > 0 ? `, ${blocks.length} block${blocks.length !== 1 ? 's' : ''}` : '');
 
   const renderBlock = (block, bIdx) => (
     <FluidBlock
@@ -465,43 +468,53 @@ export default function FluidSection({
           between sections (SectionGap), so two neighbours never stack two. */}
 
       {/* ── Hover preview: the section's name (not clickable) ───────────── */}
-      {!readOnly && (
+      {!readOnly && !bare && (
         <div
           className="site-editor-chrome site-editor-ui absolute left-2 top-2 z-[1999] inline-flex items-center h-6 px-2 rounded-md bg-white text-[11px] font-semibold border pointer-events-none transition-opacity duration-100"
           style={{ transformOrigin: 'top left', opacity: previewVisible ? 1 : 0, color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary) / 0.35)' }}
           aria-hidden="true"
           data-section-preview=""
         >
-          {blocks.length ? `${sectionTypeLabel} section` : sectionTypeLabel}
+          {blocks.length ? `${label || sectionTypeLabel} section` : sectionTypeLabel}
         </div>
       )}
 
       {/* ── Top-left: section settings + Add Block ─────────────────────── */}
-      {!readOnly && (
+      {/* bare: no settings/menu — the section is the chrome itself, so the
+          only section-level affordance left is "Add Block". (Empty bare
+          sections show the big centred button instead of an empty pill.) */}
+      {!readOnly && !(bare && blocks.length === 0) && (
         <div
           className="site-editor-chrome site-editor-ui absolute left-4 flex items-center gap-2 z-[2000] transition-opacity duration-100"
           // First section: its "Add Section" pill sits inside at the top, so
           // start this cluster below it (they collide on narrow canvases).
-          style={{ top: sectionIndex === 0 ? 56 : 16, transformOrigin: 'top left', ...chromeStyle }}
+          // bare: the pill also appears on section hover, not only on select.
+          style={{
+            top: bare ? 16 : sectionIndex === 0 ? 56 : 16,
+            transformOrigin: 'top left',
+            ...(bare ? { opacity: (actionsVisible || previewVisible) ? 1 : 0, pointerEvents: (actionsVisible || previewVisible) ? 'auto' : 'none' } : chromeStyle),
+          }}
         >
           <div className={`bg-white rounded-lg ${pillShadow} flex items-center gap-0.5 p-0.5`} role="toolbar" aria-label="Section tools">
-            <button
-              onClick={(e) => { e.stopPropagation(); onSelectSection(sectionIndex); onOpenInspector?.(); }}
-              title="Section settings: background, spacing, width"
-              aria-label="Section settings"
-              className="w-9 h-9 rounded-md flex items-center justify-center text-text-base hover:bg-surface-raised"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-            </button>
-            <SectionMenu
-              label={sectionTypeLabel}
-              items={[
-                ...(clipboard ? [{ label: 'Paste block here', Icon: ClipboardPaste, onSelect: () => clipboard.pasteIntoSection(sectionIndex), disabled: !clipboard.canPasteBlock }] : []),
-                ...(onSaveSection ? [{ label: 'Save section', Icon: BookmarkPlus, onSelect: () => onSaveSection(sectionIndex) }] : []),
-                { label: 'Move section up', Icon: MoveUp, onSelect: () => onMoveSectionUp(sectionIndex), disabled: sectionIndex === 0 },
-                { label: 'Move section down', Icon: MoveDown, onSelect: () => onMoveSectionDown(sectionIndex), disabled: isLastSection },
-              ]}
-            />
+            {!bare && <>
+              <button
+                onClick={(e) => { e.stopPropagation(); onSelectSection(sectionIndex); onOpenInspector?.(); }}
+                title="Section settings: background, spacing, width"
+                aria-label="Section settings"
+                className="w-9 h-9 rounded-md flex items-center justify-center text-text-base hover:bg-surface-raised"
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+              </button>
+              <SectionMenu
+                label={label || sectionTypeLabel}
+                items={[
+                  ...(clipboard ? [{ label: 'Paste block here', Icon: ClipboardPaste, onSelect: () => clipboard.pasteIntoSection(sectionIndex), disabled: !clipboard.canPasteBlock }] : []),
+                  ...(onSaveSection ? [{ label: 'Save section', Icon: BookmarkPlus, onSelect: () => onSaveSection(sectionIndex) }] : []),
+                  { label: 'Move section up', Icon: MoveUp, onSelect: () => onMoveSectionUp(sectionIndex), disabled: sectionIndex === 0 },
+                  { label: 'Move section down', Icon: MoveDown, onSelect: () => onMoveSectionDown(sectionIndex), disabled: isLastSection },
+                ]}
+              />
+            </>}
             {/* An empty section shows its own big "Add Block" button. */}
             {blocks.length > 0 && <button
               onClick={(e) => { e.stopPropagation(); onAddBlock(sectionIndex); }}
@@ -519,7 +532,7 @@ export default function FluidSection({
           old tall desktop menu covered ~170px of the blocks underneath, so a
           click meant for a block could land on Remove.) Section settings and
           height live in the inspector; "add below" is the bottom pill. */}
-      {!readOnly && (
+      {!readOnly && !bare && (
         <div className="site-editor-chrome site-editor-ui absolute right-4 flex gap-2 z-[2000] transition-opacity duration-100" style={{ top: sectionIndex === 0 ? 56 : 16, transformOrigin: 'top right', ...chromeStyle }}>
             <div className={`bg-white rounded-lg ${pillShadow} flex items-center p-0.5`} role="toolbar" aria-label="Section actions">
               {cfg && (

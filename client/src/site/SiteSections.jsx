@@ -135,7 +135,10 @@ export function fluidGridMetrics(section, { mobile = false, extraRows = 0 } = {}
   const blocks = section.blocks || [];
   const placements = mobile ? mobilePlacements(blocks) : blocks.map((b) => b.fluid || {});
   const maxRowEnd = placements.reduce((max, f) => Math.max(max, f.rowEnd ?? 3), 1);
-  const rows = Math.max(maxRowEnd, 4) + extraRows;
+  // Page sections keep a trailing empty row (drop room) and a 4-row floor.
+  // Chrome sections (header/footer) opt into `trimTrailing` + `minRows` so
+  // the bar is exactly as tall as its content — same math for the editor.
+  const rows = Math.max(maxRowEnd - (cfg.trimTrailing ? 1 : 0), cfg.minRows ?? 4) + extraRows;
   const vAlign = cfg.verticalAlignment === 'center' ? 'center' : cfg.verticalAlignment === 'bottom' ? 'end' : 'start';
   return {
     columns, rowHeight, gapH, gapV, rows, maxRowEnd, placements,

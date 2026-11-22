@@ -2,8 +2,14 @@
  * ChromeEditor — the Fluid Engine editing surface for the site header and
  * footer. It reuses the page editor's real machinery so chrome behaves like
  * a page: FluidSection/FluidBlock chrome (select/hover/drag/resize/inline
- * edit), SectionGap add-section pills, the block picker (with the chrome
- * catalog), the in-app block clipboard, and column-mode section layouts.
+ * edit), the block picker (with the chrome catalog), the in-app block
+ * clipboard, and column-mode layouts.
+ *
+ * The header/footer IS the section — exactly one fluid section per chrome
+ * area (`chromeSections.collapseChrome` enforces it on load). FluidSection
+ * renders `bare`: no section chip, menu, or add/delete-section affordances;
+ * clicking the chrome's own padding selects it and the inspector shows its
+ * Columns/spacing under the "Header"/"Footer" label.
  *
  * Sections live inside `header.sections` / `footer.sections`; every change
  * goes through `onChange(nextSections)` so the page's dirty tracking and
@@ -21,16 +27,15 @@
  *   styles      header.styles / footer.styles (chrome-element colors)
  *   toast       optional (msg, opts) => void for clipboard feedback
  */
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Columns3, Paintbrush } from 'lucide-react';
 import CanvasFrame from './editor/CanvasFrame.jsx';
 import FluidSection from './editor/fluid/FluidSection.jsx';
-import SectionGap from './editor/fluid/SectionGap.jsx';
 import BlockPicker from './editor/BlockPicker.jsx';
 import { ChromeDataContext } from '../../site/ChromeBlocks.jsx';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
 import {
-  BLOCK_TYPES, createBlock, createSection, duplicateSection as duplicateSectionEntity,
+  BLOCK_TYPES, createBlock, createSection,
   autoStackFluid, isTypingTarget,
 } from './editor/editorUtils.js';
 import { copyBlocks as copyBlocksToItems, copyStyle, pasteBlocks, BlockClipboardContext } from './editor/blockClipboard.js';
@@ -44,7 +49,6 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
   const [selectedBlockIds, setSelectedBlockIds] = useState(() => new Set());
   const [selectedSection, setSelectedSection] = useState(null);
   const [hoveredSection, setHoveredSection] = useState(null);
-  const [hoveredGap, setHoveredGap] = useState(null);
   const [pickerAt, setPickerAt] = useState(null);
   const [lastAdded, setLastAdded] = useState(null);
   const [blockClip, setBlockClip] = useState(null);
@@ -132,29 +136,14 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
     setLastAdded(blockLabel(type));
   }, [apply, sections]);
 
-  const addSection = useCallback((gap) => {
+  // Chrome is a single section, but keep the data robust: an empty chrome
+  // gets one section so a block has somewhere to land.
+  const ensureSection = useCallback(() => {
+    if (sections.length) return 0;
     const fresh = createSection();
-    fresh.fluidConfig = { ...fresh.fluidConfig, columns: 3 };
-    apply((ss) => [...ss.slice(0, gap + 1), fresh, ...ss.slice(gap + 1)]);
-    setSelectedSection(gap + 1);
-    setSelectedBlockIds(new Set());
-  }, [apply]);
-
-  const deleteSection = useCallback((sIdx) => {
-    apply((ss) => ss.filter((_, i) => i !== sIdx));
-    setSelectedSection(null);
-    setSelectedBlockIds(new Set());
-  }, [apply]);
-
-  const duplicateSection = useCallback((sIdx) => {
-    apply((ss) => [...ss.slice(0, sIdx + 1), duplicateSectionEntity(ss[sIdx]), ...ss.slice(sIdx + 1)]);
-  }, [apply]);
-
-  const moveSection = useCallback((sIdx, dir) => {
-    const target = sIdx + dir;
-    if (target < 0 || target >= sections.length) return;
-    apply((ss) => { const next = [...ss]; [next[sIdx], next[target]] = [next[target], next[sIdx]]; return next; });
-    setSelectedSection(target);
+    fresh.fluidConfig = { ...fresh.fluidConfig, columns: 1 };
+    apply((ss) => [...ss, fresh]);
+    return 0;
   }, [apply, sections.length]);
 
   const moveBlockToSection = useCallback((fromS, bIdx, targetS) => {
@@ -196,7 +185,6 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
   const selectSection = useCallback((i) => { setSelectedSection(i); setSelectedBlockIds(new Set()); }, []);
   const clearSelection = useCallback(() => { setSelectedSection(null); setSelectedBlockIds(new Set()); }, []);
   const onSectionHover = useCallback((i, on) => setHoveredSection((cur) => (on ? i : cur === i ? null : cur)), []);
-  const onGapHover = useCallback((g, on) => setHoveredGap((cur) => (on ? g : cur === g ? null : cur)), []);
 
   // —— Clipboard (in-app; same helpers WebEditor uses) —————————————————————————
   const selectedBlocksInOrder = useCallback((ids) => {
@@ -261,13 +249,6 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
     copyStyle: copyStyleFrom,
     pasteStyle: (id) => pasteStyleTo(withSelection(id)),
   }), [blockClip, styleClip, cutBlocksAction, copyBlocksAction, pasteFromClipboard, pasteStyleTo, copyStyleFrom, withSelection]);
-
-  // —— "Add Section" gap activation (same rules as WebEditor) ——————————————————
-  const sectionHasSelectedBlock = (i) => (sections[i]?.blocks || []).some((b) => selectedBlockIds.has(b.id));
-  const sectionWantsGaps = (i) => i >= 0 && i < sections.length
-    && (hoveredSection === i || selectedSection === i) && !sectionHasSelectedBlock(i);
-  const gapActive = (g) => !sectionHasSelectedBlock(g) && !sectionHasSelectedBlock(g + 1)
-    && (hoveredGap === g || sectionWantsGaps(g) || sectionWantsGaps(g + 1));
 
   // —— Keyboard shortcuts (parent + iframe doc) ————————————————————————————————
   useEffect(() => {
@@ -361,46 +342,41 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
             <BlockClipboardContext.Provider value={clipboardActions}>
               <div className="public-site site-editor bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
                 <Wrapper className={wrapperClass} style={chromeStyle}>
-                  <SectionGap index={-1} active={gapActive(-1)} onAdd={addSection} onHoverChange={onGapHover} />
                   {sections.map((section, sIdx) => (
-                    <Fragment key={section.id || sIdx}>
-                      <FluidSection
-                        section={section}
-                        sectionIndex={sIdx}
-                        selected={selectedSection === sIdx}
-                        selectedBlockIds={selectedBlockIds}
-                        onSelectSection={selectSection}
-                        onSelectBlock={selectBlock}
-                        onClearSelection={clearSelection}
-                        onUpdateBlock={updateBlock}
-                        onUpdateSection={updateSection}
-                        onDeleteBlock={(i, bIdx) => { const id = sections[i]?.blocks?.[bIdx]?.id; if (id) deleteBlocks([id]); }}
-                        onDuplicateBlock={duplicateBlock}
-                        onAddBlock={(i) => setPickerAt(i)}
-                        onDeleteSection={deleteSection}
-                        onDuplicateSection={duplicateSection}
-                        onMoveSectionUp={(i) => moveSection(i, -1)}
-                        onMoveSectionDown={(i) => moveSection(i, 1)}
-                        hovered={hoveredSection === sIdx}
-                        onHoverChange={onSectionHover}
-                        onUpdateBlockContent={updateBlockContent}
-                        onDropBlock={(i, type, row, col) => addBlock(i, type, row, col)}
-                        onMoveBlockToSection={moveBlockToSection}
-                        onOpenInspector={() => {}}
-                        isLastSection={sIdx === sections.length - 1}
-                        viewport={isMobile ? 'mobile' : 'desktop'}
-                      />
-                      <SectionGap index={sIdx} active={gapActive(sIdx)} onAdd={addSection} onHoverChange={onGapHover} />
-                    </Fragment>
+                    <FluidSection
+                      key={section.id || sIdx}
+                      section={section}
+                      sectionIndex={sIdx}
+                      selected={selectedSection === sIdx}
+                      selectedBlockIds={selectedBlockIds}
+                      onSelectSection={selectSection}
+                      onSelectBlock={selectBlock}
+                      onClearSelection={clearSelection}
+                      onUpdateBlock={updateBlock}
+                      onUpdateSection={updateSection}
+                      onDeleteBlock={(i, bIdx) => { const id = sections[i]?.blocks?.[bIdx]?.id; if (id) deleteBlocks([id]); }}
+                      onDuplicateBlock={duplicateBlock}
+                      onAddBlock={(i) => setPickerAt(i)}
+                      hovered={hoveredSection === sIdx}
+                      onHoverChange={onSectionHover}
+                      onUpdateBlockContent={updateBlockContent}
+                      onDropBlock={(i, type, row, col) => addBlock(i, type, row, col)}
+                      onMoveBlockToSection={moveBlockToSection}
+                      onOpenInspector={() => {}}
+                      isLastSection
+                      viewport={isMobile ? 'mobile' : 'desktop'}
+                      bare
+                      label={chrome === 'header' ? 'Header' : 'Footer'}
+                    />
                   ))}
                   {sections.length === 0 && (
                     <div className="site-editor-chrome flex flex-col items-center justify-center min-h-[180px] gap-3">
-                      <p className="text-muted text-sm">This area is empty — add a section to start building.</p>
+                      <p className="text-muted text-sm">This area is empty — add a block to start building.</p>
                       <button
-                        onClick={() => addSection(-1)}
+                        onClick={() => { ensureSection(); setPickerAt(0); }}
                         className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-lg hover:bg-primary-hover transition font-medium text-sm"
                       >
-                        Add a section
+                        Add a block
                       </button>
                     </div>
                   )}
@@ -414,13 +390,13 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
       {/* Slim inspector — section layout + block design + logo sizing */}
       <aside className="w-[248px] shrink-0 border-l border-border pl-4 ml-2 site-editor-chrome" aria-label="Inspector">
         {!selectedAt && !selSectionObj && (
-          <p className="text-xs text-subtle pt-1">Select a block or a section on the canvas to edit its design. Click empty canvas to select a section.</p>
+          <p className="text-xs text-subtle pt-1">Select a block to edit it, or click the {chrome}'s empty space for its columns and spacing.</p>
         )}
 
         {selSectionObj && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-text-base">
-              <Columns3 className="w-4 h-4 text-muted" /> Section {selectedSection + 1}
+              <Columns3 className="w-4 h-4 text-muted" /> {chrome === 'header' ? 'Header' : 'Footer'}
             </div>
             <label className="block">
               <span className="field-label">Columns</span>

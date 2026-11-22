@@ -5,10 +5,17 @@
  * `styles` (chrome-level colors) and adds `sections`: fluid sections with
  * real blocks. Legacy footer = { sections: [{type: links|text|contact-info,
  * ...}], copyright, tagline, styles }; new shape keeps `styles` and
- * replaces `sections` with fluid sections seeded to look the same:
+ * replaces `sections` with ONE fluid section (free layout) seeded to
+ * look the same:
  *
- *   section 1 (3 columns) — logo+blurb | link list | contact info
- *   section 2 (2 columns) — divider | copyright | tagline
+ *   rows 1–3 — logo+blurb | link list | contact info   (three thirds)
+ *   row 4    — full-width divider
+ *   row 5    — copyright | tagline
+ *
+ * The header is likewise a single section whose row height matches the
+ * fixed header bar it replaces (82px), so migrated chrome keeps the
+ * same height as before. `collapseChrome` runs on every load and folds
+ * older multi-section drafts into the one-section shape.
  *
  * `ensureChromeSections` is a no-op once `header.sections`/`footer.sections`
  * exist, so it runs on every load of the Header & Footer editor. The public
@@ -16,7 +23,7 @@
  * saved.
  */
 import { createSection, createBlock, makeDefaultBlockContent } from './editor/editorUtils';
-import { restackSection } from './editor/fluid/columnLayout';
+import { restackSection, sectionColumns } from './editor/fluid/columnLayout';
 
 const GRID = 24;
 const spanW = (n) => GRID / n;
@@ -30,11 +37,20 @@ const colFluid = (n, col, rows = 1) => ({
 
 const mkBlock = (type, content, fluid) => ({ ...createBlock(type), content, fluid });
 
-const chromeSection = ({ columns = 1, blocks = [], ...over }) => {
+const HEADER_ROW = 82; // the fixed header bar's height — keep parity
+const FOOTER_ROW = 56; // finer pitch so footer text rows stay compact
+
+const chromeSection = ({ columns = 1, rowHeight, blocks = [], ...over }) => {
   const section = createSection({ paddingTop: 0, paddingBottom: 0, ...over });
-  section.fluidConfig = { ...section.fluidConfig, columns };
+  // Chrome is exactly as tall as its rows + padding — never "fill screen",
+  // and no trailing spacer row the page editor's 4-row floor would add.
+  section.fluidConfig = {
+    ...section.fluidConfig,
+    columns, fillScreen: false, minHeight: 0, minRows: 1, trimTrailing: true,
+    ...(rowHeight ? { rowHeight } : {}),
+  };
   section.blocks = blocks;
-  return { ...section, blocks: restackSection(section) };
+  return { ...section, blocks: sectionColumns(section) ? restackSection(section) : section.blocks };
 };
 
 const seedHeader = (header) => {
@@ -42,6 +58,7 @@ const seedHeader = (header) => {
   return [
     chromeSection({
       columns: 1,
+      rowHeight: HEADER_ROW,
       blocks: [
         mkBlock('nav', {
           ...navDefaults,
@@ -61,40 +78,63 @@ const seedFooter = (header, footer, { title, nav } = {}) => {
   const info = legacy.find((s) => s.type === 'contact-info');
   const blurb = legacy.find((s) => s.type === 'text');
 
-  const col0 = [mkBlock('logo', { ...makeDefaultBlockContent('logo'), ...(header?.logo || {}) }, colFluid(3, 0, 1))];
-  if (blurb) col0.push(mkBlock('footer-text', { content: blurb.content || '', size: 'sm', align: 'left' }, colFluid(3, 0, 2)));
-
-  const col1 = items.length ? [mkBlock('link-list', { links: items }, colFluid(3, 1, 3))] : [];
-
+  const thirdCol = (c, rowStart, rowEnd) => ({ colStart: c * 8 + 1, colEnd: (c + 1) * 8 + 1, rowStart, rowEnd, zIndex: 0 });
+  const blocks = [
+    mkBlock('logo', { ...makeDefaultBlockContent('logo'), ...(header?.logo || {}) }, thirdCol(0, 1, 2)),
+  ];
+  if (blurb) blocks.push(mkBlock('footer-text', { content: blurb.content || '', size: 'sm', align: 'left' }, thirdCol(0, 2, 4)));
+  if (items.length) blocks.push(mkBlock('link-list', { links: items }, thirdCol(1, 1, 4)));
   const infoText = info
     ? [`**${info.title || 'Visit'}**`, info.address, info.phone, info.email].filter(Boolean).join('\n\n')
     : '';
-  const col2 = infoText ? [mkBlock('footer-text', { content: infoText, size: 'sm', align: 'left' }, colFluid(3, 2, 3))] : [];
-
-  const s1 = chromeSection({ columns: 3, paddingTop: 56, paddingBottom: 40, blocks: [...col0, ...col1, ...col2] });
+  if (infoText) blocks.push(mkBlock('footer-text', { content: infoText, size: 'sm', align: 'left' }, thirdCol(2, 1, 4)));
 
   const copyright = footer?.copyright || `&copy; ${new Date().getFullYear()} ${title || ''}. All rights reserved.`;
   const tagline = footer?.tagline || 'Made for belonging.';
-  const s2 = chromeSection({
-    columns: 2,
-    paddingTop: 0,
-    paddingBottom: 8,
-    blocks: [
-      mkBlock('divider', {}, { colStart: 1, colEnd: GRID + 1, rowStart: 1, rowEnd: 2, zIndex: 0 }),
-      mkBlock('footer-text', { content: copyright, size: 'xs', align: 'left' }, colFluid(2, 0, 1)),
-      mkBlock('footer-text', { content: tagline, size: 'xs', align: 'right' }, colFluid(2, 1, 1)),
-    ],
-  });
-  return [s1, s2];
+  blocks.push(
+    mkBlock('divider', {}, { colStart: 1, colEnd: GRID + 1, rowStart: 4, rowEnd: 5, zIndex: 0 }),
+    mkBlock('footer-text', { content: copyright, size: 'xs', align: 'left' }, thirdCol(0, 5, 6)),
+    mkBlock('footer-text', { content: tagline, size: 'xs', align: 'right' }, thirdCol(2, 5, 6)),
+  );
+
+  return [chromeSection({ columns: null, rowHeight: FOOTER_ROW, paddingTop: 48, paddingBottom: 8, blocks })];
+};
+
+/* Fold multi-section chrome into the one-section model ("the header IS
+ * its own section"): later sections' blocks drop in below the first
+ * section's content with one row of breathing room, and the section
+ * switches to free layout so those coordinates are kept verbatim. */
+const collapseChrome = (chrome, sections) => {
+  const list = Array.isArray(sections) ? [...sections] : [];
+  if (!list.length) return list;
+  const first = { ...list[0], blocks: [...(list[0].blocks || [])], fluidConfig: { ...(list[0].fluidConfig || {}) } };
+  first.fluidConfig.rowHeight = chrome === 'header' ? HEADER_ROW : FOOTER_ROW;
+  first.fluidConfig.fillScreen = false;
+  first.fluidConfig.minHeight = 0;
+  first.fluidConfig.minRows = 1;
+  first.fluidConfig.trimTrailing = true;
+  if (list.length === 1) return [first];
+
+  let base = Math.max(0, Math.max(0, ...first.blocks.map((b) => b.fluid?.rowEnd ?? 2)) - 1); // next free row
+  for (const extra of list.slice(1)) {
+    for (const b of extra.blocks || []) {
+      const f = b.fluid || { rowStart: 1, rowEnd: 3 };
+      first.blocks.push({ ...b, fluid: { ...f, rowStart: f.rowStart + base, rowEnd: f.rowEnd + base } });
+    }
+    base += Math.max(0, ...(extra.blocks || []).map((b) => (b.fluid?.rowEnd ?? 3) - 1)) + 1; // one empty row between
+  }
+  first.fluidConfig.columns = null; // free layout keeps the explicit rows
+  first.paddingBottom = list[list.length - 1].paddingBottom ?? first.paddingBottom;
+  return [first];
 };
 
 // `fluid: true` marks the migrated shape — a plain `sections` key can't
 // (legacy footers already had one, and a user may delete every section).
 export const ensureChromeSections = (header, footer, { title, nav } = {}) => ({
   header: header?.fluid
-    ? header
+    ? { ...header, sections: collapseChrome('header', header.sections) }
     : { ...(header || {}), fluid: true, sections: seedHeader(header) },
   footer: footer?.fluid
-    ? footer
+    ? { ...footer, sections: collapseChrome('footer', footer.sections) }
     : { ...(footer || {}), fluid: true, sections: seedFooter(header, footer, { title, nav }) },
 });
