@@ -37,20 +37,25 @@ function Tile({ block, onAdd, target }) {
   );
 }
 
-export default function BlockPicker({ targetSectionIndex, sectionCount, lastAdded, onAdd, onClose }) {
+export default function BlockPicker({ targetSectionIndex, sectionCount, lastAdded, onAdd, onClose, chrome = false }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(BLOCK_CATEGORIES[0]);
   const searchRef = useRef(null);
   const railRef = useRef(null);
   useEffect(() => { searchRef.current?.focus(); }, []);
 
+  // `chrome` (Header & Footer editor) adds the chromeOnly block types and
+  // the Chrome category; the page picker never sees them.
+  const categories = chrome ? [...BLOCK_CATEGORIES, 'Chrome'] : BLOCK_CATEGORIES;
+  const types = chrome ? BLOCK_TYPES : BLOCK_TYPES.filter((b) => !b.chromeOnly);
+
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return BLOCK_TYPES;
-    return BLOCK_TYPES.filter((b) => `${b.name} ${b.description} ${b.keywords || ''}`.toLowerCase().includes(q));
-  }, [query]);
+    if (!q) return types;
+    return types.filter((b) => `${b.name} ${b.description} ${b.keywords || ''}`.toLowerCase().includes(q));
+  }, [query, types]);
   const searching = query.trim().length > 0;
-  const shown = searching ? matches : BLOCK_TYPES.filter((b) => b.category === category);
+  const shown = searching ? matches : types.filter((b) => b.category === category);
 
   const target = targetSectionIndex ?? sectionCount - 1;
 
@@ -58,8 +63,8 @@ export default function BlockPicker({ targetSectionIndex, sectionCount, lastAdde
   const railKeys = (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const i = BLOCK_CATEGORIES.indexOf(category);
-    const next = BLOCK_CATEGORIES[(i + (e.key === 'ArrowDown' ? 1 : -1) + BLOCK_CATEGORIES.length) % BLOCK_CATEGORIES.length];
+    const i = categories.indexOf(category);
+    const next = categories[(i + (e.key === 'ArrowDown' ? 1 : -1) + categories.length) % categories.length];
     setCategory(next);
     railRef.current?.querySelector(`[data-cat="${CSS.escape(next)}"]`)?.focus();
   };
@@ -108,7 +113,7 @@ export default function BlockPicker({ targetSectionIndex, sectionCount, lastAdde
           onKeyDown={railKeys}
           className={`w-[124px] shrink-0 border-r border-border py-2 px-1.5 overflow-y-auto ${searching ? 'opacity-50' : ''}`}
         >
-          {BLOCK_CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const Icon = CATEGORY_ICONS[cat];
             const active = !searching && cat === category;
             return (

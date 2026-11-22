@@ -2,7 +2,7 @@ import {
   AlignLeft, Star, Hand, Quote, Award, LayoutList, Clock, CalendarDays,
   MapPin, Images, Sparkles, MessageSquare, Mail, Video, Image as ImageIcon, MousePointerClick, SeparatorHorizontal, GalleryHorizontal,
   ListCollapse, Code, Music, Share2, MoveVertical, ClipboardList,
-  Shapes, LayoutGrid, Users, FileInput, Globe
+  Shapes, LayoutGrid, Users, FileInput, Globe, PanelTop, Stamp, Link2, Type
 } from 'lucide-react';
 
 /**
@@ -26,7 +26,7 @@ export function generateClientId(prefix = 'entity') {
 // that have blocks are listed (an empty rail entry is worse than none).
 export const BLOCK_CATEGORIES = ['Basics', 'Media', 'Lists & features', 'Community', 'Forms', 'Embed', 'Social'];
 export const CATEGORY_ICONS = {
-  Basics: Shapes, Media: Images, 'Lists & features': LayoutGrid, Community: Users, Forms: FileInput, Embed: Code, Social: Globe,
+  Basics: Shapes, Media: Images, 'Lists & features': LayoutGrid, Community: Users, Forms: FileInput, Embed: Code, Social: Globe, Chrome: PanelTop,
 };
 export const BLOCK_TYPES = [
   { id: 'text',         name: 'Text',         Icon: AlignLeft,     category: 'Basics',           rows: 3, description: 'Paragraphs, headings and lists', keywords: 'paragraph copy body rich' },
@@ -53,6 +53,12 @@ export const BLOCK_TYPES = [
   { id: 'embed',        name: 'Code',         Icon: Code,          category: 'Embed',            rows: 5, description: 'Embed HTML or a widget', keywords: 'embed html iframe widget code script playlist' },
   { id: 'map',          name: 'Map',          Icon: MapPin,        category: 'Embed',            rows: 5, description: 'Location with an embedded map', keywords: 'address directions location' },
   { id: 'social',       name: 'Social links', Icon: Share2,        category: 'Social',           rows: 1, description: 'Icons linking to your social pages', keywords: 'facebook instagram youtube twitter x linkedin tiktok follow' },
+  // Chrome blocks — only offered on the Header & Footer editor (chromeOnly
+  // keeps them out of the page block picker).
+  { id: 'nav',         name: 'Navigation',  Icon: PanelTop, category: 'Chrome', rows: 1, chromeOnly: true, description: 'Site logo, menu and button', keywords: 'header menu nav bar' },
+  { id: 'logo',        name: 'Logo',        Icon: Stamp,    category: 'Chrome', rows: 1, chromeOnly: true, description: 'Brand mark and site name', keywords: 'brand logo site name' },
+  { id: 'link-list',   name: 'Link list',   Icon: Link2,    category: 'Chrome', rows: 3, chromeOnly: true, description: 'A list of footer links', keywords: 'footer links menu column' },
+  { id: 'footer-text', name: 'Footer text', Icon: Type,     category: 'Chrome', rows: 1, chromeOnly: true, description: 'Small footer text', keywords: 'copyright tagline contact small print' },
 ];
 export const blockCatalogEntry = (type) => BLOCK_TYPES.find((b) => b.id === type);
 
@@ -105,6 +111,10 @@ export const makeDefaultBlockContent = (type) => {
     case 'events':       return { eyebrow: 'Coming up', title: 'Make room on your calendar.', items: [{ date: 'AUG 18', title: 'Community Picnic', description: 'Bring a blanket and something to share.', time: '12:30 PM' }] };
     case 'quote':        return { quote: 'A church should be a place where people can come as they are.', citation: 'The community' };
     case 'map':          return { address: '128 Harbor Street, Your City', embedUrl: '' };
+    case 'nav':          return { logo: { text: 'Site name', subtitle: '', imageUrl: '', width: '', height: '', padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 0, right: 0, bottom: 0, left: 0 } }, cta: { text: '', href: '' } };
+    case 'logo':         return { text: 'Site name', subtitle: '', imageUrl: '', width: '', height: '', padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 0, right: 0, bottom: 0, left: 0 } };
+    case 'link-list':    return { links: [{ label: 'About', href: '/about' }, { label: 'Contact', href: '/contact' }] };
+    case 'footer-text':  return { content: 'Small print', size: 'sm', align: 'left' };
     case 'intro':        return { title: 'Introduction', content: 'Add your introduction text here...', buttonText: 'Learn More', buttonLink: '#', buttonVariant: 'gold' };
     case 'features':     return { eyebrow: 'Why Harbor', title: 'A place to belong.', subtitle: 'Highlight what makes your community unique', numbered: false, items: [
       { icon: 'lucide-star', number: '01', title: 'Sunday worship', text: 'Gather with us for music, teaching and prayer.' },

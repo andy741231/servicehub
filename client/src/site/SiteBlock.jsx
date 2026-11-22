@@ -13,6 +13,7 @@ import { rt, renderRichText, buttonClass, resolveUrl } from './siteRichText';
 import FormEmbed from './FormEmbed';
 import Carousel from './Carousel';
 import { Spacer, Accordion, Embed, Audio, SocialLinks, FormBlock } from './NewBlocks';
+import { NavBlock, LogoBlock, LinkListBlock, ChromeTextBlock } from './ChromeBlocks';
 
 const IconMap = {
   'lucide-star':     Star,
@@ -174,6 +175,11 @@ export default function SiteBlock({ block }) {
     case 'embed': return <Embed c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'audio': return <Audio c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'social': return <SocialLinks c={c} cc={cc} sStyle={sStyle} edit={edit} />;
+    // Chrome blocks (header & footer only — `chromeOnly` in BLOCK_TYPES)
+    case 'nav':         return <NavBlock c={c} cc={cc} sStyle={sStyle} />;
+    case 'logo':        return <LogoBlock c={c} cc={cc} sStyle={sStyle} />;
+    case 'link-list':   return <LinkListBlock c={c} cc={cc} sStyle={sStyle} />;
+    case 'footer-text': return <ChromeTextBlock c={c} cc={cc} sStyle={sStyle} />;
     case 'form': return <FormBlock c={c} cc={cc} sStyle={sStyle} edit={edit} />;
 
     case 'divider': {

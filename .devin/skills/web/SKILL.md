@@ -71,7 +71,9 @@ client/src/pages/web/
 ├── DraftTemplates.jsx       # Site-wide draft presets
 ├── PageTemplates.jsx        # Reusable page snapshots
 ├── Assets.jsx               # Media asset library
-├── HeaderFooter.jsx         # Site header & footer editor
+├── HeaderFooter.jsx         # Site header & footer editor (Fluid Engine surface)
+├── ChromeEditor.jsx         # Reusable fluid editor for header/footer chrome
+├── chromeSections.js        # Legacy header/footer → fluid sections migration/seeds
 ├── useSiteColorPresets.js   # siteStyle.tokens → preset swatches for pickers
 └── editor/
     ├── WebEditor.jsx        # Orchestrator: state, autosave/publish, selection
@@ -98,7 +100,9 @@ client/src/pages/web/
 client/src/site/             # Shared renderer — the ONLY block markup
 ├── SiteBlock.jsx            # block.type → rendered component (public + editor)
 ├── SiteSections.jsx         # Section layout math, overlays, widths, hidden
-├── SiteChrome.jsx           # Site header/footer (nav, mobile menu, CTA)
+├── SiteChrome.jsx           # Site header/footer (fluid sections or legacy fallback)
+├── ChromeBlocks.jsx         # Chrome block renderers + ChromeDataContext
+│                            #   (nav, logo, link-list, footer-text)
 ├── fields.jsx               # Editable field primitives (text/image/link)
 ├── FormEmbed.jsx            # Embeds a Forms-app form (/form/:id?embed=1)
 ├── NewBlocks.jsx            # Newer block renderers: Spacer, Accordion, Embed,
@@ -237,11 +241,19 @@ Each entry: `{ id, name, Icon, category, rows, description, keywords }`.
 
 ## 8. Header & Footer
 
-`HeaderFooter.jsx` edits the shared site chrome (logo, nav incl. dropdowns,
-CTA, footer columns/links, colors — with palette presets). Header/footer are
-**site-wide** (from `loadSiteContext()`), rendered by `SiteChrome.jsx` on
-public pages and read-only inside the editor canvas; published separately via
-`POST /:slug/publish-header-footer`.
+`HeaderFooter.jsx` edits the shared site chrome on the same Fluid Engine
+surface as pages (`ChromeEditor.jsx`): header/footer are fluid sections stored
+as `header.sections`/`footer.sections` (marked `fluid: true`) with columns,
+block picker, clipboard, drag/resize — everything the page editor has, minus
+page-level settings. Chrome block types — `nav`, `logo`, `link-list`,
+`footer-text` — live in `site/ChromeBlocks.jsx` and read nav/title data via
+`ChromeDataContext` (`SiteBlock` itself still takes only `{ block }`).
+Legacy header/footer objects migrate to sections on load (`chromeSections.js`);
+an explicit `fluid` marker keeps intentionally-empty chrome empty. On public
+pages `SiteChrome.jsx` renders fluid chrome via `SiteSections`, falling back to
+the fixed layout for unmigrated records — parity is preserved either way.
+Chrome is still read-only inside the *page* editor canvas; published separately
+via `POST /:slug/publish-header-footer`.
 
 ## 9. Templates
 
