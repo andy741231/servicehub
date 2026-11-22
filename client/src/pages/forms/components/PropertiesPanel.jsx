@@ -83,7 +83,7 @@ function AccordionSection({ id, title, icon: Icon, defaultOpen = false, children
         aria-expanded={open}
         aria-controls={`${id}-content`}
       >
-        <span className="flex items-center gap-2 text-xs font-semibold text-base">
+        <span className="flex items-center gap-2 text-xs font-semibold text-text-base">
           {Icon && <Icon className="h-4 w-4 text-muted flex-shrink-0" aria-hidden="true" />}
           {title}
           {badge && <span className="text-xs text-muted font-normal">{badge}</span>}
@@ -153,7 +153,7 @@ function SubNav({ items, scrollContainerRef, sectionRefs, observeKey }) {
           className={`flex-shrink-0 px-2.5 py-1 rounded-full text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary ${
             activeId === item.id
               ? 'bg-primary-light text-primary'
-              : 'text-muted hover:text-base hover:bg-surface-raised'
+              : 'text-muted hover:text-text-base hover:bg-surface-raised'
           }`}
           aria-current={activeId === item.id ? 'true' : undefined}
         >
@@ -205,7 +205,7 @@ function ContentBlockPropertiesPanel({ field, updateField }) {
               className={`flex-1 px-3 py-1.5 rounded-sm text-xs font-medium transition-all ${
                 activeTab === id
                   ? 'bg-primary text-primary-foreground'
-                  : 'text-muted hover:text-base'
+                  : 'text-muted hover:text-text-base'
               }`}
             >
               {label}
@@ -224,7 +224,7 @@ function ContentBlockPropertiesPanel({ field, updateField }) {
           <>
             {/* Text alignment */}
             <section>
-              <h3 className="text-small font-medium text-base mb-2">Text Alignment</h3>
+              <h3 className="text-small font-medium text-text-base mb-2">Text Alignment</h3>
               <div className="flex gap-2">
                 {ALIGN_OPTIONS.map(({ value, label }) => (
                   <button
@@ -246,7 +246,7 @@ function ContentBlockPropertiesPanel({ field, updateField }) {
 
             {/* Font size */}
             <section>
-              <label className="block text-small font-medium text-base mb-2">
+              <label className="block text-small font-medium text-text-base mb-2">
                 Font Size
               </label>
               <div className="flex items-center gap-2">
@@ -265,7 +265,7 @@ function ContentBlockPropertiesPanel({ field, updateField }) {
 
             {/* Text color */}
             <section>
-              <label className="block text-small font-medium text-base mb-2">Text Color</label>
+              <label className="block text-small font-medium text-text-base mb-2">Text Color</label>
               <div className="flex items-center gap-3">
                 <ColorPicker
                   value={style.color || '#000000'}
@@ -287,7 +287,7 @@ function ContentBlockPropertiesPanel({ field, updateField }) {
 
             {/* Padding */}
             <section>
-              <h3 className="text-small font-medium text-base mb-2">Padding</h3>
+              <h3 className="text-small font-medium text-text-base mb-2">Padding</h3>
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { key: 'paddingTop',    label: 'Top' },
@@ -319,7 +319,7 @@ function ContentBlockPropertiesPanel({ field, updateField }) {
         {/* ── LOGIC TAB ── */}
         {activeTab === 'logic' && (
           <section>
-            <h3 className="text-small font-medium text-base mb-3 flex items-center gap-2">
+            <h3 className="text-small font-medium text-text-base mb-3 flex items-center gap-2">
               <GitBranch className="h-4 w-4" /> Conditional Visibility
             </h3>
             <div className="space-y-4">
@@ -337,7 +337,7 @@ function ContentBlockPropertiesPanel({ field, updateField }) {
                   }}
                   className="w-4 h-4 rounded border-border text-primary focus:ring-2 focus:ring-primary"
                 />
-                <label htmlFor="cb-logic-enabled" className="text-body text-base cursor-pointer">
+                <label htmlFor="cb-logic-enabled" className="text-body text-text-base cursor-pointer">
                   Show this block conditionally
                 </label>
               </div>
@@ -482,7 +482,7 @@ function ImageBlockPropertiesPanel({ field, updateField }) {
               className={`flex-1 px-3 py-1.5 rounded-sm text-xs font-medium transition-all ${
                 activeTab === id
                   ? 'bg-primary text-primary-foreground'
-                  : 'text-muted hover:text-base'
+                  : 'text-muted hover:text-text-base'
               }`}
             >
               {label}
@@ -498,7 +498,7 @@ function ImageBlockPropertiesPanel({ field, updateField }) {
         {activeTab === 'style' && (
           <>
             <section>
-              <h3 className="text-small font-medium text-base mb-2">Image Source</h3>
+              <h3 className="text-small font-medium text-text-base mb-2">Image Source</h3>
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <input
@@ -536,7 +536,7 @@ function ImageBlockPropertiesPanel({ field, updateField }) {
             </section>
 
             <section>
-              <h3 className="text-small font-medium text-base mb-2">Image Alignment</h3>
+              <h3 className="text-small font-medium text-text-base mb-2">Image Alignment</h3>
               <div className="flex gap-2">
                 {ALIGN_OPTIONS.map(({ value, label }) => (
                   <button
@@ -557,7 +557,7 @@ function ImageBlockPropertiesPanel({ field, updateField }) {
             </section>
             
             <section>
-              <label className="block text-small font-medium text-base mb-2">
+              <label className="block text-small font-medium text-text-base mb-2">
                 Max Width
               </label>
               <div className="flex items-center gap-2">
@@ -574,7 +574,7 @@ function ImageBlockPropertiesPanel({ field, updateField }) {
             </section>
 
             <section>
-              <h3 className="text-small font-medium text-base mb-2">Padding</h3>
+              <h3 className="text-small font-medium text-text-base mb-2">Padding</h3>
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { key: 'paddingTop',    label: 'Top' },
@@ -605,7 +605,7 @@ function ImageBlockPropertiesPanel({ field, updateField }) {
 
         {activeTab === 'logic' && (
           <section>
-            <h3 className="text-small font-medium text-base mb-3 flex items-center gap-2">
+            <h3 className="text-small font-medium text-text-base mb-3 flex items-center gap-2">
               <GitBranch className="h-4 w-4" /> Conditional Visibility
             </h3>
             <div className="space-y-4">
@@ -623,7 +623,7 @@ function ImageBlockPropertiesPanel({ field, updateField }) {
                   }}
                   className="w-4 h-4 rounded border-border text-primary focus:ring-2 focus:ring-primary"
                 />
-                <label htmlFor={`cb-logic-enabled-${field.id}`} className="text-body text-base cursor-pointer">
+                <label htmlFor={`cb-logic-enabled-${field.id}`} className="text-body text-text-base cursor-pointer">
                   Show this block conditionally
                 </label>
               </div>
@@ -728,13 +728,13 @@ function ComputedFieldSettings({ field, handleUpdate, fields }) {
 
   return (
     <section>
-      <h3 className="text-body font-medium text-base mb-3 flex items-center gap-2">
+      <h3 className="text-body font-medium text-text-base mb-3 flex items-center gap-2">
         <Calculator className="h-4 w-4" aria-hidden="true" />
         Formula
       </h3>
       <div className="space-y-4">
         <div>
-          <label htmlFor="prop-formula" className="block text-small font-medium text-base mb-1.5">
+          <label htmlFor="prop-formula" className="block text-small font-medium text-text-base mb-1.5">
             Calculation formula
           </label>
           <input
@@ -754,7 +754,7 @@ function ComputedFieldSettings({ field, handleUpdate, fields }) {
         {/* Quick reference list */}
         {otherFields.length > 0 && (
           <div>
-            <label className="block text-small font-medium text-base mb-1.5">Available fields</label>
+            <label className="block text-small font-medium text-text-base mb-1.5">Available fields</label>
             <div className="space-y-1 max-h-32 overflow-y-auto">
               {otherFields.map((f) => (
                 <button
@@ -767,7 +767,7 @@ function ComputedFieldSettings({ field, handleUpdate, fields }) {
                   title={`Insert ${f.label || f.id} reference`}
                 >
                   <span className="text-xs font-mono text-primary flex-shrink-0">{'${...}'}</span>
-                  <span className="text-small text-base truncate">{f.label || f.id}</span>
+                  <span className="text-small text-text-base truncate">{f.label || f.id}</span>
                   <span className="text-xs text-muted ml-auto">{f.type}</span>
                 </button>
               ))}
@@ -776,7 +776,7 @@ function ComputedFieldSettings({ field, handleUpdate, fields }) {
         )}
 
         <div>
-          <label htmlFor="prop-display-format" className="block text-small font-medium text-base mb-1.5">
+          <label htmlFor="prop-display-format" className="block text-small font-medium text-text-base mb-1.5">
             Display format
           </label>
           <input
@@ -812,7 +812,7 @@ function ComputedFieldSettings({ field, handleUpdate, fields }) {
 function RepeatingGroupSettings({ field, handleUpdate }) {
   return (
     <section>
-      <h3 className="text-body font-medium text-base mb-3 flex items-center gap-2">
+      <h3 className="text-body font-medium text-text-base mb-3 flex items-center gap-2">
         <Repeat className="h-4 w-4" aria-hidden="true" />
         Repeating Group
       </h3>
@@ -823,7 +823,7 @@ function RepeatingGroupSettings({ field, handleUpdate }) {
         </p>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="prop-min-instances" className="block text-small font-medium text-base mb-1.5">
+            <label htmlFor="prop-min-instances" className="block text-small font-medium text-text-base mb-1.5">
               Minimum entries
             </label>
             <input
@@ -836,7 +836,7 @@ function RepeatingGroupSettings({ field, handleUpdate }) {
             />
           </div>
           <div>
-            <label htmlFor="prop-max-instances" className="block text-small font-medium text-base mb-1.5">
+            <label htmlFor="prop-max-instances" className="block text-small font-medium text-text-base mb-1.5">
               Max entries (blank = ∞)
             </label>
             <input
@@ -851,7 +851,7 @@ function RepeatingGroupSettings({ field, handleUpdate }) {
           </div>
         </div>
         <div>
-          <label htmlFor="prop-add-button-label" className="block text-small font-medium text-base mb-1.5">
+          <label htmlFor="prop-add-button-label" className="block text-small font-medium text-text-base mb-1.5">
             "Add another" button label
           </label>
           <input
@@ -893,7 +893,7 @@ function SectionPropertiesPanel({ selectedSection }) {
             className={`flex-1 px-3 py-1.5 rounded-sm text-xs font-medium transition-all ${
               activeTab === id
                 ? 'bg-primary text-primary-foreground'
-                : 'text-muted hover:text-base'
+                : 'text-muted hover:text-text-base'
             }`}
           >
             {label}
@@ -916,7 +916,7 @@ function SectionPropertiesPanel({ selectedSection }) {
           <>
             <section className="space-y-4">
               <div>
-                <label className="block text-small font-medium text-base mb-1.5">Section Label</label>
+                <label className="block text-small font-medium text-text-base mb-1.5">Section Label</label>
                 <input
                   type="text"
                   value={row.label || ''}
@@ -926,7 +926,7 @@ function SectionPropertiesPanel({ selectedSection }) {
                 />
               </div>
               <div>
-                <label className="block text-small font-medium text-base mb-1.5">Description</label>
+                <label className="block text-small font-medium text-text-base mb-1.5">Description</label>
                 <textarea
                   value={row.description || ''}
                   onChange={(e) => handleUpdate({ description: e.target.value })}
@@ -938,7 +938,7 @@ function SectionPropertiesPanel({ selectedSection }) {
             </section>
 
             <section>
-              <h3 className="text-small font-medium text-base mb-3">Column Layout</h3>
+              <h3 className="text-small font-medium text-text-base mb-3">Column Layout</h3>
               <div className="flex gap-2">
                 {LAYOUT_OPTIONS.map(({ value, icon: Icon, label }) => (
                   <button
@@ -961,7 +961,7 @@ function SectionPropertiesPanel({ selectedSection }) {
             </section>
 
             <section>
-              <h3 className="text-small font-medium text-base mb-3">Background Color</h3>
+              <h3 className="text-small font-medium text-text-base mb-3">Background Color</h3>
               <div className="flex items-center gap-3">
                 <ColorPicker
                   value={sectionBg || '#ffffff'}
@@ -986,7 +986,7 @@ function SectionPropertiesPanel({ selectedSection }) {
         {/* LOGIC TAB */}
         {activeTab === 'logic' && (
           <section>
-            <h3 className="text-small font-medium text-base mb-3 flex items-center gap-2">
+            <h3 className="text-small font-medium text-text-base mb-3 flex items-center gap-2">
               <GitBranch className="h-4 w-4" /> Conditional Logic
             </h3>
             <div className="space-y-4">
@@ -1004,7 +1004,7 @@ function SectionPropertiesPanel({ selectedSection }) {
                   }}
                   className="w-4 h-4 rounded border-border text-primary focus:ring-2 focus:ring-primary"
                 />
-                <label htmlFor="section-logic-enabled" className="text-body text-base cursor-pointer">
+                <label htmlFor="section-logic-enabled" className="text-body text-text-base cursor-pointer">
                   Enable conditional logic
                 </label>
               </div>
@@ -1184,7 +1184,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                 className={`flex-1 px-3 py-1.5 rounded-sm text-xs font-medium transition-all ${
                   formTab === id
                     ? 'bg-primary text-primary-foreground'
-                    : 'text-muted hover:text-base'
+                    : 'text-muted hover:text-text-base'
                 }`}
               >
                 {label}
@@ -1204,7 +1204,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
         <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {/* Theme presets */}
         <section>
-          <h3 className="text-body font-medium text-base mb-3 flex items-center gap-2">
+          <h3 className="text-body font-medium text-text-base mb-3 flex items-center gap-2">
             <Palette className="h-4 w-4" aria-hidden="true" />
             Theme Presets
           </h3>
@@ -1221,20 +1221,20 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                   <span className="flex-1" style={{ backgroundColor: preset.theme.buttonColor }} />
                   <span className="flex-[2]" style={{ backgroundColor: preset.theme.backgroundColor }} />
                 </div>
-                <span className="text-small font-medium text-base">{preset.name}</span>
+                <span className="text-small font-medium text-text-base">{preset.name}</span>
               </button>
             ))}
           </div>
         </section>
 
         <section>
-          <h3 className="text-body font-medium text-base mb-3 flex items-center gap-2">
+          <h3 className="text-body font-medium text-text-base mb-3 flex items-center gap-2">
             <Palette className="h-4 w-4" aria-hidden="true" />
             Theme & Appearance
           </h3>
           <div className="space-y-4">
             <div>
-              <label htmlFor="theme-primary" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-primary" className="block text-small font-medium text-text-base mb-1.5">
                 Primary Color
               </label>
               <div className="flex items-center gap-3">
@@ -1248,7 +1248,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               </div>
             </div>
             <div>
-              <label htmlFor="theme-button" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-button" className="block text-small font-medium text-text-base mb-1.5">
                 Button Color
               </label>
               <div className="flex items-center gap-3">
@@ -1262,7 +1262,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               </div>
             </div>
             <div>
-              <label htmlFor="theme-background" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-background" className="block text-small font-medium text-text-base mb-1.5">
                 Background Color
               </label>
               <div className="flex items-center gap-3">
@@ -1276,7 +1276,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               </div>
             </div>
             <div>
-              <label htmlFor="theme-text" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-text" className="block text-small font-medium text-text-base mb-1.5">
                 Text Color
               </label>
               <div className="flex items-center gap-3">
@@ -1290,7 +1290,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               </div>
             </div>
             <div>
-              <label htmlFor="theme-font" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-font" className="block text-small font-medium text-text-base mb-1.5">
                 Font Family
               </label>
               <select
@@ -1314,13 +1314,13 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
         {formTab === 'settings' && (
         <div className="flex-1 overflow-y-auto p-4 space-y-6">
         <section>
-          <h3 className="text-body font-medium text-base mb-3 flex items-center gap-2">
+          <h3 className="text-body font-medium text-text-base mb-3 flex items-center gap-2">
             <CheckSquare className="h-4 w-4" aria-hidden="true" />
             Form Settings
           </h3>
           <div className="space-y-4">
             <div>
-              <label htmlFor="theme-button-text" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-button-text" className="block text-small font-medium text-text-base mb-1.5">
                 Submit Button Text
               </label>
               <input
@@ -1332,7 +1332,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               />
             </div>
             <div>
-              <label htmlFor="theme-thank-you-title" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-thank-you-title" className="block text-small font-medium text-text-base mb-1.5">
                 Thank You Title
               </label>
               <input
@@ -1344,7 +1344,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               />
             </div>
             <div>
-              <label htmlFor="theme-thank-you-message" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-thank-you-message" className="block text-small font-medium text-text-base mb-1.5">
                 Thank You Message
               </label>
               <div className="prose-editor">
@@ -1356,7 +1356,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               </div>
             </div>
             <div>
-              <label htmlFor="theme-redirect-url" className="block text-small font-medium text-base mb-1.5">
+              <label htmlFor="theme-redirect-url" className="block text-small font-medium text-text-base mb-1.5">
                 Redirect URL (optional)
               </label>
               <input
@@ -1369,7 +1369,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               />
             </div>
             <div>
-              <label className="block text-small font-medium text-base mb-2">
+              <label className="block text-small font-medium text-text-base mb-2">
                 Progress Indicator
               </label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -1406,12 +1406,12 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                 onChange={(e) => updateFormTheme({ showQuestionNumbers: e.target.checked })}
                 className="w-4 h-4 rounded border-border text-primary focus:ring-2 focus:ring-primary focus:ring-offset-1"
               />
-              <label htmlFor="theme-question-numbers" className="text-body text-base cursor-pointer">
+              <label htmlFor="theme-question-numbers" className="text-body text-text-base cursor-pointer">
                 Show question numbers
               </label>
             </div>
             <div>
-              <label className="block text-small font-medium text-base mb-2">
+              <label className="block text-small font-medium text-text-base mb-2">
                 Form Layout
               </label>
               <div className="grid grid-cols-2 gap-1.5">
@@ -1494,7 +1494,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
             className={`flex-1 px-3 py-1.5 rounded-sm text-xs font-medium transition-all ${
               activeTab === id
                 ? 'bg-primary text-primary-foreground'
-                : 'text-muted hover:text-base'
+                : 'text-muted hover:text-text-base'
             }`}
           >
             {label}
@@ -1523,7 +1523,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
           <AccordionSection id="sec-basics" title="Basics" icon={Tag} defaultOpen={true} registerRef={registerSection}>
             <div className="space-y-4">
               <div>
-                <label htmlFor="prop-label" className="block text-small font-medium text-base mb-1.5">
+                <label htmlFor="prop-label" className="block text-small font-medium text-text-base mb-1.5">
                   Field Label
                 </label>
                 <input
@@ -1538,7 +1538,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
 
               {field.type !== 'content' && field.type !== 'pageBreak' && field.type !== 'checkbox' && (
                 <div>
-                  <label htmlFor="prop-placeholder" className="block text-small font-medium text-base mb-1.5">
+                  <label htmlFor="prop-placeholder" className="block text-small font-medium text-text-base mb-1.5">
                     Placeholder Text
                   </label>
                   <input
@@ -1553,7 +1553,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               )}
 
               <div>
-                <label htmlFor="prop-help" className="block text-small font-medium text-base mb-1.5">
+                <label htmlFor="prop-help" className="block text-small font-medium text-text-base mb-1.5">
                   Help Text
                 </label>
                 <textarea
@@ -1575,7 +1575,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                     onChange={(e) => handleUpdate({ required: e.target.checked })}
                     className="w-4 h-4 rounded border-border text-primary focus:ring-2 focus:ring-primary focus:ring-offset-1"
                   />
-                  <label htmlFor="prop-required" className="text-body text-base cursor-pointer">
+                  <label htmlFor="prop-required" className="text-body text-text-base cursor-pointer">
                     Required field
                   </label>
                 </div>
@@ -1650,7 +1650,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
             <AccordionSection id="sec-file" title="File Settings" icon={Settings} defaultOpen={true} registerRef={registerSection}>
               <div className="space-y-4">
                 <div>
-                  <label htmlFor="prop-accept" className="block text-small font-medium text-base mb-1.5">
+                  <label htmlFor="prop-accept" className="block text-small font-medium text-text-base mb-1.5">
                     Accepted File Types
                   </label>
                   <input
@@ -1663,7 +1663,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-max-size" className="block text-small font-medium text-base mb-1.5">
+                  <label htmlFor="prop-max-size" className="block text-small font-medium text-text-base mb-1.5">
                     Max File Size (MB)
                   </label>
                   <input
@@ -1687,7 +1687,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                 {(field.type === 'text' || field.type === 'textarea' || field.type === 'url') && (
                   <>
                     <div>
-                      <label htmlFor="prop-min-length" className="block text-small font-medium text-base mb-1.5">
+                      <label htmlFor="prop-min-length" className="block text-small font-medium text-text-base mb-1.5">
                         Min Characters
                       </label>
                       <input
@@ -1700,7 +1700,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                       />
                     </div>
                     <div>
-                      <label htmlFor="prop-max-length" className="block text-small font-medium text-base mb-1.5">
+                      <label htmlFor="prop-max-length" className="block text-small font-medium text-text-base mb-1.5">
                         Max Characters
                       </label>
                       <input
@@ -1713,7 +1713,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                       />
                     </div>
                     <div>
-                      <label htmlFor="prop-pattern" className="block text-small font-medium text-base mb-1.5">
+                      <label htmlFor="prop-pattern" className="block text-small font-medium text-text-base mb-1.5">
                         Pattern (regex)
                       </label>
                       <input
@@ -1731,7 +1731,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                 {field.type === 'number' && (
                   <>
                     <div>
-                      <label htmlFor="prop-min-value" className="block text-small font-medium text-base mb-1.5">
+                      <label htmlFor="prop-min-value" className="block text-small font-medium text-text-base mb-1.5">
                         Minimum Value
                       </label>
                       <input
@@ -1744,7 +1744,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                       />
                     </div>
                     <div>
-                      <label htmlFor="prop-max-value" className="block text-small font-medium text-base mb-1.5">
+                      <label htmlFor="prop-max-value" className="block text-small font-medium text-text-base mb-1.5">
                         Maximum Value
                       </label>
                       <input
@@ -1762,23 +1762,23 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                   <>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label htmlFor="prop-slider-min" className="block text-small font-medium text-base mb-1.5">Min</label>
+                        <label htmlFor="prop-slider-min" className="block text-small font-medium text-text-base mb-1.5">Min</label>
                         <input id="prop-slider-min" type="number" value={field.min ?? 0} onChange={(e) => handleUpdate({ min: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2 bg-background border border-border rounded-base focus:outline-none focus:ring-2 focus:ring-primary text-body min-h-[44px]" />
                       </div>
                       <div>
-                        <label htmlFor="prop-slider-max" className="block text-small font-medium text-base mb-1.5">Max</label>
+                        <label htmlFor="prop-slider-max" className="block text-small font-medium text-text-base mb-1.5">Max</label>
                         <input id="prop-slider-max" type="number" value={field.max ?? 100} onChange={(e) => handleUpdate({ max: parseFloat(e.target.value) || 100 })} className="w-full px-3 py-2 bg-background border border-border rounded-base focus:outline-none focus:ring-2 focus:ring-primary text-body min-h-[44px]" />
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="prop-slider-step" className="block text-small font-medium text-base mb-1.5">Step</label>
+                      <label htmlFor="prop-slider-step" className="block text-small font-medium text-text-base mb-1.5">Step</label>
                       <input id="prop-slider-step" type="number" value={field.step ?? 1} onChange={(e) => handleUpdate({ step: parseFloat(e.target.value) || 1 })} className="w-full px-3 py-2 bg-background border border-border rounded-base focus:outline-none focus:ring-2 focus:ring-primary text-body min-h-[44px]" />
                     </div>
                   </>
                 )}
                 {field.type === 'rating' && (
                   <div>
-                    <label htmlFor="prop-max-stars" className="block text-small font-medium text-base mb-1.5">Number of stars</label>
+                    <label htmlFor="prop-max-stars" className="block text-small font-medium text-text-base mb-1.5">Number of stars</label>
                     <input id="prop-max-stars" type="number" min={1} max={10} value={field.maxStars ?? 5} onChange={(e) => handleUpdate({ maxStars: parseInt(e.target.value) || 5 })} className="w-full px-3 py-2 bg-background border border-border rounded-base focus:outline-none focus:ring-2 focus:ring-primary text-body min-h-[44px]" />
                   </div>
                 )}
@@ -1790,7 +1790,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
           {['text', 'textarea', 'number', 'file', 'url', 'slider', 'rating', 'computed', 'repeatingGroup'].includes(field.type) && (
             <AccordionSection id="sec-error-msg" title="Custom Error Message" icon={Tag} defaultOpen={false} registerRef={registerSection}>
               <div>
-                <label htmlFor="prop-validation-msg" className="block text-small font-medium text-base mb-1.5">
+                <label htmlFor="prop-validation-msg" className="block text-small font-medium text-text-base mb-1.5">
                   Custom error message
                 </label>
                 <input
@@ -1815,7 +1815,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
       {/* ── LOGIC TAB ── */}
       {activeTab === 'logic' && (
         <section>
-        <h3 className="text-body font-medium text-base mb-3 flex items-center gap-2">
+        <h3 className="text-body font-medium text-text-base mb-3 flex items-center gap-2">
           <GitBranch className="h-4 w-4" aria-hidden="true" />
           Conditional Logic
         </h3>
@@ -1839,7 +1839,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
               }}
               className="w-4 h-4 rounded border-border text-primary focus:ring-2 focus:ring-primary focus:ring-offset-1"
             />
-            <label htmlFor="prop-conditional-enabled" className="text-body text-base cursor-pointer">
+            <label htmlFor="prop-conditional-enabled" className="text-body text-text-base cursor-pointer">
               Show/hide based on conditions
             </label>
           </div>
@@ -1848,7 +1848,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
             <div className="space-y-4 border border-border rounded-base p-4 bg-background">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="prop-conditional-action" className="block text-small font-medium text-base mb-1.5">
+                  <label htmlFor="prop-conditional-action" className="block text-small font-medium text-text-base mb-1.5">
                     Action
                   </label>
                   <select
@@ -1869,7 +1869,7 @@ export default function PropertiesPanel({ selectedField, selectedSection, onUpda
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="prop-conditional-operator" className="block text-small font-medium text-base mb-1.5">
+                  <label htmlFor="prop-conditional-operator" className="block text-small font-medium text-text-base mb-1.5">
                     Match
                   </label>
                   <select

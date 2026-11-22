@@ -66,7 +66,7 @@ export default function SearchPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search pages, forms, campaigns…"
             autoFocus
-            className="w-full pl-12 pr-4 py-3 min-h-[48px] text-base bg-surface border border-border rounded-base focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary text-body placeholder:text-subtle transition-colors"
+            className="w-full pl-12 pr-4 py-3 min-h-[48px] text-text-base bg-surface border border-border rounded-base focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary text-body placeholder:text-subtle transition-colors"
             aria-label="Search query"
           />
         </form>

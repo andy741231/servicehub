@@ -180,7 +180,7 @@ export default function TopBar({ onMenuClick }) {
         </button>
       )}
       {title ? (
-        <h1 className="text-base font-semibold text-text-base truncate flex-shrink-0 hidden sm:block">{title}</h1>
+        <h1 className="text-text-base font-semibold text-text-base truncate flex-shrink-0 hidden sm:block">{title}</h1>
       ) : null}
 
       {/* Center: global search (hidden on mobile, visible on sm+) */}

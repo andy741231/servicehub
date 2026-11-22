@@ -308,7 +308,7 @@ export default function Directory() {
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-body font-bold text-base truncate">{fullName(person)}</h3>
+                    <h3 className="text-body font-bold text-text-base truncate">{fullName(person)}</h3>
                     <p className="text-small text-muted truncate">
                       {person.district}
                       {person.smallGroup ? ` · ${person.smallGroup}` : ''}

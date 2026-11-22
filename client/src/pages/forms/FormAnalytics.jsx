@@ -199,34 +199,34 @@ export default function FormAnalytics() {
               <BarChart3 className="h-4 w-4" />
               Total Submissions
             </div>
-            <div className="text-2xl font-bold text-base">{totalSubmissions}</div>
+            <div className="text-2xl font-bold text-text-base">{totalSubmissions}</div>
           </div>
           <div className="bg-surface-raised border border-border rounded-base p-4">
             <div className="flex items-center gap-2 text-small text-muted mb-1">
               <Calendar className="h-4 w-4" />
               Today
             </div>
-            <div className="text-2xl font-bold text-base">{todaySubmissions}</div>
+            <div className="text-2xl font-bold text-text-base">{todaySubmissions}</div>
           </div>
           <div className="bg-surface-raised border border-border rounded-base p-4">
             <div className="flex items-center gap-2 text-small text-muted mb-1">
               <TrendingUp className="h-4 w-4" />
               This Week
             </div>
-            <div className="text-2xl font-bold text-base">{weekSubmissions}</div>
+            <div className="text-2xl font-bold text-text-base">{weekSubmissions}</div>
           </div>
           <div className="bg-surface-raised border border-border rounded-base p-4">
             <div className="flex items-center gap-2 text-small text-muted mb-1">
               <MousePointer className="h-4 w-4" />
               Avg/Day ({range}d)
             </div>
-            <div className="text-2xl font-bold text-base">{averagePerDay}</div>
+            <div className="text-2xl font-bold text-text-base">{averagePerDay}</div>
           </div>
         </div>
 
         {/* Chart */}
         <div className="bg-surface-raised border border-border rounded-base p-6 mb-6">
-          <h2 className="text-lg font-bold text-base mb-4">Submissions Over Time</h2>
+          <h2 className="text-lg font-bold text-text-base mb-4">Submissions Over Time</h2>
           {totalSubmissions === 0 ? (
             <div className="text-center py-12 text-body text-muted">
               <AlertCircle className="h-12 w-12 mx-auto mb-3 text-subtle" />
@@ -240,7 +240,7 @@ export default function FormAnalytics() {
         {/* Field Completion */}
         {form && (
           <div className="bg-surface-raised border border-border rounded-base p-6">
-            <h2 className="text-lg font-bold text-base mb-4">Field Completion Rates</h2>
+            <h2 className="text-lg font-bold text-text-base mb-4">Field Completion Rates</h2>
             {fieldCompletion.length === 0 ? (
               <div className="text-center py-8 text-body text-muted">
                 No field data available yet
@@ -250,7 +250,7 @@ export default function FormAnalytics() {
                 {fieldCompletion.map((field) => (
                   <div key={field.label}>
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-body text-base">{field.label}</span>
+                      <span className="text-body text-text-base">{field.label}</span>
                       <span className="text-small text-muted">
                         {field.answered} of {field.total} ({field.rate}%)
                       </span>

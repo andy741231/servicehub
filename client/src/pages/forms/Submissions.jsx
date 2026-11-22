@@ -143,15 +143,15 @@ export default function Submissions() {
         <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-surface-raised border border-border rounded-base p-4">
             <div className="text-small text-muted">Total Submissions</div>
-            <div className="text-2xl font-bold text-base mt-1">{filteredByForm.length}</div>
+            <div className="text-2xl font-bold text-text-base mt-1">{filteredByForm.length}</div>
           </div>
           <div className="bg-surface-raised border border-border rounded-base p-4">
             <div className="text-small text-muted">Today</div>
-            <div className="text-2xl font-bold text-base mt-1">{todayCount}</div>
+            <div className="text-2xl font-bold text-text-base mt-1">{todayCount}</div>
           </div>
           <div className="bg-surface-raised border border-border rounded-base p-4">
             <div className="text-small text-muted">This Week</div>
-            <div className="text-2xl font-bold text-base mt-1">{weekCount}</div>
+            <div className="text-2xl font-bold text-text-base mt-1">{weekCount}</div>
           </div>
         </div>
 
@@ -161,7 +161,7 @@ export default function Submissions() {
             <table className="w-full">
               <thead className="bg-surface border-b border-border">
                 <tr>
-                  <th className="px-4 py-3 text-left text-small font-medium text-base">
+                  <th className="px-4 py-3 text-left text-small font-medium text-text-base">
                     <button
                       onClick={() => {
                         if (sortBy === 'submittedAt') {
@@ -180,7 +180,7 @@ export default function Submissions() {
                   {allFields.map((field) => (
                     <th
                       key={field}
-                      className="px-4 py-3 text-left text-small font-medium text-base"
+                      className="px-4 py-3 text-left text-small font-medium text-text-base"
                     >
                       <button
                         onClick={() => {
@@ -198,7 +198,7 @@ export default function Submissions() {
                       </button>
                     </th>
                   ))}
-                  <th className="px-4 py-3 text-right text-small font-medium text-base">
+                  <th className="px-4 py-3 text-right text-small font-medium text-text-base">
                     Actions
                   </th>
                 </tr>
@@ -216,14 +216,14 @@ export default function Submissions() {
                       key={submission.id}
                       className="hover:bg-surface transition-colors duration-150"
                     >
-                      <td className="px-4 py-3 text-small text-base">
+                      <td className="px-4 py-3 text-small text-text-base">
                         <div className="flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5 text-subtle" />
                           {new Date(submission.submittedAt).toLocaleString()}
                         </div>
                       </td>
                       {allFields.map((field) => (
-                        <td key={field} className="px-4 py-3 text-small text-base">
+                        <td key={field} className="px-4 py-3 text-small text-text-base">
                           {submission.data[field] || '-'}
                         </td>
                       ))}
@@ -270,7 +270,7 @@ export default function Submissions() {
               aria-labelledby="submission-details-title"
             >
               <div className="flex items-center justify-between p-4 border-b border-border">
-                <h2 id="submission-details-title" className="text-lg font-bold text-base">Submission Details</h2>
+                <h2 id="submission-details-title" className="text-lg font-bold text-text-base">Submission Details</h2>
                 <button
                   onClick={() => setSelectedSubmission(null)}
                   className="p-2 text-subtle hover:text-muted hover:bg-surface-raised rounded focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 min-w-[44px] min-h-[44px] transition-colors duration-150"
@@ -282,15 +282,15 @@ export default function Submissions() {
               <div className="p-6 overflow-y-auto max-h-[60vh]">
                 <div className="mb-4">
                   <div className="text-small text-muted">Submitted At</div>
-                  <div className="text-body text-base">
+                  <div className="text-body text-text-base">
                     {new Date(selectedSubmission.submittedAt).toLocaleString()}
                   </div>
                 </div>
                 <div className="space-y-4">
                   {Object.entries(selectedSubmission.data).map(([key, value]) => (
                     <div key={key}>
-                      <div className="text-small font-medium text-base capitalize">{key}</div>
-                      <div className="text-body text-base mt-1">{value || '-'}</div>
+                      <div className="text-small font-medium text-text-base capitalize">{key}</div>
+                      <div className="text-body text-text-base mt-1">{value || '-'}</div>
                     </div>
                   ))}
                 </div>

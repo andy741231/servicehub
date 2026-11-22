@@ -174,7 +174,7 @@ export default function MailingLists() {
                   <Users className="h-5 w-5 text-primary" />
                 </div>
                 <div>
-                  <h3 className="text-heading font-semibold text-base">{list.name}</h3>
+                  <h3 className="text-heading font-semibold text-text-base">{list.name}</h3>
                   <p className="text-small text-muted">{list.description}</p>
                 </div>
               </div>
@@ -185,7 +185,7 @@ export default function MailingLists() {
             <div className="flex items-center justify-between pt-4 border-t border-border">
               <div>
                 <p className="text-label text-muted">Subscribers</p>
-                <p className="text-heading font-semibold text-base">{(list.count || 0).toLocaleString()}</p>
+                <p className="text-heading font-semibold text-text-base">{(list.count || 0).toLocaleString()}</p>
               </div>
               <div className="flex gap-2">
                 <button
@@ -222,7 +222,7 @@ export default function MailingLists() {
             aria-modal="true"
             aria-labelledby="create-list-title"
           >
-            <h3 id="create-list-title" className="text-heading font-semibold text-base mb-4">Create New List</h3>
+            <h3 id="create-list-title" className="text-heading font-semibold text-text-base mb-4">Create New List</h3>
             <div className="space-y-4">
               <div>
                 <label className="block text-label text-muted mb-2">List Name</label>
@@ -278,7 +278,7 @@ export default function MailingLists() {
             aria-modal="true"
             aria-labelledby="import-csv-title"
           >
-            <h3 id="import-csv-title" className="text-heading font-semibold text-base mb-4">Import Contacts</h3>
+            <h3 id="import-csv-title" className="text-heading font-semibold text-text-base mb-4">Import Contacts</h3>
             <div className="space-y-4">
               <div>
                 <label className="block text-label text-muted mb-2">Select List</label>
@@ -385,7 +385,7 @@ export default function MailingLists() {
             aria-modal="true"
             aria-labelledby="add-recipient-title"
           >
-            <h3 id="add-recipient-title" className="text-heading font-semibold text-base mb-4">Add Email to List</h3>
+            <h3 id="add-recipient-title" className="text-heading font-semibold text-text-base mb-4">Add Email to List</h3>
             <div className="space-y-4">
               <div>
                 <label className="block text-label text-muted mb-2">Select List</label>

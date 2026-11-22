@@ -195,7 +195,7 @@ export default function FormTemplates() {
                   <Icon className="h-10 w-10 text-primary-foreground/90" aria-hidden="true" />
                 </div>
                 <div className="p-5 flex-1 flex flex-col">
-                  <h3 className="text-lg font-bold text-base mb-1">{t.title}</h3>
+                  <h3 className="text-lg font-bold text-text-base mb-1">{t.title}</h3>
                   <p className="text-small text-muted mb-4 flex-1">{t.description}</p>
                   <div className="text-xs text-subtle mb-4">{t.fields.length} fields</div>
                   <button

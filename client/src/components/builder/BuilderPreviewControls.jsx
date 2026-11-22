@@ -17,7 +17,7 @@ export default function BuilderPreviewControls({ value, onChange, size = 'defaul
           type="button"
           onClick={() => onChange(id)}
           className={`flex items-center justify-center rounded-sm transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 ${isCompact ? 'h-7 w-7' : 'h-9 w-9'} ${
-            value === id ? 'bg-surface text-primary shadow-card-sm' : 'text-muted hover:bg-surface hover:text-base'
+            value === id ? 'bg-surface text-primary shadow-card-sm' : 'text-muted hover:bg-surface hover:text-text-base'
           }`}
           title={`${label} preview`}
           aria-label={`${label} preview`}

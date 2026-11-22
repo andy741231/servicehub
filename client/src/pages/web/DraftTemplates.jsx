@@ -54,7 +54,7 @@ function HomeDraftPreview({ t }) {
           <h1 className="text-3xl font-bold mb-3" style={{ color: t.textColor }}>
             {t.heading || "We'll be back soon"}
           </h1>
-          <p className="text-base max-w-md mx-auto opacity-75" style={{ color: t.textColor }}>
+          <p className="text-text-base max-w-md mx-auto opacity-75" style={{ color: t.textColor }}>
             {t.message}
           </p>
         </div>
@@ -92,7 +92,7 @@ function PageDraftPreview({ t }) {
           <h1 className="text-3xl font-bold mb-3" style={{ color: t.textColor }}>
             {t.heading || 'Page Not Found'}
           </h1>
-          <p className="text-base max-w-md mx-auto opacity-75" style={{ color: t.textColor }}>
+          <p className="text-text-base max-w-md mx-auto opacity-75" style={{ color: t.textColor }}>
             {t.message}
           </p>
         </div>

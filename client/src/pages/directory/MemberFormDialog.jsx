@@ -114,7 +114,7 @@ function DuplicateCheck({ onProceed, onCancel }) {
 
   return (
     <div className="p-6">
-      <h3 className="text-base font-semibold text-text-base mb-1">Check for an existing record</h3>
+      <h3 className="text-text-base font-semibold text-text-base mb-1">Check for an existing record</h3>
       <p className="text-sm text-muted mb-4">
         Before adding, search the whole church list (all districts, any status) so the same
         person isn't added twice.
@@ -278,7 +278,7 @@ export default function MemberFormDialog({ member, onClose, onSaved }) {
         <form onSubmit={handleSubmit(onSubmit)}>
           <div className="p-6 max-h-[75vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold text-text-base">
+              <h3 className="text-text-base font-semibold text-text-base">
                 {isEdit ? `Edit ${fullName(member)}` : 'Add member'}
               </h3>
               <button type="button" onClick={onClose} className="p-2 text-subtle hover:text-text-base rounded-lg hover:bg-surface-raised" aria-label="Close">

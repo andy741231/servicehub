@@ -154,7 +154,7 @@ export default function CampaignComposer() {
       <div className="min-h-screen bg-background">
         <div className="max-w-2xl mx-auto p-8">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-display font-bold text-base">Preview</h2>
+            <h2 className="text-display font-bold text-text-base">Preview</h2>
             <button
               onClick={() => setShowPreview(false)}
               className="flex items-center gap-2 px-4 py-2.5 bg-surface border border-border rounded-base hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 min-h-[44px] font-medium transition-colors duration-150"
@@ -164,7 +164,7 @@ export default function CampaignComposer() {
             </button>
           </div>
           <div className={`${previewDevice === 'mobile' ? 'mx-auto max-w-sm' : previewDevice === 'tablet' ? 'mx-auto max-w-xl' : ''} bg-surface border border-border rounded-card shadow-card p-8`}>
-            <h1 className="text-heading font-semibold text-base mb-4">{campaign.subject || 'Subject Line'}</h1>
+            <h1 className="text-heading font-semibold text-text-base mb-4">{campaign.subject || 'Subject Line'}</h1>
             <div 
               className="prose max-w-none"
               dangerouslySetInnerHTML={{ __html: campaign.bodyHtml || '<p>Email content will appear here...</p>' }}
@@ -319,7 +319,7 @@ export default function CampaignComposer() {
             aria-modal="true"
             aria-labelledby="schedule-campaign-title"
           >
-            <h3 id="schedule-campaign-title" className="text-heading font-semibold text-base mb-4">Schedule Campaign</h3>
+            <h3 id="schedule-campaign-title" className="text-heading font-semibold text-text-base mb-4">Schedule Campaign</h3>
             <div className="space-y-4">
               <div>
                 <label className="block text-label text-muted mb-2">Send Date & Time</label>

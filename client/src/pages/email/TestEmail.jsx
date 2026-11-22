@@ -30,7 +30,7 @@ export default function TestEmail() {
   return (
     <div className="max-w-2xl mx-auto p-6 lg:p-8">
       <div className="mb-6">
-        <h1 className="text-xl font-bold text-base">Send Test Email</h1>
+        <h1 className="text-xl font-bold text-text-base">Send Test Email</h1>
         <p className="text-small text-muted mt-1">
           Send a quick test email via Azure Communication Services to verify email delivery is working.
         </p>
@@ -38,7 +38,7 @@ export default function TestEmail() {
 
       <form onSubmit={handleSend} className="space-y-5">
         <div>
-          <label htmlFor="to" className="block text-small font-medium text-base mb-1.5">
+          <label htmlFor="to" className="block text-small font-medium text-text-base mb-1.5">
             Recipient Email *
           </label>
           <input
@@ -53,7 +53,7 @@ export default function TestEmail() {
         </div>
 
         <div>
-          <label htmlFor="subject" className="block text-small font-medium text-base mb-1.5">
+          <label htmlFor="subject" className="block text-small font-medium text-text-base mb-1.5">
             Subject
           </label>
           <input
@@ -67,7 +67,7 @@ export default function TestEmail() {
         </div>
 
         <div>
-          <label htmlFor="html" className="block text-small font-medium text-base mb-1.5">
+          <label htmlFor="html" className="block text-small font-medium text-text-base mb-1.5">
             HTML Body
           </label>
           <textarea

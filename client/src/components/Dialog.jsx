@@ -211,7 +211,7 @@ function ConfirmDialog({ title, message, confirmLabel = 'Confirm', cancelLabel =
             <v.Icon className={`w-5 h-5 ${v.iconColor}`} />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-base font-semibold text-text-base">{title}</h3>
+            <h3 className="text-text-base font-semibold text-text-base">{title}</h3>
             {message && <p className="mt-1 text-sm text-muted leading-relaxed">{message}</p>}
           </div>
           <button onClick={onCancel} className="flex-shrink-0 p-3 min-w-[44px] min-h-[44px] text-subtle hover:text-text-base rounded-lg hover:bg-surface-raised" aria-label="Close">
@@ -250,7 +250,7 @@ function AlertDialog({ title, message, okLabel = 'OK', variant = 'default', onCl
             <v.Icon className={`w-5 h-5 ${v.iconColor}`} />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-base font-semibold text-text-base">{title}</h3>
+            <h3 className="text-text-base font-semibold text-text-base">{title}</h3>
             {message && <p className="mt-1 text-sm text-muted leading-relaxed">{message}</p>}
           </div>
         </div>
@@ -295,7 +295,7 @@ function PromptDialog({ title, message, defaultValue = '', placeholder = '', con
               <MessageSquare className={`w-5 h-5 ${v.iconColor}`} />
             </div>
             <div className="flex-1 min-w-0">
-              <h3 className="text-base font-semibold text-text-base">{title}</h3>
+              <h3 className="text-text-base font-semibold text-text-base">{title}</h3>
               {message && <p className="mt-1 text-sm text-muted leading-relaxed">{message}</p>}
               <input
                 ref={inputRef}

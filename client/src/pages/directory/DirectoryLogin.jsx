@@ -77,7 +77,7 @@ export default function DirectoryLogin() {
           {sentTo ? (
             <div className="text-center py-4">
               <MailCheck className="h-10 w-10 text-success mx-auto mb-3" />
-              <h2 className="text-base font-semibold text-text-base mb-1">Check your email</h2>
+              <h2 className="text-text-base font-semibold text-text-base mb-1">Check your email</h2>
               <p className="text-sm text-muted">
                 {sentTo.message || 'A sign-in link is on its way. It works once and expires in 30 minutes.'}
               </p>

@@ -108,7 +108,7 @@ export default function FieldPalette({ onAddField }) {
                     <Icon className={`h-4 w-4 text-subtle transition-colors ${accent.ring}`} aria-hidden="true" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-small font-medium text-base leading-tight">{label}</div>
+                    <div className="text-small font-medium text-text-base leading-tight">{label}</div>
                     <div className="text-xs text-muted truncate">{description}</div>
                   </div>
                 </button>

@@ -135,7 +135,7 @@ export default function OutlineTree({
       <div className="flex items-center justify-between px-3 h-10 border-b border-border flex-none">
         <div className="flex items-center gap-1.5">
           <ListTree className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-          <span className="text-xs font-semibold text-base uppercase tracking-wide">Outline</span>
+          <span className="text-xs font-semibold text-text-base uppercase tracking-wide">Outline</span>
         </div>
         <div className="flex items-center gap-1">
           <button
@@ -210,7 +210,7 @@ export default function OutlineTree({
                   className={`flex items-center gap-1 px-2 py-1.5 rounded-md cursor-pointer transition-colors group ${
                     isSelected
                       ? 'bg-primary-light border-l-2 border-primary -ml-px'
-                      : 'hover:bg-surface-raised text-base'
+                      : 'hover:bg-surface-raised text-text-base'
                   }`}
                   role="treeitem"
                   aria-expanded={!isCollapsed}
@@ -219,7 +219,7 @@ export default function OutlineTree({
                   {/* Collapse chevron */}
                   <button
                     onClick={(e) => toggleCollapse(row.id, e)}
-                    className="p-0.5 text-subtle hover:text-base rounded transition-transform"
+                    className="p-0.5 text-subtle hover:text-text-base rounded transition-transform"
                     aria-label={isCollapsed ? 'Expand section' : 'Collapse section'}
                   >
                     {isCollapsed
@@ -268,7 +268,7 @@ export default function OutlineTree({
                             >
                               <button
                                 onClick={(e) => { e.stopPropagation(); toggleCollapse(`group-${field.id}`, e); }}
-                                className="p-0.5 text-subtle hover:text-base rounded transition-transform"
+                                className="p-0.5 text-subtle hover:text-text-base rounded transition-transform"
                                 aria-label={isGroupCollapsed ? 'Expand group' : 'Collapse group'}
                               >
                                 {isGroupCollapsed

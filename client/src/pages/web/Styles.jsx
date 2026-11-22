@@ -277,7 +277,7 @@ export default function Styles() {
               <p className="text-2xl font-bold text-text-base" style={{ fontFamily: tokens.fonts.heading }}>
                 The quick brown fox
               </p>
-              <p className="text-base text-muted" style={{ fontFamily: tokens.fonts.body }}>
+              <p className="text-text-base text-muted" style={{ fontFamily: tokens.fonts.body }}>
                 Jumps over the lazy dog. 0123456789
               </p>
             </div>

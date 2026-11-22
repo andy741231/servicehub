@@ -176,7 +176,7 @@ function DrilldownSidebar({ accessibleApps, location, closeSidebar, hasSuperAdmi
                   `flex items-center gap-3 px-3 min-h-[44px] text-body font-medium rounded-base transition-colors duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
                     isActive
                       ? 'bg-primary-light text-primary font-semibold'
-                      : 'text-muted hover:bg-surface-raised hover:text-base'
+                      : 'text-muted hover:bg-surface-raised hover:text-text-base'
                   }`
                 }
               >
@@ -203,7 +203,7 @@ function DrilldownSidebar({ accessibleApps, location, closeSidebar, hasSuperAdmi
                     className={`group w-full flex items-center gap-3 px-3 min-h-[44px] text-body font-medium rounded-base transition-colors duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 text-left ${
                       isParentActive
                         ? 'bg-primary-light text-primary font-semibold'
-                        : 'text-muted hover:bg-surface-raised hover:text-base'
+                        : 'text-muted hover:bg-surface-raised hover:text-text-base'
                     }`}
                   >
                     <app.Icon className={`h-5 w-5 flex-shrink-0 ${isParentActive ? 'text-primary' : 'text-subtle'}`} />
@@ -224,7 +224,7 @@ function DrilldownSidebar({ accessibleApps, location, closeSidebar, hasSuperAdmi
                       `flex items-center gap-3 px-3 min-h-[44px] text-body font-medium rounded-base transition-colors duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
                         isActive
                           ? 'bg-primary-light text-primary font-semibold'
-                          : 'text-muted hover:bg-surface-raised hover:text-base'
+                          : 'text-muted hover:bg-surface-raised hover:text-text-base'
                       }`
                     }
                   >
@@ -261,7 +261,7 @@ function AccordionSidebar({ accessibleApps, location, closeSidebar, hasSuperAdmi
           className={`w-full flex items-center gap-3 px-3 min-h-[44px] text-body font-medium rounded-base transition-colors duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 text-left ${
             isParentActive
               ? 'text-primary font-semibold'
-              : 'text-muted hover:bg-surface-raised hover:text-base'
+              : 'text-muted hover:bg-surface-raised hover:text-text-base'
           }`}
         >
           <app.Icon className={`h-5 w-5 flex-shrink-0 ${isParentActive ? 'text-primary' : 'text-subtle'}`} />
@@ -282,7 +282,7 @@ function AccordionSidebar({ accessibleApps, location, closeSidebar, hasSuperAdmi
                     `flex items-center gap-2.5 pl-11 pr-3 min-h-[36px] text-body rounded-base transition-colors duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
                       isActive
                         ? 'bg-primary-light text-primary font-medium'
-                        : 'text-muted hover:bg-surface-raised hover:text-base'
+                        : 'text-muted hover:bg-surface-raised hover:text-text-base'
                     }`
                   }
                 >
@@ -306,7 +306,7 @@ function AccordionSidebar({ accessibleApps, location, closeSidebar, hasSuperAdmi
                 `flex items-center gap-3 px-3 min-h-[44px] text-body font-medium rounded-base transition-colors duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
                   isActive
                     ? 'bg-primary-light text-primary font-semibold'
-                    : 'text-muted hover:bg-surface-raised hover:text-base'
+                    : 'text-muted hover:bg-surface-raised hover:text-text-base'
                 }`
               }
             >
@@ -370,7 +370,7 @@ function AppShell() {
             </Link>
             <button
               onClick={closeSidebar}
-              className="ml-auto lg:hidden p-2 rounded-base text-muted hover:bg-surface-raised hover:text-base transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+              className="ml-auto lg:hidden p-2 rounded-base text-muted hover:bg-surface-raised hover:text-text-base transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
               aria-label="Close navigation menu"
             >
               <X className="w-5 h-5" />

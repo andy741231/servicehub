@@ -7,8 +7,8 @@ export default function BuilderHistoryControls({ onUndo, onRedo, canUndo, canRed
   const buttonClassName = size === 'chrome'
     ? 'flex h-11 w-10 items-center justify-center rounded-md text-[color:hsl(var(--editor-chrome-muted))] transition-colors hover:text-white hover:bg-[color:hsl(var(--editor-chrome-raised))] focus:outline-none focus:ring-2 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent'
     : size === 'compact'
-    ? 'flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-raised hover:text-base focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-30'
-    : 'flex h-10 w-10 items-center justify-center rounded-base border border-border text-muted transition-colors hover:bg-surface-raised hover:text-base focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-30';
+    ? 'flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-raised hover:text-text-base focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-30'
+    : 'flex h-10 w-10 items-center justify-center rounded-base border border-border text-muted transition-colors hover:bg-surface-raised hover:text-text-base focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-30';
 
   return (
     <div className="flex items-center gap-1" aria-label="Edit history">

@@ -42,13 +42,13 @@ export default function VersionHistoryPanel({ formId, onClose, onRestored }) {
       <div className="flex items-center justify-between p-4 border-b border-border bg-surface">
         <div className="flex items-center gap-2">
           <History className="h-5 w-5 text-primary" />
-          <h2 className="text-base font-semibold text-base-color">Version History</h2>
+          <h2 className="text-text-base font-semibold text-text-base">Version History</h2>
         </div>
         <div className="flex items-center gap-1">
           <button
             onClick={refresh}
             disabled={versionsLoading}
-            className="p-1.5 text-muted hover:text-base-color hover:bg-surface-raised rounded focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-40"
+            className="p-1.5 text-muted hover:text-text-base hover:bg-surface-raised rounded focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-40"
             aria-label="Refresh version history"
             title="Refresh"
           >
@@ -56,7 +56,7 @@ export default function VersionHistoryPanel({ formId, onClose, onRestored }) {
           </button>
           <button
             onClick={onClose}
-            className="p-1.5 text-muted hover:text-base-color hover:bg-surface-raised rounded focus:outline-none focus:ring-2 focus:ring-primary"
+            className="p-1.5 text-muted hover:text-text-base hover:bg-surface-raised rounded focus:outline-none focus:ring-2 focus:ring-primary"
             aria-label="Close version history"
           >
             <X className="h-4 w-4" />
@@ -132,7 +132,7 @@ export default function VersionHistoryPanel({ formId, onClose, onRestored }) {
                     </span>
 
                     <div className="flex-1 min-w-0">
-                      <p className="text-small font-medium text-base-color truncate">{v.title}</p>
+                      <p className="text-small font-medium text-text-base truncate">{v.title}</p>
                       <div className="flex items-center gap-2 text-xs text-muted mt-0.5">
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />
@@ -153,7 +153,7 @@ export default function VersionHistoryPanel({ formId, onClose, onRestored }) {
                     <div className="px-3 pb-3 space-y-3 border-t border-border pt-3">
                       <div className="flex items-center gap-2 text-small text-muted">
                         <User className="h-3.5 w-3.5" />
-                        <span>Saved by <span className="font-medium text-base-color">{v.savedByName}</span></span>
+                        <span>Saved by <span className="font-medium text-text-base">{v.savedByName}</span></span>
                       </div>
 
                       {!isLatest && (

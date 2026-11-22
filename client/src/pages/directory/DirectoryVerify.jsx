@@ -41,7 +41,7 @@ export default function DirectoryVerify() {
             <BookOpen className="h-6 w-6" />
           </div>
           <div className="bg-surface border border-border rounded-2xl shadow-card-sm p-6">
-            <h1 className="text-base font-semibold text-text-base mb-2">Couldn't sign you in</h1>
+            <h1 className="text-text-base font-semibold text-text-base mb-2">Couldn't sign you in</h1>
             <p className="text-sm text-muted mb-4">{error}</p>
             <Link
               to="/directory/login"

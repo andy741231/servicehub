@@ -1019,7 +1019,7 @@ export default function FormRenderer({ form, onSubmit, preview = false }) {
           {form.title}
         </h1>
         {form.description && (
-          <p className="text-base" style={{ color: theme.textColor, opacity: 0.8 }}>{form.description}</p>
+          <p className="text-text-base" style={{ color: theme.textColor, opacity: 0.8 }}>{form.description}</p>
         )}
       </div>
 

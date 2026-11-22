@@ -218,7 +218,7 @@ function LiveStatusStrip({ schedule }) {
     <div className="flex items-center gap-2.5 px-4 py-2.5 bg-surface-raised border border-border rounded-lg">
       <span className={`h-2.5 w-2.5 rounded-full flex-shrink-0 ${dot} ${open ? 'animate-pulse' : ''}`} />
       <div className="flex-1 min-w-0">
-        <span className="text-small font-semibold text-base-color">{label}</span>
+        <span className="text-small font-semibold text-text-base">{label}</span>
         {detail && (
           <span className="text-xs text-muted ml-2">{detail}</span>
         )}
@@ -273,11 +273,11 @@ function SlotCard({ slot, index, onUpdate, onRemove, canRemove }) {
       <div className="flex items-center gap-2 px-3 py-2.5">
         <span className="text-xs font-bold text-muted w-5 text-center flex-shrink-0">{index + 1}</span>
         <button className="flex-1 text-left min-w-0" onClick={() => setOpen((v) => !v)}>
-          <p className="text-small font-medium text-base-color truncate">{slotSummary(slot)}</p>
+          <p className="text-small font-medium text-text-base truncate">{slotSummary(slot)}</p>
         </button>
         <button
           onClick={() => setOpen((v) => !v)}
-          className="p-1 text-muted hover:text-base-color rounded"
+          className="p-1 text-muted hover:text-text-base rounded"
           aria-label={open ? 'Collapse slot' : 'Expand slot'}
         >
           {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -423,7 +423,7 @@ export default function AccessSchedulePanel() {
       {/* Master enable */}
       <div className="flex items-center justify-between gap-3 px-4 py-3 bg-surface-raised border border-border rounded-lg">
         <div>
-          <p className="text-small font-semibold text-base-color">Enable access schedule</p>
+          <p className="text-small font-semibold text-text-base">Enable access schedule</p>
           <p className="text-xs text-muted mt-0.5">Restrict when this form is publicly accessible.</p>
         </div>
         <Toggle
@@ -443,7 +443,7 @@ export default function AccessSchedulePanel() {
             <div className="flex items-center gap-3 px-4 py-3 bg-surface-raised">
               <Calendar className={`h-4 w-4 flex-shrink-0 ${schedule.dateRange.enabled ? 'text-primary' : 'text-muted'}`} />
               <div className="flex-1 min-w-0">
-                <p className="text-small font-semibold text-base-color">Date window</p>
+                <p className="text-small font-semibold text-text-base">Date window</p>
                 <p className="text-xs text-muted mt-0.5">Only open between two specific dates</p>
               </div>
               <Toggle
@@ -481,7 +481,7 @@ export default function AccessSchedulePanel() {
             <div className="flex items-center gap-3 px-4 py-3 bg-surface-raised">
               <Clock className={`h-4 w-4 flex-shrink-0 ${schedule.weeklyHours.enabled ? 'text-primary' : 'text-muted'}`} />
               <div className="flex-1 min-w-0">
-                <p className="text-small font-semibold text-base-color">Weekly hours</p>
+                <p className="text-small font-semibold text-text-base">Weekly hours</p>
                 <p className="text-xs text-muted mt-0.5">
                   {schedule.weeklyHours.slots.length > 0
                     ? `${schedule.weeklyHours.slots.length} slot${schedule.weeklyHours.slots.length !== 1 ? 's' : ''} defined`

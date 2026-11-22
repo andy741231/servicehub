@@ -926,7 +926,7 @@ export default function FormsList() {
                 <Plus className="h-6 w-6" />
               </div>
               <div className="text-center">
-                <div className="text-base font-bold">Create new form</div>
+                <div className="text-text-base font-bold">Create new form</div>
                 <div className="text-sm text-muted">Start from scratch or a template</div>
               </div>
             </button>
@@ -951,7 +951,7 @@ export default function FormsList() {
           >
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
-                <h2 id="rename-dialog-title" className="text-lg font-bold text-base">Rename form</h2>
+                <h2 id="rename-dialog-title" className="text-lg font-bold text-text-base">Rename form</h2>
                 <p className="text-small text-muted mt-0.5">The share link slug will update automatically.</p>
               </div>
               <button
@@ -963,7 +963,7 @@ export default function FormsList() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <label htmlFor="rename-input" className="block text-small font-medium text-base mb-1.5">Form name</label>
+            <label htmlFor="rename-input" className="block text-small font-medium text-text-base mb-1.5">Form name</label>
             <input
               id="rename-input"
               ref={renameInputRef}
@@ -1019,7 +1019,7 @@ export default function FormsList() {
                 <AlertTriangle className="h-5 w-5 text-danger" />
               </div>
               <div className="min-w-0">
-                <h2 id="batch-delete-dialog-title" className="text-lg font-bold text-base">Delete {selectedFormIds.size} form{selectedFormIds.size !== 1 ? 's' : ''}?</h2>
+                <h2 id="batch-delete-dialog-title" className="text-lg font-bold text-text-base">Delete {selectedFormIds.size} form{selectedFormIds.size !== 1 ? 's' : ''}?</h2>
                 <p className="text-body text-muted mt-1">
                   {selectedFormIds.size} form{selectedFormIds.size !== 1 ? 's' : ''} and all of their submissions will be permanently deleted. This action cannot be undone.
                 </p>
@@ -1065,9 +1065,9 @@ export default function FormsList() {
                 <AlertTriangle className="h-5 w-5 text-danger" />
               </div>
               <div className="min-w-0">
-                <h2 id="delete-dialog-title" className="text-lg font-bold text-base">Delete form?</h2>
+                <h2 id="delete-dialog-title" className="text-lg font-bold text-text-base">Delete form?</h2>
                 <p className="text-body text-muted mt-1">
-                  <span className="font-medium text-base">"{deleting.title}"</span> and all of its submissions will be permanently deleted. This action cannot be undone.
+                  <span className="font-medium text-text-base">"{deleting.title}"</span> and all of its submissions will be permanently deleted. This action cannot be undone.
                 </p>
               </div>
             </div>
@@ -1106,7 +1106,7 @@ function MenuItem({ icon: Icon, label, onClick, danger }) {
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
       role="menuitem"
       tabIndex={0}
-      className={`w-full flex items-center gap-2 px-3 py-2 text-small text-left hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset transition-colors ${danger ? 'text-danger hover:bg-danger-light' : 'text-base'}`}
+      className={`w-full flex items-center gap-2 px-3 py-2 text-small text-left hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset transition-colors ${danger ? 'text-danger hover:bg-danger-light' : 'text-text-base'}`}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />
       {label}

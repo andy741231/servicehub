@@ -500,7 +500,7 @@ export default function FormsBuilder() {
             <span className="text-small font-semibold">Outline</span>
             <button
               onClick={() => setLeftDrawerOpen(false)}
-              className="p-2 text-muted hover:text-base hover:bg-surface-raised rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="p-2 text-muted hover:text-text-base hover:bg-surface-raised rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
               aria-label="Close outline panel"
             >
               <X className="h-4 w-4" />
@@ -528,7 +528,7 @@ export default function FormsBuilder() {
             {isNarrow && (
               <button
                 onClick={() => setLeftDrawerOpen(true)}
-                className="p-2 text-subtle hover:text-base hover:bg-surface-raised rounded-base min-w-[44px] min-h-[44px] flex items-center justify-center transition-colors"
+                className="p-2 text-subtle hover:text-text-base hover:bg-surface-raised rounded-base min-w-[44px] min-h-[44px] flex items-center justify-center transition-colors"
                 title="Open outline"
                 aria-label="Open outline panel"
               >
@@ -547,7 +547,7 @@ export default function FormsBuilder() {
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-primary" />
                 <div className="flex flex-col leading-tight">
-                  <h1 className="text-sm font-semibold text-base truncate max-w-[200px]" title={formTitle}>
+                  <h1 className="text-sm font-semibold text-text-base truncate max-w-[200px]" title={formTitle}>
                     {formTitle || 'Untitled Form'}
                   </h1>
                   <BuilderSaveStatus status={saveStatus} />
@@ -561,7 +561,7 @@ export default function FormsBuilder() {
             {isNarrow && (
               <button
                 onClick={() => setRightDrawerOpen(true)}
-                className="p-2 text-subtle hover:text-base hover:bg-surface-raised rounded-base min-w-[44px] min-h-[44px] flex items-center justify-center transition-colors"
+                className="p-2 text-subtle hover:text-text-base hover:bg-surface-raised rounded-base min-w-[44px] min-h-[44px] flex items-center justify-center transition-colors"
                 title="Open properties"
                 aria-label="Open properties panel"
               >
@@ -570,7 +570,7 @@ export default function FormsBuilder() {
             )}
             <button
               onClick={handleShareForm}
-              className="flex items-center gap-1.5 px-3 h-8 rounded-md border border-border text-sm text-base hover:bg-surface-raised transition-colors"
+              className="flex items-center gap-1.5 px-3 h-8 rounded-md border border-border text-sm text-text-base hover:bg-surface-raised transition-colors"
               title="Share form"
               aria-label="Share form"
             >
@@ -605,7 +605,7 @@ export default function FormsBuilder() {
                   <div className="absolute right-0 top-11 z-40 w-48 bg-surface border border-border rounded-base shadow-dropdown py-1 animate-in fade-in slide-in-from-top-1 duration-150" role="menu">
                     <button
                       onClick={() => { handleExport(); setShowMoreMenu(false); }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-body text-base hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-body text-text-base hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset"
                       role="menuitem"
                     >
                       <Download className="h-4 w-4 text-subtle" aria-hidden="true" />
@@ -613,7 +613,7 @@ export default function FormsBuilder() {
                     </button>
                     <button
                       onClick={() => { setShowHistory((v) => { if (!v) setHistoryOpenCount((c) => c + 1); return !v; }); setShowMoreMenu(false); }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-body hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset ${showHistory ? 'text-primary' : 'text-base'}`}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-body hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset ${showHistory ? 'text-primary' : 'text-text-base'}`}
                       role="menuitem"
                       aria-pressed={showHistory}
                     >
@@ -622,7 +622,7 @@ export default function FormsBuilder() {
                     </button>
                     <button
                       onClick={() => { handlePublish(); setShowMoreMenu(false); }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-body hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset ${showHistory ? 'text-primary' : 'text-base'}`}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-body hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset ${showHistory ? 'text-primary' : 'text-text-base'}`}
                       role="menuitem"
                     >
                       <Power className="h-4 w-4 text-subtle" aria-hidden="true" />
@@ -703,7 +703,7 @@ export default function FormsBuilder() {
                 onChange={(e) => setFormTitle(e.target.value)}
                 placeholder="Untitled Form"
                 aria-invalid={isDuplicateTitle}
-                className={`w-full text-2xl font-bold bg-transparent border-none focus:outline-none focus:ring-0 text-base placeholder:text-subtle px-0 ${isDuplicateTitle ? 'text-danger' : ''}`}
+                className={`w-full text-2xl font-bold bg-transparent border-none focus:outline-none focus:ring-0 text-text-base placeholder:text-subtle px-0 ${isDuplicateTitle ? 'text-danger' : ''}`}
                 aria-label="Form title"
                 aria-describedby={isDuplicateTitle ? 'form-title-duplicate-warning' : undefined}
               />
@@ -782,7 +782,7 @@ export default function FormsBuilder() {
             <span className="text-small font-semibold">Version History</span>
             <button
               onClick={() => { setShowHistory(false); setRightDrawerOpen(false); }}
-              className="p-2 text-muted hover:text-base hover:bg-surface-raised rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="p-2 text-muted hover:text-text-base hover:bg-surface-raised rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
               aria-label="Close history"
             >
               <X className="h-4 w-4" />
@@ -797,7 +797,7 @@ export default function FormsBuilder() {
             </span>
             <button
               onClick={() => setRightDrawerOpen(false)}
-              className="p-2 text-muted hover:text-base hover:bg-surface-raised rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="p-2 text-muted hover:text-text-base hover:bg-surface-raised rounded min-w-[44px] min-h-[44px] flex items-center justify-center"
               aria-label="Close panel"
             >
               <X className="h-4 w-4" />
@@ -846,7 +846,7 @@ export default function FormsBuilder() {
                   navigator.clipboard?.writeText(schema);
                   toast('Schema copied to clipboard');
                 }}
-                className="flex items-center gap-1 px-2 py-1 rounded text-small text-muted hover:text-base hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
+                className="flex items-center gap-1 px-2 py-1 rounded text-small text-muted hover:text-text-base hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
                 title="Copy schema to clipboard"
                 aria-label="Copy schema to clipboard"
               >
@@ -854,7 +854,7 @@ export default function FormsBuilder() {
               </button>
             </div>
             <div className="flex-1 overflow-auto bg-surface-raised/50 p-3">
-              <pre className="text-code text-base whitespace-pre-wrap break-words font-mono">
+              <pre className="text-code text-text-base whitespace-pre-wrap break-words font-mono">
                 {JSON.stringify({ title: formTitle, description: formDescription, fields, rows }, null, 2)}
               </pre>
             </div>
@@ -890,7 +890,7 @@ export default function FormsBuilder() {
           <div className="flex items-center gap-1">
             <button
               onClick={() => { setRightMode('design'); setShowHistory(false); }}
-              className={`px-2 py-0.5 rounded text-xs transition-colors ${rightMode === 'design' && !showHistory ? 'bg-primary-light text-primary font-medium' : 'text-muted hover:text-base hover:bg-surface'}`}
+              className={`px-2 py-0.5 rounded text-xs transition-colors ${rightMode === 'design' && !showHistory ? 'bg-primary-light text-primary font-medium' : 'text-muted hover:text-text-base hover:bg-surface'}`}
               title="Design mode"
               aria-pressed={rightMode === 'design' && !showHistory}
             >
@@ -898,7 +898,7 @@ export default function FormsBuilder() {
             </button>
             <button
               onClick={() => { setRightMode('preview'); setShowHistory(false); }}
-              className={`px-2 py-0.5 rounded text-xs transition-colors ${rightMode === 'preview' && !showHistory ? 'bg-primary-light text-primary font-medium' : 'text-muted hover:text-base hover:bg-surface'}`}
+              className={`px-2 py-0.5 rounded text-xs transition-colors ${rightMode === 'preview' && !showHistory ? 'bg-primary-light text-primary font-medium' : 'text-muted hover:text-text-base hover:bg-surface'}`}
               title="Preview mode"
               aria-pressed={rightMode === 'preview' && !showHistory}
             >
@@ -906,7 +906,7 @@ export default function FormsBuilder() {
             </button>
             <button
               onClick={() => { setRightMode('code'); setShowHistory(false); }}
-              className={`px-2 py-0.5 rounded text-xs transition-colors ${rightMode === 'code' && !showHistory ? 'bg-primary-light text-primary font-medium' : 'text-muted hover:text-base hover:bg-surface'}`}
+              className={`px-2 py-0.5 rounded text-xs transition-colors ${rightMode === 'code' && !showHistory ? 'bg-primary-light text-primary font-medium' : 'text-muted hover:text-text-base hover:bg-surface'}`}
               title="Code mode"
               aria-pressed={rightMode === 'code' && !showHistory}
             >
@@ -946,7 +946,7 @@ export default function FormsBuilder() {
                   <Plus className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <h3 id="field-modal-title" className="text-xl font-semibold text-base">
+                  <h3 id="field-modal-title" className="text-xl font-semibold text-text-base">
                     {targetGroupId ? 'Add field to group' : 'Insert new field'}
                   </h3>
                   <p className="text-small text-muted">
@@ -977,7 +977,7 @@ export default function FormsBuilder() {
                     className={`px-3 py-1.5 rounded-full text-small font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary ${
                       isActive
                         ? 'bg-primary text-primary-foreground'
-                        : 'text-muted hover:text-base hover:bg-surface-raised border border-border'
+                        : 'text-muted hover:text-text-base hover:bg-surface-raised border border-border'
                     }`}
                     aria-pressed={isActive}
                   >
@@ -1007,7 +1007,7 @@ export default function FormsBuilder() {
                         <Icon className={`w-6 h-6 transition-colors ${accent.ring}`} aria-hidden="true" />
                       </div>
                       <div className="flex-1">
-                        <div className="font-semibold text-base mb-1 group-hover:text-primary transition-colors">{label}</div>
+                        <div className="font-semibold text-text-base mb-1 group-hover:text-primary transition-colors">{label}</div>
                         <p className="text-small text-muted">{description}</p>
                       </div>
                     </div>
@@ -1021,7 +1021,7 @@ export default function FormsBuilder() {
             <div className="p-6 border-t border-border flex justify-end">
               <button
                 onClick={() => { setShowFieldModal(false); setTargetRowId(null); setTargetGroupId(null); }}
-                className="px-5 py-2.5 border border-border text-base rounded-xl hover:bg-surface-raised transition-colors font-medium"
+                className="px-5 py-2.5 border border-border text-text-base rounded-xl hover:bg-surface-raised transition-colors font-medium"
               >
                 Cancel
               </button>
@@ -1088,7 +1088,7 @@ export default function FormsBuilder() {
                           <Icon className={`h-4 w-4 ${accent.ring}`} aria-hidden="true" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="text-body font-medium text-base">{label}</div>
+                          <div className="text-body font-medium text-text-base">{label}</div>
                           <div className="text-small text-muted truncate">{description}</div>
                         </div>
                         {isHighlighted && (
@@ -1118,7 +1118,7 @@ export default function FormsBuilder() {
                       <Icon className={`h-4 w-4 ${accent.ring}`} aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-body font-medium text-base">{label}</div>
+                      <div className="text-body font-medium text-text-base">{label}</div>
                       <div className="text-small text-muted truncate">{description}</div>
                     </div>
                     {isHighlighted && (

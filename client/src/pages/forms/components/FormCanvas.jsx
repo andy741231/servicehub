@@ -602,7 +602,7 @@ export default function FormCanvas({
                     {field.type !== 'content' && field.type !== 'pageBreak' && (
                       <label
                         htmlFor={field.id}
-                        className="block text-body font-medium text-base"
+                        className="block text-body font-medium text-text-base"
                       >
                         {field.label || 'Untitled field'}
                         {field.required && <span className="text-danger ml-1" aria-label="required">*</span>}
@@ -644,7 +644,7 @@ export default function FormCanvas({
         <div className="mx-auto w-20 h-20 rounded-2xl bg-gradient-to-br from-primary-light to-primary-light/40 flex items-center justify-center mb-5 shadow-card">
           <Rows3 className="h-10 w-10 text-primary" aria-hidden="true" />
         </div>
-        <h3 className="text-heading font-bold text-base">Start building your form</h3>
+        <h3 className="text-heading font-bold text-text-base">Start building your form</h3>
         <p className="mt-1.5 text-body text-muted max-w-md mx-auto">
           Drag fields from the left panel, or choose a template to start fast.
         </p>
@@ -660,7 +660,7 @@ export default function FormCanvas({
           </button>
           <button
             onClick={onAddRow}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-surface border border-border rounded-base hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 min-h-[44px] text-base transition-all duration-150 active:scale-95"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-surface border border-border rounded-base hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 min-h-[44px] text-text-base transition-all duration-150 active:scale-95"
           >
             <Rows3 className="h-4 w-4 text-subtle" aria-hidden="true" />
             Add empty section
@@ -705,7 +705,7 @@ export default function FormCanvas({
                       <Icon className="h-4.5 w-4.5" aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-body font-medium text-base truncate">{tpl.title}</div>
+                      <div className="text-body font-medium text-text-base truncate">{tpl.title}</div>
                       <div className="text-xs text-muted truncate">{tpl.fields.length} fields</div>
                     </div>
                   </button>
@@ -809,7 +809,7 @@ export default function FormCanvas({
                   {/* Collapse toggle */}
                   <button
                     onClick={(e) => toggleCollapse(row.id, e)}
-                    className="flex-shrink-0 p-1 text-subtle hover:text-base rounded focus:outline-none focus:ring-2 focus:ring-primary transition-transform duration-200"
+                    className="flex-shrink-0 p-1 text-subtle hover:text-text-base rounded focus:outline-none focus:ring-2 focus:ring-primary transition-transform duration-200"
                     title={isCollapsed ? 'Expand section' : 'Collapse section'}
                     aria-label={isCollapsed ? 'Expand section' : 'Collapse section'}
                   >
@@ -821,7 +821,7 @@ export default function FormCanvas({
 
                   {/* Folder icon + section name + field count text */}
                   <FolderOpen className="flex-shrink-0 h-4 w-4 text-primary" aria-hidden="true" />
-                  <span className="text-sm font-semibold text-base truncate">
+                  <span className="text-sm font-semibold text-text-base truncate">
                     {row.label || `Section ${rowIndex + 1}`}
                   </span>
                   <span className="flex-shrink-0 text-xs text-subtle">
@@ -929,7 +929,7 @@ export default function FormCanvas({
                                             onClick={(e) => { e.stopPropagation(); onSelectField(child.id); }}
                                           >
                                             <div className="flex items-center gap-2 mb-1">
-                                              <span className="text-small font-medium text-base">{child.label || 'Untitled field'}</span>
+                                              <span className="text-small font-medium text-text-base">{child.label || 'Untitled field'}</span>
                                               <span className="text-xs text-subtle uppercase">{child.type}</span>
                                             </div>
                                             <p className="text-xs text-muted">Click to edit this group field</p>

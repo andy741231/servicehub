@@ -122,10 +122,10 @@ export default function CampaignAnalytics() {
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="text-display font-bold text-base">Campaign Analytics</h1>
+          <h1 className="text-display font-bold text-text-base">Campaign Analytics</h1>
         </div>
         <div className="ml-11">
-          <h2 className="text-heading font-semibold text-base">{campaign.name || 'Campaign'}</h2>
+          <h2 className="text-heading font-semibold text-text-base">{campaign.name || 'Campaign'}</h2>
           <p className="text-body text-muted">{campaign.subject || 'No subject'}</p>
         </div>
       </div>
@@ -143,19 +143,19 @@ export default function CampaignAnalytics() {
               )}
             </div>
             <p className="text-label text-muted mb-1">{stat.label}</p>
-            <p className="text-display font-bold text-base">{stat.value.toLocaleString()}</p>
+            <p className="text-display font-bold text-text-base">{stat.value.toLocaleString()}</p>
           </div>
         ))}
       </div>
 
       {/* Performance Overview */}
       <div className="bg-surface border border-border rounded-card shadow-card p-6 mb-6">
-        <h3 className="text-heading font-semibold text-base mb-4">Performance Overview</h3>
+        <h3 className="text-heading font-semibold text-text-base mb-4">Performance Overview</h3>
         <div className="space-y-4">
           <div>
             <div className="flex justify-between mb-2">
               <span className="text-body text-muted">Delivery Rate</span>
-              <span className="text-body font-medium text-base">
+              <span className="text-body font-medium text-text-base">
                 {calculateRate(metrics.delivered, metrics.sent)}%
               </span>
             </div>
@@ -169,7 +169,7 @@ export default function CampaignAnalytics() {
           <div>
             <div className="flex justify-between mb-2">
               <span className="text-body text-muted">Open Rate</span>
-              <span className="text-body font-medium text-base">
+              <span className="text-body font-medium text-text-base">
                 {calculateRate(metrics.opened, metrics.delivered)}%
               </span>
             </div>
@@ -183,7 +183,7 @@ export default function CampaignAnalytics() {
           <div>
             <div className="flex justify-between mb-2">
               <span className="text-body text-muted">Click Rate</span>
-              <span className="text-body font-medium text-base">
+              <span className="text-body font-medium text-text-base">
                 {calculateRate(metrics.clicked, metrics.opened)}%
               </span>
             </div>
@@ -197,7 +197,7 @@ export default function CampaignAnalytics() {
           <div>
             <div className="flex justify-between mb-2">
               <span className="text-body text-muted">Bounce Rate</span>
-              <span className="text-body font-medium text-base">
+              <span className="text-body font-medium text-text-base">
                 {calculateRate(metrics.bounced, metrics.sent)}%
               </span>
             </div>
@@ -211,7 +211,7 @@ export default function CampaignAnalytics() {
           <div>
             <div className="flex justify-between mb-2">
               <span className="text-body text-muted">Unsubscribe Rate</span>
-              <span className="text-body font-medium text-base">
+              <span className="text-body font-medium text-text-base">
                 {calculateRate(metrics.unsubscribed, metrics.delivered)}%
               </span>
             </div>
@@ -228,13 +228,13 @@ export default function CampaignAnalytics() {
       {/* Issues & Warnings */}
       {(metrics.bounced > 0 || metrics.complained > 0) && (
         <div className="bg-surface border border-border rounded-card shadow-card p-6">
-          <h3 className="text-heading font-semibold text-base mb-4">Issues & Warnings</h3>
+          <h3 className="text-heading font-semibold text-text-base mb-4">Issues & Warnings</h3>
           <div className="space-y-3">
             {metrics.bounced > 0 && (
               <div className="flex items-start gap-3 p-3 bg-warning-light rounded-base">
                 <AlertCircle className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-body font-medium text-base">High Bounce Rate</p>
+                  <p className="text-body font-medium text-text-base">High Bounce Rate</p>
                   <p className="text-small text-muted">
                     {metrics.bounced} emails bounced. Consider reviewing your recipient list quality.
                   </p>
@@ -245,7 +245,7 @@ export default function CampaignAnalytics() {
               <div className="flex items-start gap-3 p-3 bg-danger-light rounded-base">
                 <Flag className="h-5 w-5 text-danger flex-shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-body font-medium text-base">Spam Complaints</p>
+                  <p className="text-body font-medium text-text-base">Spam Complaints</p>
                   <p className="text-small text-muted">
                     {metrics.complained} recipients marked this email as spam. Review your content and sending practices.
                   </p>

@@ -248,7 +248,7 @@ export default function EmailDashboard() {
       {/* Campaigns Table */}
       <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card-sm mb-8">
         <div className="px-6 py-4 border-b border-border">
-          <h2 className="text-heading font-semibold text-base">Recent Campaigns</h2>
+          <h2 className="text-heading font-semibold text-text-base">Recent Campaigns</h2>
         </div>
         <table className="w-full">
           <thead>
@@ -268,7 +268,7 @@ export default function EmailDashboard() {
               <tr key={campaign.id} className="border-t border-border hover:bg-surface-raised transition-colors">
                 <td className="px-4 py-4">
                   <div>
-                    <p className="text-body font-medium text-base">{campaign.name}</p>
+                    <p className="text-body font-medium text-text-base">{campaign.name}</p>
                     <p className="text-small text-muted">{campaign.subject}</p>
                   </div>
                 </td>

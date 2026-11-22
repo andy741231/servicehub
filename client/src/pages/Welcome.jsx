@@ -203,7 +203,7 @@ export default function Welcome() {
                       </div>
                       <ArrowRight className="h-5 w-5 text-subtle" />
                     </div>
-                    <div className="text-base font-semibold text-text-base mb-1">{app.label}</div>
+                    <div className="text-text-base font-semibold text-text-base mb-1">{app.label}</div>
                     <div className="text-sm text-muted">
                       {APP_DESCRIPTIONS[app.id] || 'Open this app'}
                     </div>
