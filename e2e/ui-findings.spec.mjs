@@ -1092,6 +1092,7 @@ const FAKE_TOKENS = {
   spacing: { base: 16 },
   borderRadius: { default: 5 },
   palette: [{ name: 'E2E Rose', value: '#d14d72' }, { name: 'E2E Moss', value: '#5b7553' }],
+  buttons: { primary: { bg: 'primary', text: '#fffefa', radius: 4 } }, // a key the Styles page doesn't edit
 };
 async function fakeStyles(page, tokens = FAKE_TOKENS) {
   const puts = [];
@@ -1136,6 +1137,7 @@ test('P1: Styles — palette rows: add, rename, recolour, normalise, delete; pre
   await expect.poll(() => puts.length).toBe(1);
   expect(puts[0].palette).toEqual([{ name: 'E2E Rose', value: '#d14d72' }, { name: 'E2E Moss', value: '#5b7553' }, { name: 'E2E Sky', value: '#88ccff' }]);
   expect(puts[0].colors).toEqual(FAKE_TOKENS.colors); // the rest of the theme rides along untouched
+  expect(puts[0].buttons).toEqual(FAKE_TOKENS.buttons); // keys this page doesn't edit are kept (were dropped)
 
   // Delete all → empty state; saving an empty palette keeps it empty.
   for (const n of ['E2E Rose', 'E2E Moss', 'E2E Sky']) await section.getByRole('button', { name: `Delete ${n}` }).click();
