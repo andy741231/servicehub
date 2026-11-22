@@ -340,7 +340,7 @@ export default function FluidBlock({
 
   const typeLabel = blockTypeLabel(block.type);
   const accessibleName = `${typeLabel} block, row ${fluid.rowStart}, column ${fluid.colStart}`;
-  const btn = 'w-8 h-8 flex items-center justify-center rounded-md text-text-base hover:bg-surface-raised';
+  const btn = 'w-8 h-8 flex items-center justify-center rounded-full text-text-base hover:bg-surface-raised';
 
   const toolbar = selected && !isEditing && (
     <div

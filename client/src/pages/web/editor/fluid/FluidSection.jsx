@@ -38,7 +38,7 @@ function SectionMenu({ label, items }) {
         aria-expanded={open}
         aria-label={`Section menu: ${label}`}
         title="More section actions"
-        className={`inline-flex items-center gap-1 h-9 px-2.5 rounded-md text-[12px] font-semibold text-text-base hover:bg-surface-raised ${open ? 'bg-surface-raised' : ''}`}
+        className={`inline-flex items-center gap-1 h-9 px-2.5 rounded-full text-[12px] font-semibold text-text-base hover:bg-surface-raised ${open ? 'bg-surface-raised' : ''}`}
       >
         {label} <ChevronDown className="w-3.5 h-3.5 text-muted" />
       </button>
@@ -501,7 +501,7 @@ export default function FluidSection({
                 onClick={(e) => { e.stopPropagation(); onSelectSection(sectionIndex); onOpenInspector?.(); }}
                 title="Section settings: background, spacing, width"
                 aria-label="Section settings"
-                className="w-9 h-9 rounded-md flex items-center justify-center text-text-base hover:bg-surface-raised"
+                className="w-9 h-9 rounded-full flex items-center justify-center text-text-base hover:bg-surface-raised"
               >
                 <SlidersHorizontal className="w-4 h-4" />
               </button>
@@ -518,7 +518,7 @@ export default function FluidSection({
             {/* An empty section shows its own big "Add Block" button. */}
             {blocks.length > 0 && <button
               onClick={(e) => { e.stopPropagation(); onAddBlock(sectionIndex); }}
-              className="inline-flex items-center gap-1 h-9 px-2.5 rounded-md text-[12px] font-semibold hover:bg-surface-raised"
+              className="inline-flex items-center gap-1 h-9 px-2.5 rounded-full text-[12px] font-semibold hover:bg-surface-raised"
               style={{ color: 'hsl(var(--admin-primary))' }}
               title="Add block to this section"
             >
@@ -541,19 +541,19 @@ export default function FluidSection({
                   title={hidden ? 'Hidden on the site — click to show it again' : 'Hide this section on the site (keeps it in the editor)'}
                   aria-label={hidden ? 'Show section on the site' : 'Hide section on the site'}
                   aria-pressed={hidden}
-                  className={`w-9 h-9 flex items-center justify-center rounded-md hover:bg-surface-raised ${hidden ? 'text-warning' : 'text-text-base'}`}
+                  className={`w-9 h-9 flex items-center justify-center rounded-full hover:bg-surface-raised ${hidden ? 'text-warning' : 'text-text-base'}`}
                 >
                   {hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               )}
-              <button onClick={(e) => { e.stopPropagation(); onDuplicateSection(sectionIndex); }} title="Duplicate section" aria-label="Duplicate section" className="w-9 h-9 flex items-center justify-center rounded-md text-text-base hover:bg-surface-raised">
+              <button onClick={(e) => { e.stopPropagation(); onDuplicateSection(sectionIndex); }} title="Duplicate section" aria-label="Duplicate section" className="w-9 h-9 flex items-center justify-center rounded-full text-text-base hover:bg-surface-raised">
                 <Copy className="w-4 h-4" />
               </button>
               <button
                 onClick={(e) => { e.stopPropagation(); onDeleteSection(sectionIndex); }}
                 title="Remove section"
                 aria-label="Remove section"
-                className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-surface-raised"
+                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-surface-raised"
                 style={{ color: 'hsl(var(--danger, 0 84% 60%))' }}
               >
                 <Trash2 className="w-4 h-4" />
