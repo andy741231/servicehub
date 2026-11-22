@@ -64,7 +64,7 @@ export default function BuilderBreakpointSelector({ value, onChange }) {
               data-idx={idx}
               onClick={() => onChange(bp.id)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
-              className={`flex items-center justify-center w-11 h-10 rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`flex items-center justify-center w-11 h-10 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isActive ? 'bg-[color:hsl(var(--editor-chrome-active))] text-white shadow-sm' : 'text-[color:hsl(var(--editor-chrome-muted))] hover:text-white'
               }`}
               title={`${bp.label} — ${bp.editable ? 'editable' : 'preview only'} (${bp.widthLabel})`}
