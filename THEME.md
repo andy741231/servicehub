@@ -588,7 +588,7 @@ To change colors, fonts, spacing, or any token:
 
 1. Edit the relevant section in this file (`THEME.md`)
 2. Tell the AI: *"Update the theme per THEME.md"*
-3. The AI updates `tailwind.config.js` and `client/src/styles/globals.css`
+3. The AI updates `tailwind.config.js` and `client/src/index.css`
 4. All components update automatically because they use token names, not raw values
 
 > **Rule:** Never use raw Tailwind color classes (`blue-600`, `gray-200`, etc.) in components. Always use the semantic token names defined here.
@@ -609,7 +609,7 @@ To change colors, fonts, spacing, or any token:
 - [x] **`badge-*` classes** — `.badge-success`, `.badge-warning`, `.badge-danger`, `.badge-info`, `.badge-neutral` defined in `index.css` (`@layer utilities`). Documented in Badges / Status Pills section and Ready-made Utility Classes section.
 - [x] **`scrollbar-none`** — Utility class defined in `index.css` (`@layer utilities`). Documented in Ready-made Utility Classes section. (Formerly used for TopBar tab scroll; tabs moved to sidebar drill-down.)
 - [x] **Text token naming** — Standardized: `text-text-base` (kept — `text-base` conflicts with Tailwind's font-size utility), `text-subtle` (short form, alias of `--color-subtle`), `text-inverse` (short form, alias of `--color-inverse`), `text-muted` (already short). All `text-text-subtle` → `text-subtle` and `text-text-inverse` → `text-inverse` migrations complete.
-- [x] **`bg-muted`** — Works correctly. `--color-muted` is defined in `index.css` as `hsl(var(--text-muted))`, so `bg-muted` produces a medium-gray background that adapts to dark mode. Used in FormsList for "closed" status dots and InlineEditor for unpublished indicator.
+- [x] **`bg-muted`** — Works correctly. `--color-muted` is defined in `index.css` as `hsl(var(--text-muted))`, so `bg-muted` produces a medium-gray background that adapts to dark mode. Used in FormsList for "closed" status dots and WebEditor for the unpublished-changes indicator.
 - [x] **Opacity variants** — `bg-primary-light/30`, `bg-primary-light/50`, `bg-primary-foreground/20`, `bg-primary/20` documented as acceptable opacity modifiers. See Opacity Modifiers section in Component Patterns.
 - [x] **Touch target standardization** — All interactive elements now use `min-w-[44px] min-h-[44px]`. All `min-h-[32px]`, `min-h-[36px]`, `min-h-[40px]`, `min-w-[32px]`, `min-w-[36px]`, `min-w-[40px]` replaced with 44px across all files (the exempt file, OldWebBuilder.jsx, has since been deleted).
 - [x] **Icon button pattern** — Documented in Icon Buttons section. 44×44px minimum for interactive buttons; `.icon-btn-sm` (28×28) for decorative icons only.
@@ -635,7 +635,7 @@ These hex values and raw colors are **intentionally kept** because they represen
 - **`ColorPicker.jsx`** — Hex preset palette and `text-white mix-blend-difference` are the component's core functionality.
 - **`PropertiesPanel.jsx`** lines 30–55 — Form theme presets (primaryColor, buttonColor, backgroundColor, textColor, buttonTextColor). Users select these as their form's visual identity.
 - **`formStore.js`** lines 38–42 — Default form theme colors (user-facing form styling).
-- **`InlineEditor.jsx`** — Web builder color input defaults (`#ffffff`, `#000000`, `#e5e7eb`) for block/section backgrounds, text colors, and border colors. These are user content — the web builder lets users pick custom colors.
+- **Web editor color fields** (`EditorInspector.jsx`, `BlockSettingsPanel.jsx`, `Styles.jsx`, `HeaderFooter.jsx`) — hex defaults (`#ffffff`, `#000000`, `#e5e7eb`) for block/section backgrounds, text colors, and border colors, plus the site `tokens.palette` user colors. These are user content — the web builder lets users pick custom colors via `ColorPicker.jsx` with theme presets.
 - **`DraftTemplates.jsx`** — Default template colors (bgColor, textColor, accentColor) for website draft templates.
 - **`Styles.jsx`** — Default website style tokens (primary, secondary, accent, background, text, muted) for the user's website.
 - **`FormTemplates.jsx`** — Decorative gradient classes (`from-blue-500 to-indigo-500`, etc.) for template preview cards. Each template has a unique visual identity.

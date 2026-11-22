@@ -34,10 +34,15 @@ Service Hub is a **monorepo, single-backend, multi-frontend** web platform. All 
 > (`WebEditor.jsx` → `editor/fluid/FluidSection.jsx` +
 > `FluidBlock.jsx`). Each section is a 24-column CSS Grid; blocks are
 > positioned via grid coordinates (`colStart`/`colEnd`/`rowStart`/`rowEnd`)
-> and can overlap/layer via `zIndex`. Drag and resize use `react-rnd` with
-> snap-to-grid. Press "G" to toggle the grid overlay. The Craft.js/Puck
-> `pages/web/editor-lab/` spike was removed (2026-11-22); the engine decision
-> is final — custom grid + column layout. See `md files/web-editor/`.
+> stored in `content._fluid`. Drag and resize use `react-rnd` with
+> snap-to-grid; height grows blocks and pushes content down. Sections can
+> run in **column mode** (`fluidConfig.columns` ∈ {1,2,3,4,6}, new sections
+> default to 3): blocks snap into columns, span whole columns, and stack
+> vertically — overlap/z-order applies only to freeform sections. Press "G"
+> to toggle the grid overlay. The canvas renders the real public components
+> (`client/src/site/`) inside a same-origin iframe — there is no separate
+> editor copy of a block. The Craft.js/Puck `editor-lab/` spike was removed
+> (2026-11-22); the engine decision is final. See `docs/web-editor-plan.md`.
 
 ---
 
@@ -74,29 +79,46 @@ service-hub/
 │   │   │   ├── auth/               # Login, Register
 │   │   │   ├── admin/              # User Management
 │   │   │   ├── web/                # App 1 - Web Builder
-│   │   │   │   ├── InlineEditor.jsx  # Thin re-export → editor/WebEditor
-│   │   │   │   └── editor/           # Fluid Engine (active visual editor)
-│   │   │   │       ├── WebEditor.jsx      # Orchestrator (replaces InlineEditor monolith)
-│   │   │   │       ├── editorComponents.jsx # Editable blocks, sections, toolbars
-│   │   │   │       ├── editorUtils.js     # Shared constants, block types, factories
-│   │   │   │       ├── BlockPalette.jsx   # Left sidebar — block type list
-│   │   │   │       ├── BlockRenderer.jsx  # Re-exports EditableBlock + editors
-│   │   │   │       ├── SectionEditor.jsx  # Re-exports SectionWrapper + AddSectionModal
-│   │   │   │       ├── SectionList.jsx    # Re-exports SectionWrapper
-│   │   │   │       ├── PropertyPanel.jsx  # Re-exports field editors / dialogs
-│   │   │   │       ├── PreviewFrame.jsx   # Device-width preview frame
-│   │   │   │       ├── useWebHistory.js   # Undo/redo hook
+│   │   │   │   ├── index.jsx           # Mounts editor/WebEditor
+│   │   │   │   ├── WebShell.jsx        # Pass-through shell ("View site" TopBar action)
+│   │   │   │   ├── Pages.jsx           # Page list / management
+│   │   │   │   ├── Styles.jsx          # Site theme tokens + color palette
+│   │   │   │   ├── HeaderFooter.jsx    # Site header & footer editor
+│   │   │   │   ├── DraftTemplates.jsx  # Site-wide draft presets
+│   │   │   │   ├── PageTemplates.jsx   # Reusable page snapshots
+│   │   │   │   ├── Assets.jsx          # Media asset library
+│   │   │   │   ├── useSiteColorPresets.js # theme tokens → picker presets
+│   │   │   │   └── editor/             # Fluid Engine (active visual editor)
+│   │   │   │       ├── WebEditor.jsx      # Orchestrator: state, autosave, publish
+│   │   │   │       ├── EditorToolbar.jsx  # Top chrome
+│   │   │   │       ├── CanvasFrame.jsx    # Same-origin iframe canvas
+│   │   │   │       ├── EditorInspector.jsx# Right panel (block/section/page)
+│   │   │   │       ├── BlockPicker.jsx    # Left "Add block" panel
+│   │   │   │       ├── SectionPicker.jsx  # Section templates + saved sections
+│   │   │   │       ├── BlockSettingsPanel.jsx # Content-tab fields
+│   │   │   │       ├── siteEditBridge.jsx # Wires site fields → inline editing
 │   │   │   │       ├── InlineTextEditor.jsx # contentEditable + floating toolbar
-│   │   │   │       └── fluid/             # Fluid Engine (react-rnd + CSS Grid)
+│   │   │   │       ├── editorUtils.js     # BLOCK_TYPES, factories, helpers
+│   │   │   │       └── fluid/             # react-rnd + CSS Grid canvas
 │   │   │   │           ├── FluidSection.jsx
-│   │   │   │           └── FluidBlock.jsx
+│   │   │   │           ├── FluidBlock.jsx
+│   │   │   │           └── columnLayout.js  # Column-mode placement math
 │   │   │   ├── forms/              # App 2 - Form Builder
 │   │   │   ├── email/              # App 3 - Email Sender
 │   │   │   ├── directory/          # App 4 - Directory
 │   │   │   ├── portal/             # App 5 - Portal
 │   │   │   ├── Welcome.jsx         # Post-login landing page
 │   │   │   ├── Search.jsx          # Full search results page
-│   │   │   └── public/             # Public renderer
+│   │   │   └── public/             # Thin public pages → site/ components
+│   │   ├── site/                   # Shared renderer: the ONLY block markup —
+│   │   │                           # used by public pages AND the editor canvas
+│   │   │   ├── SiteBlock.jsx       # block.type → component
+│   │   │   ├── SiteSections.jsx    # Section layout, overlays, column stacking
+│   │   │   ├── SiteChrome.jsx      # Site header/footer
+│   │   │   ├── fields.jsx          # Editable field primitives
+│   │   │   ├── FormEmbed.jsx       # Embeds Forms-app forms
+│   │   │   ├── siteTheme.js        # tokens → CSS vars, fonts, presets
+│   │   │   └── siteRichText.js     # Rich-text render helpers
 │   │   ├── search/                 # Global search registry (pluggable providers)
 │   │   │   └── registry.js
 │   │   ├── store/                  # Zustand global stores
@@ -463,7 +485,7 @@ model CampaignMetrics {
 ```prisma
 model WebSiteStyle {
   id             String   @id @default(uuid())
-  tokens         String   // JSON: { colors: { primary, secondary, accent, background, text }, fonts: { heading, body }, spacing: { base } }
+  tokens         String   // JSON: { colors: { primary, secondary, accent, background, text, muted }, fonts: { heading, body, serif }, spacing: { base }, borderRadius: { default }, palette: [{ name, value }] }
   draftTemplates String?  // JSON: { homeDraft: {...}, pageDraft: {...} }
   updatedAt      DateTime @updatedAt
 }

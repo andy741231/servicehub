@@ -43,7 +43,7 @@ Installed July 2026:
 **Key migrations:**
 - Email builder: `compileEmailHtml` now uses `@react-email/render` with React Email components in `emailComponents/`
 - Forms: validation delegated to zod via `formValidation.js`; confetti on success screen
-- Web: `InlineEditor.jsx` was split into `editor/WebEditor.jsx` + `editorComponents.jsx` + utils. The active canvas is the **Fluid Engine** (`editor/fluid/`, react-rnd + a 24-column CSS Grid). The earlier Craft.js migration (`USE_CRAFT`, `craftSerializer`) was dropped. See `agent.md`.
+- Web: the old monolithic `InlineEditor.jsx` is gone — the active editor is `editor/WebEditor.jsx` + the **Fluid Engine** canvas (`editor/fluid/`, react-rnd + a 24-column CSS Grid, with an optional column layout per section via `fluidConfig.columns`). Blocks render through the shared `client/src/site/` components inside a same-origin iframe; there is no separate editor markup. The earlier Craft.js migration (`USE_CRAFT`, `craftSerializer`) was dropped and the `editor-lab/` Craft/Puck spike deleted (2026-11-22). See `agent.md` and `docs/web-editor-plan.md`.
 
 ---
 

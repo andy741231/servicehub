@@ -5,6 +5,8 @@
 **Routes:** `/hub-admin/web/editor-lab/craft` · `/hub-admin/web/editor-lab/puck`
 **Files:** `client/src/pages/web/editor-lab/` — `labBlocks.jsx` (shared `public-*` renderers + `BLOCK_FIELDS` field specs), `CraftLab.jsx`, `PuckLab.jsx`.
 
+> **Status: Closed.** Neither framework was adopted — the custom grid + column engine won (see `docs/web-editor-plan.md` §3). The `editor-lab/` files, routes, and packages were removed 2026-11-22.
+
 ## What was verified live in the browser
 
 | Capability | Craft.js | Puck |
