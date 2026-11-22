@@ -212,10 +212,21 @@ Each entry: `{ id, name, Icon, category, rows, description, keywords }`.
   tabs (background color/image/video + overlay %, 4-side px spacing, content
   width, columns, Design/Advanced groups); `SectionPicker` modal for 13
   prebuilt + user's saved sections; `LayersPanel` for z-order (freeform only).
-- **Selection model:** hover = outline + type label; click selects;
-  click-again edits text; Esc walks up text → block → section → none;
-  block toolbar floats above the block. `isTypingTarget` guards every
-  shortcut (Ctrl+S save, Ctrl+Z/Y undo/redo, G grid overlay, Delete).
+- **Selection model:** hover = *preview* only (thin faint outline + name
+  chip, never clickable); selection = *actions* (solid outline, toolbars,
+  handles). Precedence (documented in `FluidSection.jsx`): hovered block >
+  selected block > hovered section > selected section. Section toolbars
+  show only for the selected section (click its background, Enter on it, or
+  Esc from a block); a selected block hides its section's chrome. "Add
+  Section" pills are one `SectionGap` per boundary, rendered by WebEditor
+  (never two per gap). Click selects; click-again edits text; Esc walks up
+  text → block → section → none. `isTypingTarget` guards every shortcut
+  (Ctrl+S save, Ctrl+Z/Y undo/redo, G grid overlay, Delete).
+- **Clipboard (in-app, never the OS clipboard — `editor/blockClipboard.js`):**
+  Ctrl/Cmd+X/C/V cut/copy/paste blocks (paste: below the selected block,
+  else into the selected/hovered section with normal add placement, else the
+  last section); Ctrl/Cmd+Alt+C/V copy/paste a block's whole `style`.
+  Also in the block toolbar's ⋯ menu and the section menu (Paste block here).
 - **Auto-grow:** edits that overflow a block's rows grow it (and push blocks
   below / re-stack columns) — after edits only, never on load.
 - **Color:** all color fields use `components/ColorPicker.jsx` with

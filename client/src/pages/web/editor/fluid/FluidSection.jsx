@@ -324,7 +324,7 @@ export default function FluidSection({
   //   - A selected section yields to a hovered block inside it: it keeps its
   //     outline but its toolbars fade back (still clickable — hovering them
   //     ends the block hover and they return to full strength), and row-1
-  //     blocks put their name chip inside so it can't sit under them.
+  //     blocks move their name chip to their bottom-left, clear of them.
   const blockHovered = hoveredBlockId != null;
   const actionsVisible = selected && !hasSelectedBlock;
   const actionsDimmed = actionsVisible && blockHovered;

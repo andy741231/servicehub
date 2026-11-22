@@ -540,3 +540,31 @@ before/after conversion shots in `docs/ui-test-evidence/reskin/columns/`.
   now its own grip at the left of the toolbar row.
 - Known limit: a block whose content already overflows its rows can paint over the block stacked
   under it until its content changes (auto-grow is triggered by edits and width changes).
+
+### Editor UX polish: chrome states, block cut/paste, style copy/paste (branch `web-editor-ux-polish`)
+
+Brief: `docs/editor-ux-polish-prompt.md`. Editor-only; nothing in `client/src/site/` changed.
+
+- **One "Add Section" pill per gap.** The pills moved out of `FluidSection` into `fluid/SectionGap.jsx`:
+  WebEditor renders one zero-height gap element above the first section and between each pair, so
+  the old pair (upper "add below" + lower "add above", same slot) can no longer stack. A gap shows
+  while a neighbour is hovered or selected (or the pill itself is hovered — no flicker), and never
+  next to a section whose block is selected. It sits above both sections (z-index) and lets an
+  Add Block drag through to the section underneath (`[data-block-drag]`, set at dragstart).
+- **Hover = preview, selection = actions.** Precedence: hovered block > selected block > hovered
+  section > selected section. Hover shows a thin faint outline + a white name chip (pointer-events
+  none) for the innermost hovered thing only; toolbars, handles and pills belong to the selection.
+  A selected section keeps its outline but fades its toolbars (0.3, still clickable) while a block
+  inside it is hovered; a top-row block's name chip then moves to its bottom-left corner. Section toolbars
+  need a selected section now: click the section background, Enter on the focused section, Esc
+  from a block, or ⋯ → Select section in the block toolbar.
+- **Cut / copy / paste blocks** (in-app clipboard in WebEditor state — no OS clipboard). Ctrl+X
+  reuses the delete path (same Undo toast, "Block cut"); multi-select aware; one undo step each.
+  Paste target: below the selected block → selected / hovered section (column mode: shortest
+  column, one column wide) → last section. Pasted blocks keep type, content, style and size, get
+  new ids, and are selected. Section menu: "Paste block here".
+- **Copy / paste style** (Ctrl+Alt+C / Ctrl+Alt+V, ⋯ menu "Copy style" / "Paste style"): copies
+  the whole `block.style` and replaces the target's (one undo step; keys a type doesn't render are
+  inert). Separate clipboard from blocks.
+- Tests: `blockClipboard.test.js` (placement, deep copies) + 5 e2e cases in `web-editor.spec.mjs`;
+  existing tests select sections (`selectSection` helper) instead of hovering them.

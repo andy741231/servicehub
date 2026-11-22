@@ -203,10 +203,14 @@ export default function FluidBlock({
   // the page (above = under the editor toolbar) and the overlay-less mobile
   // flow — there the chrome goes inside, toolbar in the top-right corner.
   const chromeInside = !interactive || (sectionIndex === 0 && fluid.rowStart <= 1);
-  // The hover name chip also goes inside for a top-row block while its
-  // section's toolbars are showing (they sit over the section's top edge,
-  // where the chip would otherwise go).
-  const labelInside = chromeInside || (sectionActive && fluid.rowStart <= 1);
+  // Hover name chip: above the block, or inside at the top-left (see
+  // chromeInside). For a top-row block while its section's toolbars are
+  // showing, those toolbars cover the block's top edge — the chip goes to
+  // the bottom-left corner instead, clear of them.
+  const labelAtBottom = !chromeInside && sectionActive && fluid.rowStart <= 1;
+  const labelPos = labelAtBottom
+    ? { bottom: 6, left: 6, transformOrigin: 'bottom left' }
+    : chromeInside ? { top: 6, left: 6, transformOrigin: 'top left' } : { top: -24, left: 0, transformOrigin: 'bottom left' };
 
   const atLeftEdge = fluid.colStart <= 1;
   const atRightEdge = fluid.colEnd >= gridColumns + 1;
@@ -387,7 +391,7 @@ export default function FluidBlock({
     <span
       className="site-editor-chrome site-editor-ui absolute z-[100] px-2 py-0.5 rounded bg-white text-[11px] font-semibold border pointer-events-none"
       data-block-preview=""
-      style={{ top: labelInside ? 6 : -24, left: labelInside ? 6 : 0, color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary) / 0.35)', transformOrigin: labelInside ? 'top left' : 'bottom left' }}
+      style={{ ...labelPos, color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary) / 0.35)' }}
     >
       {typeLabel}
     </span>
@@ -542,6 +546,8 @@ function ToolbarMenu({ label, title, Icon, items, btn, open, onOpenChange, wide 
     return () => doc?.removeEventListener('mousedown', onDown, true);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = (e) => {
+    // Closed: let keys through (Esc then walks the selection up as usual).
+    if (!open) return;
     const list = [...(boxRef.current?.querySelectorAll('[role="menuitem"]:not([disabled])') || [])];
     const i = list.indexOf(e.target.ownerDocument.activeElement);
     if (e.key === 'Escape') { e.stopPropagation(); onOpenChange(false); boxRef.current?.querySelector('[aria-haspopup]')?.focus(); }

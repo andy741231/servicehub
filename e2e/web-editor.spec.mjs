@@ -530,4 +530,13 @@ test('copy style from one block type, paste it on others (menu and Ctrl+Alt+V; o
   await save;
   expect((await saved())[0].blocks[0].style).toBeNull(); // one undo removes the whole paste
   expect((await saved())[4].blocks[0].style).toEqual(style);
+
+  // Esc with focus on a toolbar menu button: the first closes the menu, the
+  // next walks the selection up (a closed menu used to swallow it).
+  await selectBlock(page, 'Trust bar');
+  await c.getByRole('button', { name: 'More block actions' }).click();
+  await page.keyboard.press('Escape');
+  await expect(c.getByRole('menu', { name: 'More block actions' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => inspectorTitle(page)).toMatch(/Section 2/);
 });
