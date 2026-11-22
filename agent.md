@@ -35,10 +35,9 @@ Service Hub is a **monorepo, single-backend, multi-frontend** web platform. All 
 > `FluidBlock.jsx`). Each section is a 24-column CSS Grid; blocks are
 > positioned via grid coordinates (`colStart`/`colEnd`/`rowStart`/`rowEnd`)
 > and can overlap/layer via `zIndex`. Drag and resize use `react-rnd` with
-> snap-to-grid. Press "G" to toggle the grid overlay. Craft.js and Puck
-> (`@measured/puck`) appear only in the experimental, untracked and unrouted
-> `pages/web/editor-lab/` spike. They are not the production editor; see
-> `md files/web-editor/ux-editor-spike.md`.
+> snap-to-grid. Press "G" to toggle the grid overlay. The Craft.js/Puck
+> `pages/web/editor-lab/` spike was removed (2026-11-22); the engine decision
+> is final — custom grid + column layout. See `md files/web-editor/`.
 
 ---
 

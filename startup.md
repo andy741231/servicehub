@@ -36,7 +36,7 @@ Installed July 2026:
 | `@azure/communication-email` | Server | Azure Communication Services Email SDK |
 | `react-confetti-canvas` | Forms | Confetti animation on form submission success screen |
 | `react-rnd` | Web | Drag/resize with snap-to-grid for Fluid Engine blocks |
-| `@craftjs/core`, `@measured/puck` | Web (lab only) | Used only by the experimental `editor-lab/` spike, which is untracked and not routed. Installed locally but **not declared** in `package.json` |
+| `@craftjs/core`, `@measured/puck` | ~~Web (lab only)~~ | **Removed.** The `editor-lab/` spike was deleted 2026-11-22. If still in local `node_modules`, `npm uninstall @craftjs/core @measured/puck` cleans up (never declared in `package.json`) |
 
 **MCPs configured** in `.devin/mcp_config.json`: `shadcn`, `azure` (plus standard agent MCPs — see [Enable MCP Servers](#3-enable-mcp-servers-agent-run-setup)).
 

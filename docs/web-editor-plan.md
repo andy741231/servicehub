@@ -219,7 +219,9 @@ Small, independent fixes; ship each separately.
   still be deleted from its toolbar).
 - (1) Editor store refactor deferred: the undo/autosave bugs it was meant to fix are fixed and covered
   by e2e tests; it's now a maintainability change, not a correctness one.
-- (3) `editor-lab/` left untouched (owner's experiment, untracked).
+- (3) `editor-lab/` deleted 2026-11-22 (untracked spike; nothing imported it). `@craftjs/core` /
+  `@measured/puck` were only in local `node_modules`, never in `package.json` — `npm uninstall`
+  them locally if still present.
 - **Bug found:** React StrictMode (dev) ran the auto-grow effect twice on mount, so *opening* the
   editor grew and autosaved any block whose content already overflowed. Fixed (compare content
   identity instead of a first-run flag).
