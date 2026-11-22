@@ -4,13 +4,18 @@
  * All public pages read header/footer from the home page record, so changes
  * here propagate everywhere automatically.
  */
-import { useState, useEffect, useRef } from 'react';
-import { Save, Check, AlertCircle, Send, Plus, Trash2, GripVertical, Globe, RefreshCw, Upload } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { Save, Check, AlertCircle, Send, Plus, Trash2, GripVertical, RefreshCw, Upload } from 'lucide-react';
 import api from '../../utils/api';
 import PageHeader from '../../components/PageHeader';
 import { useToast } from '../../components/Toast';
 import ColorPicker from '../../components/ColorPicker';
 import useSiteColorPresets from './useSiteColorPresets';
+import BuilderBreakpointSelector from '../../components/builder/BuilderBreakpointSelector';
+import CanvasFrame from './editor/CanvasFrame';
+import { SiteHeader, SiteFooter } from '../../site/SiteChrome';
+import { SiteEditProvider } from './editor/siteEditBridge';
+import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
 
 const resolveUrl = (url) => {
   if (!url) return '';
@@ -192,6 +197,11 @@ export default function HeaderFooter() {
   const [logoUploading, setLogoUploading] = useState(false);
   const [logoUploadError, setLogoUploadError] = useState('');
   const logoFileInput = useRef(null);
+  // For the live stage: the same theme + nav + page title the public site uses.
+  const [siteStyle, setSiteStyle] = useState(null);
+  const [nav, setNav] = useState([]);
+  const [title, setTitle] = useState('');
+  const [breakpoint, setBreakpoint] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
 
   const { toast, ToastMount } = useToast();
 
@@ -215,6 +225,9 @@ export default function HeaderFooter() {
       setFooter(merged.footer);
       setOriginal(merged);
       setLive(data.headerFooterLive !== false);
+      setSiteStyle(data.siteStyle || null);
+      setNav(data.nav || []);
+      setTitle(data.title || '');
     }).catch(() => {
       setOriginal({ header: DEFAULT_HEADER, footer: DEFAULT_FOOTER });
     }).finally(() => setLoading(false));
@@ -294,6 +307,50 @@ export default function HeaderFooter() {
   const deleteSection = (i) => setFooter(f => ({ ...f, sections: f.sections.filter((_, j) => j !== i) }));
   const addSection    = () => setFooter(f => ({ ...f, sections: [...f.sections, { type: 'contact-info', title: '' }] }));
 
+  // ── Live stage ──────────────────────────────────────────────────────────
+  // The real SiteHeader/SiteFooter inside a CanvasFrame iframe — the same
+  // markup, theme and breakpoints as the public site. Editable text/links
+  // go through SiteEditProvider: its paths address { header, footer }.
+  const siteTokens = resolveSiteTokens(siteStyle);
+  useSiteFonts(siteTokens, !!siteStyle);
+  const previewPageData = { title, header, footer, nav };
+  const chromeContent = useMemo(() => ({ header, footer }), [header, footer]);
+  const onChromeUpdate = (upd) => {
+    if ('header' in upd) setHeader(upd.header);
+    if ('footer' in upd) setFooter(upd.footer);
+  };
+  const STAGE_W = { desktop: '100%', tablet: 768, mobile: 375 };
+
+  const stage = (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-sm font-semibold text-text-base uppercase tracking-wide">
+          {tab === 'header' ? 'Header' : 'Footer'} — click text or links to edit
+        </h2>
+        <BuilderBreakpointSelector value={breakpoint} onChange={setBreakpoint} />
+      </div>
+      <div className="rounded-card border border-border bg-surface-tertiary p-2">
+        <CanvasFrame
+          width={STAGE_W[breakpoint]}
+          minHeight={tab === 'header' ? '120px' : '320px'}
+          title={tab === 'header' ? 'Header preview' : 'Footer preview'}
+          className="rounded-base"
+        >
+          <div className="public-site site-editor bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
+            <SiteEditProvider content={chromeContent} onUpdateContent={onChromeUpdate}>
+              {tab === 'header'
+                ? <SiteHeader pageData={previewPageData} sticky={false} currentPath="/" />
+                : <SiteFooter pageData={previewPageData} />}
+            </SiteEditProvider>
+          </div>
+        </CanvasFrame>
+      </div>
+      {tab === 'header' && (
+        <p className="text-xs text-muted mt-2">Navigation links come from your pages — manage them on the Pages screen. The button on the right is the header call-to-action (click its label to edit, the link icon for its URL).</p>
+      )}
+    </div>
+  );
+
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto p-6 lg:p-8 space-y-4 animate-pulse">
@@ -358,30 +415,7 @@ export default function HeaderFooter() {
       {/* ── HEADER TAB ── */}
       {tab === 'header' && (
         <div className="space-y-5">
-          {/* Live preview */}
-          <div
-            className="rounded-card overflow-hidden border border-border px-6 py-4 flex items-center justify-between"
-            style={{ backgroundColor: header.styles?.backgroundColor, color: header.styles?.textColor }}
-          >
-            <div className="flex items-center gap-2 font-bold text-lg">
-              {header.logo?.imageUrl ? (
-                <img
-                  src={resolveUrl(header.logo.imageUrl)}
-                  alt={header.logo?.text || 'Logo'}
-                  style={{
-                    width: header.logo?.width ? `${header.logo.width}px` : 'auto',
-                    height: header.logo?.height ? `${header.logo.height}px` : '32px',
-                    padding: `${header.logo?.padding?.top ?? 0}px ${header.logo?.padding?.right ?? 0}px ${header.logo?.padding?.bottom ?? 0}px ${header.logo?.padding?.left ?? 0}px`,
-                    margin: `${header.logo?.margin?.top ?? 0}px ${header.logo?.margin?.right ?? 0}px ${header.logo?.margin?.bottom ?? 0}px ${header.logo?.margin?.left ?? 0}px`,
-                  }}
-                  className="w-auto object-contain"
-                />
-              ) : (
-                <Globe className="w-5 h-5 opacity-60" />
-              )}
-              {header.logo?.text || ''}
-            </div>
-          </div>
+          {stage}
 
           <div className="bg-surface border border-border rounded-card divide-y divide-border-soft">
             <div className="px-5 py-4 space-y-4">
@@ -516,15 +550,7 @@ export default function HeaderFooter() {
       {/* ── FOOTER TAB ── */}
       {tab === 'footer' && (
         <div className="space-y-5">
-          {/* Live preview */}
-          <div
-            className="rounded-card overflow-hidden border border-border px-6 py-5"
-            style={{ backgroundColor: footer.styles?.backgroundColor, color: footer.styles?.textColor }}
-          >
-            <p className="text-xs text-center opacity-60 mt-2">
-              {footer.copyright || '© Your Company. All rights reserved.'}
-            </p>
-          </div>
+          {stage}
 
           <div className="bg-surface border border-border rounded-card divide-y divide-border-soft">
             <div className="px-5 py-4 space-y-3">

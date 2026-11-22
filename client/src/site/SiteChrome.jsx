@@ -1,10 +1,17 @@
 /**
  * Site header + footer, shared by the public site and the editor canvas.
  * Ported 1:1 from the original pages/public/Home.jsx.
+ *
+ * Text/image/link fields use the site field components (fields.jsx): on the
+ * public site and on the editor canvas they render the same markup as always
+ * — the canvas's `.site-editor-frame` makes the chrome read-only there. On
+ * the Header & Footer page the stage supplies editable implementations
+ * through SiteEditContext (paths address { header, footer }).
  */
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { resolveUrl } from './siteRichText';
+import { Text, Image, Link, ListAdd, useSiteEdit } from './fields';
 
 /**
  * @param currentPath  path used to highlight the active nav item
@@ -15,6 +22,9 @@ import { resolveUrl } from './siteRichText';
 export function SiteHeader({ pageData, currentPath = window.location.pathname, sticky = true }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  // Editable on the Header & Footer stage; null on the public site and the
+  // editor canvas (its chrome is read-only context there).
+  const edit = useSiteEdit();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -68,9 +78,9 @@ export function SiteHeader({ pageData, currentPath = window.location.pathname, s
             style={hasBg ? {} : { color: 'inherit' }}
           >
             {logoImage
-              ? <img src={logoImage} alt={logoText} className="object-contain" style={logoStyle} />
+              ? <Image path="header.logo.imageUrl" value={logoImage} alt={logoText} className="object-contain" style={logoStyle} />
               : <span className="public-brand-mark" aria-hidden="true">{(logoText || 'H').charAt(0).toUpperCase()}</span>}
-            <span className="leading-tight tracking-wide">{logoText}<small className="public-brand-subtitle">{header?.logo?.subtitle || 'Your City, USA'}</small></span>
+            <span className="leading-tight tracking-wide"><Text as="span" path="header.logo.text" plain value={logoText} /><small className="public-brand-subtitle"><Text as="span" path="header.logo.subtitle" plain value={header?.logo?.subtitle || 'Your City, USA'} /></small></span>
           </a>
 
           {/* Desktop nav */}
@@ -124,10 +134,17 @@ export function SiteHeader({ pageData, currentPath = window.location.pathname, s
             </nav>
           )}
 
-          {cta?.text && (
-            <a href={cta.href || '#'} className="public-header-cta hidden md:inline-flex">
-              {cta.text}<span aria-hidden="true">→</span>
-            </a>
+          {(cta?.text || edit) && (
+            <Link
+              textPath="header.cta.text"
+              hrefPath="header.cta.href"
+              text={cta?.text}
+              href={cta?.href}
+              className="public-header-cta hidden md:inline-flex"
+              after={<span aria-hidden="true">→</span>}
+              optional
+              placeholder="Button"
+            />
           )}
 
           {/* Mobile hamburger */}
@@ -186,9 +203,15 @@ export function SiteFooter({ pageData }) {
   const nav       = pageData.nav?.length ? pageData.nav : (header?.navigation || []);
 
   const logoText = header?.logo?.text || pageData.title || '';
-  const linkSections = sections.filter(section => section.type === 'links');
-  const infoSection = sections.find(section => section.type === 'contact-info');
-  const textSection = sections.find(section => section.type === 'text');
+  // Footer sections are rendered collapsed by type: the first `text` section
+  // is the blurb, the first `contact-info` is the contact column, and every
+  // `links` section's links merge into one list. Editable paths therefore
+  // address the real index in footer.sections (textIdx/infoIdx/sIdx below).
+  const linkSections = sections.map((section, i) => ({ ...section, sIdx: i })).filter(section => section.type === 'links');
+  const infoIdx = sections.findIndex(section => section.type === 'contact-info');
+  const textIdx = sections.findIndex(section => section.type === 'text');
+  const infoSection = infoIdx >= 0 ? sections[infoIdx] : null;
+  const textSection = textIdx >= 0 ? sections[textIdx] : null;
 
   return (
     <footer className="public-footer border-t py-14 px-6" style={fStyle}>
@@ -197,27 +220,39 @@ export function SiteFooter({ pageData }) {
           <div>
             <a href="/" className="public-brand flex items-center gap-3 font-bold text-sm">
               <span className="public-brand-mark" aria-hidden="true">{logoText.charAt(0).toUpperCase()}</span>
-              <span className="leading-tight tracking-wide">{logoText}<small className="public-brand-subtitle">{header?.logo?.subtitle || 'Your City, USA'}</small></span>
+              <span className="leading-tight tracking-wide"><Text as="span" path="header.logo.text" plain value={logoText} /><small className="public-brand-subtitle"><Text as="span" path="header.logo.subtitle" plain value={header?.logo?.subtitle || 'Your City, USA'} /></small></span>
             </a>
-            <p className="mt-5 max-w-xs text-sm opacity-75">{textSection?.content || 'A local church for a changing city.'}</p>
+            {textIdx >= 0 ? (
+              <Text as="p" path={`footer.sections.${textIdx}.content`} plain multiline className="mt-5 max-w-xs text-sm opacity-75" value={textSection?.content || 'A local church for a changing city.'} />
+            ) : (
+              <p className="mt-5 max-w-xs text-sm opacity-75">A local church for a changing city.</p>
+            )}
           </div>
           <div className="public-footer-links">
-            {linkSections.flatMap(section => section.links || []).map((link, i) => (
-              <a key={i} href={link.href || '#'}>{link.label}</a>
-            ))}
-            {!linkSections.length && nav.map((item, i) => <a key={i} href={item.href || '#'}>{item.label}</a>)}
+            {linkSections.length
+              ? linkSections.map((section) => (
+                <Fragment key={section.sIdx}>
+                  {(section.links || []).map((link, i) => (
+                    <Link key={i} textPath={`footer.sections.${section.sIdx}.links.${i}.label`} hrefPath={`footer.sections.${section.sIdx}.links.${i}.href`} text={link.label} href={link.href} />
+                  ))}
+                  <ListAdd path={`footer.sections.${section.sIdx}.links`} make={() => ({ label: 'New link', href: '/' })} label="Add link" />
+                </Fragment>
+              ))
+              : nav.map((item, i) => <a key={i} href={item.href || '#'}>{item.label}</a>)}
           </div>
           <div className="text-sm opacity-80">
-            {infoSection?.title && <strong className="block mb-3">{infoSection.title}</strong>}
-            {infoSection?.address && <p>{infoSection.address}</p>}
-            {infoSection?.phone && <p>{infoSection.phone}</p>}
-            {infoSection?.email && <p>{infoSection.email}</p>}
+            {infoSection?.title && <strong className="block mb-3"><Text as="span" path={`footer.sections.${infoIdx}.title`} plain value={infoSection.title} /></strong>}
+            {infoSection?.address && <Text as="p" path={`footer.sections.${infoIdx}.address`} plain value={infoSection.address} />}
+            {infoSection?.phone && <Text as="p" path={`footer.sections.${infoIdx}.phone`} plain value={infoSection.phone} />}
+            {infoSection?.email && <Text as="p" path={`footer.sections.${infoIdx}.email`} plain value={infoSection.email} />}
             {!infoSection && <p>Sunday gatherings<br />9:00 AM · 11:00 AM</p>}
           </div>
         </div>
         <div className="public-footer-bottom border-t pt-5 flex flex-wrap justify-between gap-3 text-xs opacity-70">
+          {/* Copyright stays raw HTML (dangerouslySetInnerHTML) — edit it in
+              the form below; an inline rich editor would rewrite the markup. */}
           <span dangerouslySetInnerHTML={{ __html: copyright }} />
-          <span>{footer?.tagline || 'Made for belonging.'}</span>
+          <span><Text as="span" path="footer.tagline" plain value={footer?.tagline || 'Made for belonging.'} /></span>
         </div>
       </div>
     </footer>
