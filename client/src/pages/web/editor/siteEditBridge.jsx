@@ -92,7 +92,7 @@ function EditText({ as: Tag, path, value, className, style, placeholder, multili
   return editor;
 }
 
-function EditImage({ path, value, alt, className, style, wrapperClassName }) {
+function EditImage({ path, value, alt, className, style, wrapperClassName, placeholder, compact }) {
   const { update, startEditing, endEditing } = useSiteEdit();
   return (
     <EditableImage
@@ -101,6 +101,8 @@ function EditImage({ path, value, alt, className, style, wrapperClassName }) {
       className={className}
       style={style}
       wrapperClassName={wrapperClassName}
+      placeholder={placeholder}
+      compact={compact}
       onChange={(url) => update(path, url)}
       onRemove={() => update(path, '')}
       onEditingStart={startEditing}

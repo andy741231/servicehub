@@ -18,25 +18,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Stamp, Menu, ChevronDown, MousePointerClick } from 'lucide-react';
 import { ChromeDataContext, NavBlock } from '../../site/ChromeBlocks.jsx';
-import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
+import { resolveSiteTokens, siteThemeStyle, useSiteFonts, normalizeHex } from '../../site/siteTheme';
 import CanvasFrame from './editor/CanvasFrame.jsx';
+import { SiteEditProvider } from './editor/siteEditBridge.jsx';
 import { ImageField } from './editor/BlockSettingsPanel.jsx';
 import { makeDefaultBlockContent, createBlock } from './editor/editorUtils.js';
 import { seedHeader } from './chromeSections.js';
 import ColorPicker from '../../components/ColorPicker.jsx';
 import useSiteColorPresets from './useSiteColorPresets.js';
 
-function ColorRow({ label, value, onChange }) {
+function ColorRow({ label, value, onChange, fallback }) {
   const presets = useSiteColorPresets();
+  // A stored hsl(var(--x)) reference is the theme default too — show the
+  // "default" placeholder and the resolved fallback swatch, not the raw ref.
+  const shown = /var\(/.test(value || '') ? '' : value;
   return (
     <div className="flex items-center justify-between py-1.5">
       <span className="text-sm text-text-base">{label}</span>
       <div className="flex items-center gap-2">
-        <ColorPicker value={value} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!value} />
+        <ColorPicker value={shown} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!shown} fallback={fallback} />
         <input
           type="text"
           aria-label={`${label} color value`}
-          value={value}
+          value={shown}
           onChange={(e) => onChange(e.target.value)}
           placeholder="default"
           className="w-24 px-2 py-1 text-xs font-mono border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
@@ -140,6 +144,26 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
   const dropdown = navContent.dropdown || {};
   const cta = navContent.cta || {};
 
+  // Resolved "default" color per row — the same fallbacks index.css uses for
+  // the unset --hf-* vars (theme tokens on .public-site). --surface and
+  // --primary-foreground are the fixed '#fffefa' siteThemeStyle emits.
+  const fb = useMemo(() => {
+    const c = siteTokens.colors;
+    const surface = '#fffefa';
+    return {
+      menuText: normalizeHex(c.muted),
+      menuBg: normalizeHex(styles?.backgroundColor) || surface,
+      menuState: normalizeHex(c.text),
+      ddText: normalizeHex(c.muted),
+      ddBg: surface,
+      ddState: normalizeHex(c.primary),
+      ctaText: '#fffefa',
+      ctaBg: normalizeHex(c.primary),
+      barBg: surface,
+      barText: normalizeHex(c.text),
+    };
+  }, [siteTokens, styles?.backgroundColor]);
+
   return (
     <div>
       <CanvasFrame
@@ -150,11 +174,21 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
         className={isMobile || breakpoint === 'tablet' ? 'rounded-xl shadow-dropdown bg-surface' : 'bg-surface'}
       >
         <ChromeDataContext.Provider value={{ nav: pageData.nav || [], title: pageData.title || '', currentPath: '/' }}>
-          <div className="public-site bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
-            <header className={`relative ${hasBg ? '' : 'bg-surface/80 backdrop-blur-sm border-b border-border-soft/60'}`} style={chromeStyle}>
-              <NavBlock c={navContent} />
-            </header>
-          </div>
+          {/* Same field bridge the page editor uses: logo text/subtitle, the
+              logo image, and the CTA label/link become click-to-edit in place.
+              Menu links come from pages, so they stay read-only. */}
+          <SiteEditProvider
+            content={navContent}
+            onUpdateContent={patchContent}
+            onEditingStart={() => {}}
+            onEditingEnd={() => {}}
+          >
+            <div className="public-site bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
+              <header className={`relative ${hasBg ? '' : 'bg-surface/80 backdrop-blur-sm border-b border-border-soft/60'}`} style={chromeStyle}>
+                <NavBlock c={navContent} />
+              </header>
+            </div>
+          </SiteEditProvider>
         </ChromeDataContext.Provider>
       </CanvasFrame>
 
@@ -171,11 +205,13 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
               label="Background"
               value={styles?.backgroundColor || ''}
               onChange={(v) => onStyleChange({ backgroundColor: v })}
+              fallback={fb.barBg}
             />
             <ColorRow
               label="Text / Links"
               value={styles?.textColor || ''}
               onChange={(v) => onStyleChange({ textColor: v })}
+              fallback={fb.barText}
             />
           </div>
         </div>
@@ -197,18 +233,18 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
 
         {/* Menu links */}
         <Card icon={Menu} title="Menu" hint="Links come from your pages">
-          <ColorRow label="Text" value={menu.text || ''} onChange={(v) => patchMenu({ text: v })} />
-          <ColorRow label="Background" value={menu.background || ''} onChange={(v) => patchMenu({ background: v })} />
-          <ColorRow label="Active" value={menu.active || ''} onChange={(v) => patchMenu({ active: v })} />
-          <ColorRow label="Hover" value={menu.hover || ''} onChange={(v) => patchMenu({ hover: v })} />
+          <ColorRow label="Text" value={menu.text || ''} onChange={(v) => patchMenu({ text: v })} fallback={fb.menuText} />
+          <ColorRow label="Background" value={menu.background || ''} onChange={(v) => patchMenu({ background: v })} fallback={fb.menuBg} />
+          <ColorRow label="Active" value={menu.active || ''} onChange={(v) => patchMenu({ active: v })} fallback={fb.menuState} />
+          <ColorRow label="Hover" value={menu.hover || ''} onChange={(v) => patchMenu({ hover: v })} fallback={fb.menuState} />
         </Card>
 
         {/* Dropdown */}
         <Card icon={ChevronDown} title="Dropdown" hint="Shown under menu items with children">
-          <ColorRow label="Text" value={dropdown.text || ''} onChange={(v) => patchDropdown({ text: v })} />
-          <ColorRow label="Background" value={dropdown.background || ''} onChange={(v) => patchDropdown({ background: v })} />
-          <ColorRow label="Active" value={dropdown.active || ''} onChange={(v) => patchDropdown({ active: v })} />
-          <ColorRow label="Hover" value={dropdown.hover || ''} onChange={(v) => patchDropdown({ hover: v })} />
+          <ColorRow label="Text" value={dropdown.text || ''} onChange={(v) => patchDropdown({ text: v })} fallback={fb.ddText} />
+          <ColorRow label="Background" value={dropdown.background || ''} onChange={(v) => patchDropdown({ background: v })} fallback={fb.ddBg} />
+          <ColorRow label="Active" value={dropdown.active || ''} onChange={(v) => patchDropdown({ active: v })} fallback={fb.ddState} />
+          <ColorRow label="Hover" value={dropdown.hover || ''} onChange={(v) => patchDropdown({ hover: v })} fallback={fb.ddState} />
         </Card>
 
         {/* CTA button */}
@@ -221,8 +257,8 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
               <input className={inputCls} value={cta.href || ''} placeholder="/visit" onChange={(e) => patchCta({ href: e.target.value })} />
             </Field>
           </div>
-          <ColorRow label="Text color" value={cta.textColor || ''} onChange={(v) => patchCta({ textColor: v })} />
-          <ColorRow label="Background" value={cta.backgroundColor || ''} onChange={(v) => patchCta({ backgroundColor: v })} />
+          <ColorRow label="Text color" value={cta.textColor || ''} onChange={(v) => patchCta({ textColor: v })} fallback={fb.ctaText} />
+          <ColorRow label="Background" value={cta.backgroundColor || ''} onChange={(v) => patchCta({ backgroundColor: v })} fallback={fb.ctaBg} />
         </Card>
       </div>
     </div>

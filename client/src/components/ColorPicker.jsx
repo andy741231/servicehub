@@ -32,6 +32,9 @@
  *   onClose  — called when the popover closes (Done / Esc / click outside);
  *              lets a caller commit once instead of on every drag tick.
  *   empty    — the value is unset ("theme default"): checkered trigger.
+ *   fallback — the color the value defaults to when unset: with `empty`, the
+ *              trigger previews it (and the popover seeds from it) instead of
+ *              the checkerboard.
  */
 
 import { useState, useRef, useEffect, useCallback, useMemo, forwardRef } from 'react';
@@ -107,12 +110,13 @@ export default function ColorPicker({
   presets,
   onClose,
   empty = false,
+  fallback,
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef(null);
   const popoverRef = useRef(null);
 
-  const parsed = useMemo(() => parseColor(value), [value]);
+  const parsed = useMemo(() => parseColor(empty && fallback ? fallback : value), [value, empty, fallback]);
   const display = useMemo(() => formatColor(parsed), [parsed]);
 
   const commit = useCallback(
@@ -167,7 +171,9 @@ export default function ColorPicker({
   }, setPos);
 
   const swatchStyle = empty
-    ? { backgroundImage: CHECKER_BG, backgroundSize: CHECKER_SIZE, backgroundColor: '#fff' }
+    ? (fallback
+      ? { backgroundColor: display }
+      : { backgroundImage: CHECKER_BG, backgroundSize: CHECKER_SIZE, backgroundColor: '#fff' })
     : {
       backgroundColor: display,
       backgroundImage: parsed.a < 1 ? CHECKER_BG : undefined,
@@ -183,7 +189,7 @@ export default function ColorPicker({
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
         aria-label={label ? `Pick ${label} color` : 'Pick color'}
-        title={empty ? `${label || 'Color'}: theme default` : display}
+        title={empty ? `${label || 'Color'}: default${fallback ? ` ${display}` : ''}` : display}
         aria-haspopup="dialog"
         aria-expanded={open}
         className="group relative h-9 w-9 rounded-base border border-border-strong bg-surface p-0 cursor-pointer overflow-hidden focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"

@@ -42,10 +42,11 @@ export function Text({ as: Tag = 'div', path, value, className, style, placehold
   return <Tag className={className} style={style} dangerouslySetInnerHTML={rt(value && `${prefix}${value}${suffix}`)} />;
 }
 
-/** Image field (`value` is the image URL). */
-export function Image({ path, value, alt, className, style, wrapperClassName }) {
+/** Image field (`value` is the image URL). `placeholder`/`compact` only affect
+ *  the editor's empty state; the public site ignores them. */
+export function Image({ path, value, alt, className, style, wrapperClassName, placeholder, compact }) {
   const edit = useSiteEdit();
-  if (edit?.Image) return <edit.Image path={path} value={value} alt={alt} className={className} style={style} wrapperClassName={wrapperClassName} />;
+  if (edit?.Image) return <edit.Image path={path} value={value} alt={alt} className={className} style={style} wrapperClassName={wrapperClassName} placeholder={placeholder} compact={compact} />;
   // An image nobody has chosen yet renders nothing (not a broken <img>).
   if (!value) return null;
   return <img src={value} alt={alt} className={className} style={style} />;

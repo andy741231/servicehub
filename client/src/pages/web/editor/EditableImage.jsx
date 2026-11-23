@@ -27,6 +27,7 @@ export default function EditableImage({
   style,
   wrapperClassName = '', // replaces the default `relative` wrapper (must position the overlay)
   placeholder = 'Click to add image',
+  compact = false,         // small icon-only empty state (tight slots like the header logo)
 }) {
   const [showControls, setShowControls] = useState(false);
   const [showUrlDialog, setShowUrlDialog] = useState(false);
@@ -101,8 +102,8 @@ export default function EditableImage({
           tabIndex={0}
           aria-label={`Add image: ${placeholder}`}
         >
-          {uploading ? <Loader2 className="w-8 h-8 text-subtle animate-spin" /> : <ImageIcon className="w-10 h-10 text-subtle mb-2" />}
-          <span className="text-muted text-sm">{uploading ? 'Uploading…' : placeholder}</span>
+          {uploading ? <Loader2 className="w-8 h-8 text-subtle animate-spin" /> : <ImageIcon className={compact ? 'w-4 h-4 text-subtle' : 'w-10 h-10 text-subtle mb-2'} />}
+          <span className={compact ? 'sr-only' : 'text-muted text-sm'}>{uploading ? 'Uploading…' : placeholder}</span>
         </div>
       )}
 

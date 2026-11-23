@@ -46,7 +46,9 @@ export function LogoBlock({ c, cc = '', sStyle, base = '' }) {
     >
       {imageUrl
         ? <Image path={`${base}imageUrl`} value={imageUrl} alt={text} className="object-contain" style={logoStyle} />
-        : <span className="public-brand-mark" aria-hidden="true">{(text || 'H').charAt(0).toUpperCase()}</span>}
+        : edit
+          ? <Image path={`${base}imageUrl`} value="" alt={text} compact placeholder="Add logo" className="h-9 w-9 rounded-md" />
+          : <span className="public-brand-mark" aria-hidden="true">{(text || 'H').charAt(0).toUpperCase()}</span>}
       <span className="leading-tight tracking-wide">
         <Text as="span" path={`${base}text`} plain value={text} />
         <small className="public-brand-subtitle"><Text as="span" path={`${base}subtitle`} plain value={c?.subtitle || 'Your City, USA'} /></small>

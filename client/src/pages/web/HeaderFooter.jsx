@@ -15,7 +15,7 @@
  * ensureChromeSections() — the public renderer keeps a legacy fallback, so
  * nothing on the site changes until Save + Publish here.
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { Save, Check, AlertCircle, Send, RefreshCw } from 'lucide-react';
 import api from '../../utils/api';
@@ -28,6 +28,7 @@ import BuilderBreakpointSelector from '../../components/builder/BuilderBreakpoin
 import ChromeEditor from './ChromeEditor';
 import HeaderEditor from './HeaderEditor';
 import { ensureChromeSections } from './chromeSections';
+import { resolveSiteTokens, normalizeHex } from '../../site/siteTheme';
 
 const DEFAULT_HEADER = {
   styles: { backgroundColor: 'hsl(var(--surface))', textColor: 'hsl(var(--text-base))' },
@@ -36,18 +37,22 @@ const DEFAULT_FOOTER = {
   styles: { backgroundColor: 'hsl(var(--surface-raised))', textColor: 'hsl(var(--text-muted))' },
 };
 
-function ColorRow({ label, value, onChange }) {
+function ColorRow({ label, value, onChange, fallback }) {
   const presets = useSiteColorPresets(); // site theme + palette
+  // A stored hsl(var(--x)) reference is the theme default too — show the
+  // "default" placeholder and the resolved fallback swatch, not the raw ref.
+  const shown = /var\(/.test(value || '') ? '' : value;
   return (
     <div className="flex items-center justify-between py-2">
       <span className="text-sm text-text-base">{label}</span>
       <div className="flex items-center gap-2">
-        <ColorPicker value={value} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!value} />
+        <ColorPicker value={shown} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!shown} fallback={fallback} />
         <input
           type="text"
-          value={value}
+          value={shown}
           onChange={e => onChange(e.target.value)}
           aria-label={`${label} color value`}
+          placeholder="default"
           className="w-24 px-2 py-1 text-xs font-mono border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
         />
       </div>
@@ -175,6 +180,15 @@ export default function HeaderFooter() {
     setFooter(original.footer);
   };
 
+  // Footer-bar defaults mirror the public SiteFooter: background falls back to
+  // --surface-raised (the site's background token), text to --text-muted.
+  // (Must stay above the loading early-return — hook order.)
+  const siteTokens = useMemo(() => resolveSiteTokens(siteStyle), [siteStyle]);
+  const footerFb = {
+    bg: normalizeHex(siteTokens.colors.background),
+    text: normalizeHex(siteTokens.colors.muted),
+  };
+
   if (loading || !header || !footer) {
     return (
       <div className="max-w-7xl mx-auto p-6 lg:p-8 space-y-4 animate-pulse">
@@ -251,7 +265,7 @@ export default function HeaderFooter() {
             </span>
             <p className="text-xs text-muted truncate">
               {tab === 'header'
-                ? 'Navigation links come from your pages (Pages screen) — set the logo, menu and button styles below.'
+                ? 'Click the logo, title or button to edit in place — menu links come from your pages (Pages screen).'
                 : 'Click text and links to edit in place, add blocks, set columns via the footer\'s empty space.'}
             </p>
           </div>
@@ -291,11 +305,13 @@ export default function HeaderFooter() {
                   label="Background"
                   value={chromeObj.styles?.backgroundColor || ''}
                   onChange={v => setChromeObj(c => ({ ...c, styles: { ...c.styles, backgroundColor: v } }))}
+                  fallback={footerFb.bg}
                 />
                 <ColorRow
                   label="Text"
                   value={chromeObj.styles?.textColor || ''}
                   onChange={v => setChromeObj(c => ({ ...c, styles: { ...c.styles, textColor: v } }))}
+                  fallback={footerFb.text}
                 />
               </div>
             </div>
