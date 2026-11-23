@@ -83,9 +83,14 @@ service-hub/
 │   │   │   │   ├── WebShell.jsx        # Pass-through shell ("View site" TopBar action)
 │   │   │   │   ├── Pages.jsx           # Page list / management
 │   │   │   │   ├── Styles.jsx          # Site theme tokens + color palette
-│   │   │   │   ├── HeaderFooter.jsx    # Site header & footer editor
+│   │   │   │   ├── HeaderFooter.jsx    # Header & Footer tabs + save/publish state
+│   │   │   │   ├── HeaderEditor.jsx    # Header canvas: Edit button → settings panel
+│   │   │   │   ├── ChromeEditor.jsx    # Footer Fluid Engine editor + section inspector
+│   │   │   │   ├── chromeSections.js   # Legacy header/footer → fluid sections migration
 │   │   │   │   ├── DraftTemplates.jsx  # Site-wide draft presets
 │   │   │   │   ├── PageTemplates.jsx   # Reusable page snapshots
+│   │   │   │   ├── WebDashboard.jsx    # Web app dashboard
+│   │   │   │   ├── WebVersionHistoryPanel.jsx # Page version history
 │   │   │   │   ├── Assets.jsx          # Media asset library
 │   │   │   │   ├── useSiteColorPresets.js # theme tokens → picker presets
 │   │   │   │   └── editor/             # Fluid Engine (active visual editor)
@@ -114,7 +119,10 @@ service-hub/
 │   │   │                           # used by public pages AND the editor canvas
 │   │   │   ├── SiteBlock.jsx       # block.type → component
 │   │   │   ├── SiteSections.jsx    # Section layout, overlays, column stacking
-│   │   │   ├── SiteChrome.jsx      # Site header/footer
+│   │   │   ├── SiteChrome.jsx      # Site header/footer wrapper
+│   │   │   ├── ChromeBlocks.jsx    # NavBlock/LogoBlock — header/footer markup
+│   │   │   ├── NewBlocks.jsx       # Newer block renderers
+│   │   │   ├── Carousel.jsx        # Carousel block
 │   │   │   ├── fields.jsx          # Editable field primitives
 │   │   │   ├── FormEmbed.jsx       # Embeds Forms-app forms
 │   │   │   ├── siteTheme.js        # tokens → CSS vars, fonts, presets
@@ -182,6 +190,7 @@ export const APPS = [
       { label: 'Styles',          path: '/hub-admin/web/styles',        Icon: Palette },
       { label: 'Assets',          path: '/hub-admin/web/assets',        Icon: Images },
       { label: 'Draft Templates', path: '/hub-admin/web/templates',     Icon: FileStack },
+      { label: 'Page Templates',  path: '/hub-admin/web/page-templates', Icon: Copy },
     ],
   },
   // ... other apps follow the same pattern with their own children
@@ -364,6 +373,7 @@ model WebSection {
   paddingRight   Int        @default(0)
   marginTop      Int        @default(0)
   marginBottom   Int        @default(0)
+  fluidConfig    String?                // JSON — Fluid Engine: { columns, gap, minHeight, ... }
   backgroundColor String?               // optional hex / CSS colour
   page           WebPage    @relation(fields: [pageId], references: [id])
   blocks         WebBlock[]
@@ -544,31 +554,29 @@ Work through these in order. Complete each phase before moving to the next.
 | **7** | App 2 — Forms | Drag-and-drop builder, submission inbox, CSV export |
 | **8** | App 3 — Email | Template builder, mailing lists, campaign scheduler, send logs |
 | **9** | Azure Deploy | GitHub Actions CI/CD, env secrets on Azure App Service |
+| **10** | App 4 — Directory | Church phone list: member CRUD, public browse, self-service login |
+| **11** | App 5 — Portal | Payment reconciliation (inbound email) + dashboard |
+
+(Phases 10–11 are built — see `.devin/skills/directory` and `.devin/skills/portal`.)
 
 ---
 
 ## Environment Variables
 
-```bash
-# .env (local dev — never commit this file)
-MSSQL_SA_PASSWORD=<local-only, see startup.md Step 2>
-DATABASE_URL="sqlserver://localhost:1433;database=servicehub_dev;user=sa;password=<MSSQL_SA_PASSWORD>;encrypt=true;trustServerCertificate=true"
-DATABASE_URL_STAGE="sqlserver://houstonservice-test.database.windows.net:1433;database=stage;user=servicehub_dev;password=<ask_team>;encrypt=true;trustServerCertificate=false;connectionTimeout=30"   # source for npm run db:pull
-JWT_SECRET=change_me_in_production
-JWT_REFRESH_SECRET=change_me_too
-CLIENT_URL=http://localhost:3000
+**`.env.example` is the canonical template** — copy it to `.env` for local dev
+(never commit `.env`) and fill in the `<ask_team>` / `<MSSQL_SA_PASSWORD>`
+placeholders (`startup.md` → Step 2). It covers:
 
-# Email (App 3)
-SMTP_HOST=
-SMTP_PORT=587
-SMTP_USER=
-SMTP_PASS=
+- `DATABASE_URL` (local Docker `servicehub_dev`), `DATABASE_URL_STAGE`
+  (`npm run db:pull` source), `DATABASE_URL_PROD` (admins only)
+- `JWT_SECRET` / `JWT_REFRESH_SECRET`, `CLIENT_URL`
+- `AZURE_COMMUNICATION_*` — email sending (App 3)
+- `AZURE_STORAGE_*` — uploads go to Azure Blob (`site\uploads` locally)
+- `INBOUND_EMAIL_WEBHOOK_SECRET` — Google Apps Script inbound webhook
+- `TEST_ADMIN_*` — local browser-test admin (see Browser Testing above)
 
-# Azure Storage (future)
-AZURE_STORAGE_CONNECTION_STRING=
-```
-
-Production env vars are set directly on the Azure App Service (not in any committed file).
+Production env vars are set directly on the Azure App Service (not in any
+committed file); `.env.production.example` lists the production keys.
 
 ---
 
