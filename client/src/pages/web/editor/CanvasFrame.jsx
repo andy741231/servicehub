@@ -64,7 +64,16 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, on
 
     const init = () => {
       const doc = iframe.contentDocument;
-      if (!doc?.body || doc.body.dataset.canvasReady) return;
+      if (!doc?.body) return;
+      // A navigation that slipped the click guard (stray script, a
+      // non-cancelable click) replaces the srcdoc document with a real
+      // page — re-arm the canvas rather than stamping editor chrome into
+      // a live app (its #root could itself contain a canvas → recursion).
+      if (doc.URL !== 'about:srcdoc') {
+        iframe.srcdoc = SRC_DOC;
+        return;
+      }
+      if (doc.body.dataset.canvasReady) return;
       doc.body.dataset.canvasReady = '1';
       doc.body.style.margin = '0';
 

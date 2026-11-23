@@ -230,7 +230,7 @@ export default function HeaderFooter() {
             </span>
             <p className="text-xs text-muted truncate">
               {tab === 'header'
-                ? 'Hover the header and click Edit — logo, menu, dropdown, button and bar settings live there.'
+                ? 'Click text to edit in place; hover a region and click its label or the nav for colors.'
                 : 'Click text to edit in place; click empty space for columns, blocks and bar colors.'}
             </p>
           </div>
