@@ -111,7 +111,7 @@ export const makeDefaultBlockContent = (type) => {
     case 'events':       return { eyebrow: 'Coming up', title: 'Make room on your calendar.', items: [{ date: 'AUG 18', title: 'Community Picnic', description: 'Bring a blanket and something to share.', time: '12:30 PM' }] };
     case 'quote':        return { quote: 'A church should be a place where people can come as they are.', citation: 'The community' };
     case 'map':          return { address: '128 Harbor Street, Your City', embedUrl: '' };
-    case 'nav':          return { logo: { text: 'Site name', subtitle: '', imageUrl: '', width: '', height: '', padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 0, right: 0, bottom: 0, left: 0 } }, cta: { text: '', href: '' } };
+    case 'nav':          return { logo: { text: 'Site name', subtitle: '', imageUrl: '', width: '', height: '', padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 0, right: 0, bottom: 0, left: 0 } }, ctas: [] };
     case 'logo':         return { text: 'Site name', subtitle: '', imageUrl: '', width: '', height: '', padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 0, right: 0, bottom: 0, left: 0 } };
     case 'link-list':    return { links: [{ label: 'About', href: '/about' }, { label: 'Contact', href: '/contact' }] };
     case 'footer-text':  return { content: 'Small print', size: 'sm', align: 'left' };

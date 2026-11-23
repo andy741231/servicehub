@@ -21,16 +21,30 @@
  * {header, footer}-shaped provider for un-migrated data, passes 'header.'.
  */
 import { createContext, useContext, useState } from 'react';
-import { ChevronDown, Menu, X } from 'lucide-react';
+import { ChevronDown, Menu, X, Plus } from 'lucide-react';
 import { resolveUrl } from './siteRichText';
 import { Text, Image, Link, ListAdd, useSiteEdit } from './fields';
 
 export const ChromeDataContext = createContext({ nav: [], title: '', currentPath: '/' });
 
+/** Stored font keys resolve through the theme's own font tokens. */
+const fontVar = (f) => (f ? `var(--font-${f})` : undefined);
+
 export function LogoBlock({ c, cc = '', sStyle, base = '' }) {
   const edit = useSiteEdit();
   const text      = c?.text || 'Site name';
   const imageUrl  = resolveUrl(c?.imageUrl);
+  const titleStyle = {
+    fontFamily: fontVar(c?.titleFont),
+    fontSize:   c?.titleSize ? `${c.titleSize}px` : undefined,
+    color:      c?.titleColor || undefined,
+  };
+  const subStyle = {
+    fontFamily: fontVar(c?.subtitleFont),
+    fontSize:   c?.subtitleSize ? `${c.subtitleSize}px` : undefined,
+    color:      c?.subtitleColor || undefined,
+  };
+  const showSubtitle = c?.subtitleOn !== false;
   const logoStyle = {
     width:   c?.width  ? `${c.width}px`  : 'auto',
     height:  c?.height ? `${c.height}px` : '32px',
@@ -50,8 +64,10 @@ export function LogoBlock({ c, cc = '', sStyle, base = '' }) {
           ? <Image path={`${base}imageUrl`} value="" alt={text} compact placeholder="Add logo" className="h-9 w-9 rounded-md" />
           : <span className="public-brand-mark" aria-hidden="true">{(text || 'H').charAt(0).toUpperCase()}</span>}
       <span className="leading-tight tracking-wide">
-        <Text as="span" path={`${base}text`} plain value={text} />
-        <small className="public-brand-subtitle"><Text as="span" path={`${base}subtitle`} plain value={c?.subtitle || 'Your City, USA'} /></small>
+        <Text as="span" path={`${base}text`} plain value={text} style={titleStyle} />
+        {showSubtitle && (
+          <small className="public-brand-subtitle"><Text as="span" path={`${base}subtitle`} plain value={c?.subtitle || 'Your City, USA'} style={subStyle} /></small>
+        )}
       </span>
     </a>
   );
@@ -61,7 +77,8 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
   const edit = useSiteEdit();
   const { nav = [], currentPath = '/' } = useContext(ChromeDataContext);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const cta = c?.cta;
+  // Up to 3 header buttons; `cta` reads the pre-multi-button shape.
+  const ctas = (c?.ctas || (c?.cta ? [c.cta] : [])).slice(0, 3);
 
   const isActive = (href) => {
     if (!href) return false;
@@ -92,17 +109,16 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
   if (ok(dd.background)) vars['--hf-dd-bg'] = dd.background;
   if (ok(dd.active)) vars['--hf-dd-active'] = dd.active;
   if (ok(dd.hover)) vars['--hf-dd-hover'] = dd.hover;
-  if (ok(cta?.textColor)) vars['--hf-cta-text'] = cta.textColor;
-  if (ok(cta?.backgroundColor)) vars['--hf-cta-bg'] = cta.backgroundColor;
 
   return (
     <div className={`hf-nav ${cc}`} style={{ ...vars, ...sStyle }}>
       <div className={containerClass} style={{ minHeight: '82px' }}>
         <LogoBlock c={c?.logo} base={`${base}logo.`} />
 
-        {/* Desktop nav */}
+        {/* Desktop nav — collapses to the drawer below lg so the buttons
+            (up to 3) and logo still fit at tablet widths. */}
         {nav.length > 0 && (
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1">
             {nav.map((item, i) => {
               const active = isActive(item.href);
               if (item.children?.length) {
@@ -140,23 +156,45 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
           </nav>
         )}
 
-        {(cta?.text || edit) && (
-          <Link
-            textPath={`${base}cta.text`}
-            hrefPath={`${base}cta.href`}
-            text={cta?.text}
-            href={cta?.href}
-            className="public-header-cta hf-cta hidden md:inline-flex"
-            after={<span aria-hidden="true">→</span>}
-            optional
-            placeholder="Button"
-          />
+        {(ctas.length > 0 || edit) && (
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            {ctas.map((b, i) => (
+              <Link
+                key={i}
+                textPath={`${base}ctas.${i}.text`}
+                hrefPath={`${base}ctas.${i}.href`}
+                text={b.text}
+                href={b.href}
+                className="public-header-cta hf-cta"
+                /* Per-button colors ride as --hf-cta-* vars on this anchor —
+                   .hf-cta resolves them element-locally (index.css). */
+                style={{
+                  '--hf-cta-text': ok(b.textColor) ? b.textColor : undefined,
+                  '--hf-cta-bg': ok(b.backgroundColor) ? b.backgroundColor : undefined,
+                }}
+                after={i === 0 ? <span aria-hidden="true">→</span> : null}
+                optional
+                placeholder="Button"
+              />
+            ))}
+            {edit && ctas.length < 3 && (
+              <button
+                type="button"
+                className="site-editor-chrome site-edit-add shrink-0"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => edit.update(`${base}ctas`, [...ctas, { text: 'Button', href: '/' }])}
+                aria-label="Add header button"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add
+              </button>
+            )}
+          </div>
         )}
 
         {/* Mobile hamburger */}
         {nav.length > 0 && (
           <button
-            className="md:hidden p-2 rounded-lg text-subtle hover:bg-surface-raised transition"
+            className="lg:hidden p-2 rounded-lg text-subtle hover:bg-surface-raised transition"
             onClick={() => setMobileOpen(o => !o)}
             aria-label="Toggle menu"
             aria-expanded={mobileOpen}
@@ -168,7 +206,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
 
       {/* Mobile drawer */}
       {mobileOpen && nav.length > 0 && (
-        <div className="md:hidden border-t border-border-soft bg-surface px-4 pb-4 pt-2 space-y-1">
+        <div className="lg:hidden border-t border-border-soft bg-surface px-4 pb-4 pt-2 space-y-1">
           {nav.map((item, i) => (
             <div key={i}>
               {drawerLink(item, isActive(item.href), 'block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors', `nav-${i}`)}

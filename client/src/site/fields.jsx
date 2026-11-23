@@ -57,18 +57,18 @@ export function Image({ path, value, alt, className, style, wrapperClassName, pl
  * decoration rendered after the label (e.g. an arrow). `optional` links are
  * hidden on the site when the label is empty.
  */
-export function Link({ textPath, hrefPath, text, href, className, after = null, optional, placeholder }) {
+export function Link({ textPath, hrefPath, text, href, className, style, after = null, optional, placeholder }) {
   const edit = useSiteEdit();
   if (edit?.Link) {
     return (
       <edit.Link
         textPath={textPath} hrefPath={hrefPath} text={text} href={href}
-        className={className} after={after} placeholder={placeholder}
+        className={className} style={style} after={after} placeholder={placeholder}
       />
     );
   }
   if (optional && !text) return null;
-  return <a href={href || '#'} className={className}>{text}{after}</a>;
+  return <a href={href || '#'} className={className} style={style}>{text}{after}</a>;
 }
 
 /** "+ Add item" control for a list field. Renders nothing on the site. */

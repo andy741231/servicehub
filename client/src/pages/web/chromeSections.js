@@ -64,7 +64,7 @@ export const seedHeader = (header) => {
         mkBlock('nav', {
           ...navDefaults,
           logo: { ...navDefaults.logo, ...(header?.logo || {}) },
-          cta: { ...navDefaults.cta, ...(header?.cta || {}) },
+          ctas: header?.ctas || (header?.cta?.text ? [header.cta] : []),
         }, colFluid(1, 0, 1)),
       ],
     }),

@@ -144,7 +144,7 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, on
         className={`block border-0 ${scaled ? '' : 'mx-auto'} ${className}`}
         style={scaled
           ? { width: frameWidth, height: height || undefined, minHeight: minHeight ? `calc((${minHeight}) / ${scale})` : undefined, transform: `scale(${scale})`, transformOrigin: '0 0' }
-          : { width, height: height || undefined, minHeight, transition: 'width .2s ease' }}
+          : { width, height: height || undefined, minHeight }}
       />
       {mountNode && createPortal(children, mountNode)}
     </div>

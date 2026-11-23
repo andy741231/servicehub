@@ -119,7 +119,7 @@ function isSafeHref(raw) {
   return !url.includes(':');
 }
 
-function EditLink({ textPath, hrefPath, text, href, className, after, placeholder }) {
+function EditLink({ textPath, hrefPath, text, href, className, style, after, placeholder }) {
   const { update, startEditing, endEditing } = useSiteEdit();
   const [editingHref, setEditingHref] = useState(false);
   const [draft, setDraft] = useState('');
@@ -173,7 +173,7 @@ function EditLink({ textPath, hrefPath, text, href, className, after, placeholde
   return (
     <span className="site-edit-link relative inline-flex items-center">
       {/* preventDefault: clicking into the label must not follow the link */}
-      <a href={href || '#'} className={className} onClick={(e) => e.preventDefault()}>
+      <a href={href || '#'} className={className} style={style} onClick={(e) => e.preventDefault()}>
         <InlineTextEditor
           tag="span"
           content={plainToHtml(text)}
