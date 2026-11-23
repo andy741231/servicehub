@@ -14,14 +14,15 @@
  *   Button      CTA label, link URL, text and background color
  *   Header bar  bar background + text/link tint
  *
- * Colors are stored on the nav block's `content.menu` / `content.dropdown` /
- * `content.cta` and render through --hf-* CSS vars (index.css .hf-nav), so
- * the public site and this canvas share one render path — empty values fall
- * back to the theme look exactly. Menu links come from pages and stay
- * read-only. The ImageField sits on a light "well" so its admin styling
- * reads correctly inside the dark panel.
+ * The panel renders in the admin document beside the canvas (Squarespace's
+ * own side-panel model) — nothing can be clipped by the iframe edge, and
+ * the ColorPicker measures the admin viewport natively. Colors are stored
+ * on the nav block's `content.menu` / `content.dropdown` / `content.cta`
+ * and render through --hf-* CSS vars (index.css .hf-nav), so the public
+ * site and this canvas share one render path — empty values fall back to
+ * the theme look exactly. Menu links come from pages and stay read-only.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { ChromeDataContext, NavBlock } from '../../site/ChromeBlocks.jsx';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts, normalizeHex } from '../../site/siteTheme';
@@ -32,8 +33,8 @@ import { seedHeader } from './chromeSections.js';
 import ColorPicker from '../../components/ColorPicker.jsx';
 import useSiteColorPresets from './useSiteColorPresets.js';
 
-// Editor chrome inside the canvas — site themes can't be trusted to style
-// it, so everything carries its own .hfe-* rules.
+// The Edit button lives inside the canvas — site themes can't be trusted
+// to style it, so it carries its own rules.
 const HFE_CSS = `
   .hfe-edit {
     position: fixed; z-index: 9990; top: 6px; right: 10px;
@@ -44,42 +45,10 @@ const HFE_CSS = `
   }
   .public-site:hover .hfe-edit, .hfe-edit.on, .hfe-edit:focus-visible { opacity: 1; }
   .hfe-edit:focus-visible { outline: 2px solid #7aa7f8; outline-offset: 1px; }
-  .hfe-pop {
-    position: fixed; z-index: 9991; width: 264px; max-height: 70vh; overflow-y: auto;
-    background: #181b22; color: #fff; border-radius: 10px;
-    box-shadow: 0 8px 30px rgba(0,0,0,.35); padding: 10px 12px;
-  }
-  .hfe-pop > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
-  .hfe-pop h4 { margin: 0; font: 600 12px/1.4 system-ui, sans-serif; }
-  .hfe-x { display: inline-flex; padding: 3px; border: 0; border-radius: 5px;
-    background: transparent; color: rgba(255,255,255,.6); cursor: pointer; }
-  .hfe-x:hover, .hfe-x:focus-visible { color: #fff; background: rgba(255,255,255,.12); outline: none; }
-  .hfe-sec { margin-top: 10px; }
-  .hfe-sec > h5 { margin: 0 0 3px; font: 600 10px/1.4 system-ui, sans-serif;
-    text-transform: uppercase; letter-spacing: .06em; color: rgba(255,255,255,.45); }
-  .hfe-lbl { display: block; font: 500 11px/1.4 system-ui, sans-serif;
-    color: rgba(255,255,255,.65); margin: 5px 0 2px; }
-  .hfe-input {
-    width: 100%; padding: 5px 7px; box-sizing: border-box;
-    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
-    color: #fff; border-radius: 5px; font: 12px/1.4 system-ui, sans-serif;
-  }
-  .hfe-input:focus { outline: 2px solid #7aa7f8; border-color: transparent; }
-  .hfe-input::placeholder { color: rgba(255,255,255,.35); }
-  .hfe-row { display: flex; align-items: center; justify-content: space-between;
-    gap: 8px; padding: 4px 0; font: 500 12px/1.4 system-ui, sans-serif; }
-  .hfe-row > span:first-child { color: rgba(255,255,255,.85); }
-  .hfe-row-in { display: flex; align-items: center; gap: 6px; }
-  .hfe-hex {
-    width: 78px; padding: 3px 6px; border-radius: 5px;
-    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
-    color: #fff; font: 11px ui-monospace, monospace;
-  }
-  .hfe-hex:focus { outline: 2px solid #7aa7f8; border-color: transparent; }
-  /* The ImageField ships light admin styling — give it a light well so its
-     labels/buttons stay readable inside the dark panel. */
-  .hfe-well { background: #fff; color: #181b22; border-radius: 7px; padding: 9px; margin-top: 5px; }
 `;
+
+const hexCls = 'w-[78px] px-1.5 py-[3px] rounded-md bg-white/10 border border-white/15 text-white text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-[#7aa7f8]';
+const inputCls = 'w-full px-2 py-1.5 mt-0.5 mb-1 rounded-md bg-white/10 border border-white/15 text-white text-xs focus:outline-none focus:ring-2 focus:ring-[#7aa7f8] placeholder:text-white/35';
 
 function PopRow({ label, value, onChange, fallback }) {
   const presets = useSiteColorPresets();
@@ -87,13 +56,13 @@ function PopRow({ label, value, onChange, fallback }) {
   // "default" placeholder and the resolved fallback swatch, not the raw ref.
   const shown = /var\(/.test(value || '') ? '' : value;
   return (
-    <div className="hfe-row">
-      <span>{label}</span>
-      <span className="hfe-row-in">
+    <div className="flex items-center justify-between gap-2 py-1 text-[12px]">
+      <span className="text-white/85">{label}</span>
+      <span className="flex items-center gap-1.5">
         <ColorPicker value={shown} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!shown} fallback={fallback} />
         <input
           type="text"
-          className="hfe-hex"
+          className={hexCls}
           aria-label={`${label} color value`}
           value={shown}
           onChange={(e) => onChange(e.target.value)}
@@ -106,23 +75,32 @@ function PopRow({ label, value, onChange, fallback }) {
 
 function TextInput({ label, value, onChange, placeholder }) {
   return (
-    <>
-      <span className="hfe-lbl">{label}</span>
+    <label className="block text-[11px] font-medium text-white/65 mt-1">
+      {label}
       <input
         type="text"
-        className="hfe-input"
-        aria-label={label}
+        className={inputCls}
         value={value || ''}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
       />
-    </>
+    </label>
+  );
+}
+
+function PanelSection({ title, children }) {
+  return (
+    <div className="mt-2.5 first:mt-1">
+      <h5 className="text-[10px] font-semibold uppercase tracking-wider text-white/45 mb-1">{title}</h5>
+      {children}
+    </div>
   );
 }
 
 export default function HeaderEditor({ header, onChange, pageData, breakpoint = 'desktop', styles, onStyleChange }) {
   const [canvasDoc, setCanvasDoc] = useState(null);
   const [open, setOpen] = useState(false); // the Edit panel
+  const wrapRef = useRef(null);
   const siteTokens = useMemo(() => resolveSiteTokens(pageData.siteStyle), [pageData.siteStyle]);
   useSiteFonts(siteTokens, !!pageData.siteStyle);
 
@@ -179,21 +157,28 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
     return () => canvasDoc.removeEventListener('click', stopNav, true);
   }, [canvasDoc]);
 
-  // Panel dismissal: clicks outside the panel/Edit button, or Escape. The
-  // color popover portals to the iframe body (role="dialog") — count it as
-  // inside or it would close the panel mid-pick.
+  // Panel dismissal: Escape anywhere (admin doc or focused canvas), or a
+  // mousedown outside the panel. Clicks inside the canvas never reach the
+  // admin document, so they can't accidentally close it; the color popover
+  // (role="dialog") counts as inside.
   useEffect(() => {
-    if (!canvasDoc || !open) return undefined;
-    const doc = canvasDoc;
+    if (!open) return undefined;
     const onDown = (e) => {
-      if (!e.target?.closest?.('[data-hfe-overlay], [role="dialog"]')) setOpen(false);
+      if (!e.target?.closest?.('[data-hfe-panel], [role="dialog"]')) setOpen(false);
     };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    doc.addEventListener('mousedown', onDown, true);
-    doc.addEventListener('keydown', onKey);
+    // While a color popover is open, let it consume the first Escape.
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('[role="dialog"][aria-label="Color picker"]')) return;
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('keydown', onKey);
+    canvasDoc?.addEventListener('keydown', onKey);
     return () => {
-      doc.removeEventListener('mousedown', onDown);
-      doc.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      canvasDoc?.removeEventListener('keydown', onKey);
     };
   }, [canvasDoc, open]);
 
@@ -227,20 +212,24 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
     };
   }, [siteTokens, styles?.backgroundColor]);
 
-  // Panel anchored under the Edit button (top-right of the bar), clamped to
-  // the canvas viewport. The canvas grows while open so nothing clips.
-  const view = canvasDoc?.defaultView;
-  const POP_W = 264;
-  const popStyle = open && view ? {
-    top: Math.min((canvasDoc.querySelector('header')?.getBoundingClientRect().bottom ?? 40) + 8, view.innerHeight - 420),
-    left: Math.max(8, view.innerWidth - POP_W - 10),
-  } : null;
+  // Anchor the panel just under the canvas' right edge, beside the Edit
+  // button — reads live rects so it follows the iframe on every breakpoint.
+  // maxHeight is capped to the space below the anchor so it never runs off
+  // the bottom of the viewport (it scrolls internally beyond that).
+  const iframeEl = wrapRef.current?.querySelector('iframe');
+  const wrapRect = wrapRef.current?.getBoundingClientRect();
+  const iframeRect = iframeEl?.getBoundingClientRect();
+  const popStyle = iframeRect && wrapRect ? {
+    top: Math.max(4, iframeRect.bottom - wrapRect.top + 8),
+    right: Math.max(8, wrapRect.right - iframeRect.right + 10),
+    maxHeight: Math.max(240, window.innerHeight - iframeRect.bottom - 24),
+  } : { top: 90, right: 10 };
 
   return (
-    <div>
+    <div ref={wrapRef} className="relative">
       <CanvasFrame
         width={isMobile ? 375 : breakpoint === 'tablet' ? 768 : '100%'}
-        minHeight={open ? '480px' : '110px'}
+        minHeight="110px"
         onDocument={setCanvasDoc}
         title="Header preview"
         className={isMobile || breakpoint === 'tablet' ? 'rounded-xl shadow-dropdown bg-surface' : 'bg-surface'}
@@ -255,7 +244,6 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
             {/* The single entry point — faded until the canvas is hovered */}
             <button
               type="button"
-              data-hfe-overlay
               className={`hfe-edit${open ? ' on' : ''}`}
               onClick={() => setOpen((v) => !v)}
               aria-expanded={open}
@@ -263,59 +251,64 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
             >
               <Pencil size={11} aria-hidden="true" /> Edit
             </button>
-
-            {open && popStyle && (
-              <div data-hfe-overlay className="hfe-pop" role="dialog" aria-label="Header settings" style={popStyle}>
-                <header>
-                  <h4>Header</h4>
-                  <button type="button" className="hfe-x" onClick={() => setOpen(false)} aria-label="Close header settings"><X size={13} /></button>
-                </header>
-
-                <div className="hfe-sec">
-                  <h5>Logo</h5>
-                  <div className="hfe-well">
-                    <ImageField label="Image" value={logo.imageUrl || ''} onChange={(v) => patchLogo({ imageUrl: v })} />
-                  </div>
-                  <TextInput label="Title" value={logo.text} onChange={(v) => patchLogo({ text: v })} placeholder="Site name" />
-                  <TextInput label="Subtitle" value={logo.subtitle} onChange={(v) => patchLogo({ subtitle: v })} placeholder="Your City, USA" />
-                </div>
-
-                <div className="hfe-sec">
-                  <h5>Menu</h5>
-                  <PopRow label="Text" value={menu.text} onChange={(v) => patchMenu({ text: v })} fallback={fb.menuText} />
-                  <PopRow label="Background" value={menu.background} onChange={(v) => patchMenu({ background: v })} fallback={fb.menuBg} />
-                  <PopRow label="Active" value={menu.active} onChange={(v) => patchMenu({ active: v })} fallback={fb.menuState} />
-                  <PopRow label="Hover" value={menu.hover} onChange={(v) => patchMenu({ hover: v })} fallback={fb.menuState} />
-                </div>
-
-                <div className="hfe-sec">
-                  <h5>Dropdown</h5>
-                  <PopRow label="Text" value={dropdown.text} onChange={(v) => patchDropdown({ text: v })} fallback={fb.ddText} />
-                  <PopRow label="Background" value={dropdown.background} onChange={(v) => patchDropdown({ background: v })} fallback={fb.ddBg} />
-                  <PopRow label="Active" value={dropdown.active} onChange={(v) => patchDropdown({ active: v })} fallback={fb.ddState} />
-                  <PopRow label="Hover" value={dropdown.hover} onChange={(v) => patchDropdown({ hover: v })} fallback={fb.ddState} />
-                </div>
-
-                <div className="hfe-sec">
-                  <h5>Button</h5>
-                  <TextInput label="Text" value={cta.text} onChange={(v) => patchCta({ text: v })} placeholder="Plan a visit" />
-                  <TextInput label="Link" value={cta.href} onChange={(v) => patchCta({ href: v })} placeholder="/visit" />
-                  <PopRow label="Text color" value={cta.textColor} onChange={(v) => patchCta({ textColor: v })} fallback={fb.ctaText} />
-                  <PopRow label="Background" value={cta.backgroundColor} onChange={(v) => patchCta({ backgroundColor: v })} fallback={fb.ctaBg} />
-                </div>
-
-                {onStyleChange && (
-                  <div className="hfe-sec">
-                    <h5>Header bar</h5>
-                    <PopRow label="Background" value={styles?.backgroundColor} onChange={(v) => onStyleChange({ backgroundColor: v })} fallback={fb.barBg} />
-                    <PopRow label="Text / Links" value={styles?.textColor} onChange={(v) => onStyleChange({ textColor: v })} fallback={fb.barText} />
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </ChromeDataContext.Provider>
       </CanvasFrame>
+
+      {/* Settings panel — in the admin document so nothing can clip it.
+          Anchored to the canvas' right edge, under the header bar. */}
+      {open && (
+        <div
+          data-hfe-panel
+          role="dialog"
+          aria-label="Header settings"
+          className="absolute z-20 w-[280px] overflow-y-auto rounded-xl bg-[#181b22] text-white shadow-xl p-3"
+          style={popStyle}
+        >
+          <div className="flex items-center justify-between mb-1">
+            <h4 className="text-xs font-semibold">Header</h4>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Close header settings" className="inline-flex p-1 rounded-md text-white/60 hover:text-white hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#7aa7f8]">
+              <X size={13} />
+            </button>
+          </div>
+
+          <PanelSection title="Logo">
+            <div className="bg-white text-[#181b22] rounded-md p-2.5 mt-1">
+              <ImageField label="Image" value={logo.imageUrl || ''} onChange={(v) => patchLogo({ imageUrl: v })} />
+            </div>
+            <TextInput label="Title" value={logo.text} onChange={(v) => patchLogo({ text: v })} placeholder="Site name" />
+            <TextInput label="Subtitle" value={logo.subtitle} onChange={(v) => patchLogo({ subtitle: v })} placeholder="Your City, USA" />
+          </PanelSection>
+
+          <PanelSection title="Menu">
+            <PopRow label="Text" value={menu.text} onChange={(v) => patchMenu({ text: v })} fallback={fb.menuText} />
+            <PopRow label="Background" value={menu.background} onChange={(v) => patchMenu({ background: v })} fallback={fb.menuBg} />
+            <PopRow label="Active" value={menu.active} onChange={(v) => patchMenu({ active: v })} fallback={fb.menuState} />
+            <PopRow label="Hover" value={menu.hover} onChange={(v) => patchMenu({ hover: v })} fallback={fb.menuState} />
+          </PanelSection>
+
+          <PanelSection title="Dropdown">
+            <PopRow label="Text" value={dropdown.text} onChange={(v) => patchDropdown({ text: v })} fallback={fb.ddText} />
+            <PopRow label="Background" value={dropdown.background} onChange={(v) => patchDropdown({ background: v })} fallback={fb.ddBg} />
+            <PopRow label="Active" value={dropdown.active} onChange={(v) => patchDropdown({ active: v })} fallback={fb.ddState} />
+            <PopRow label="Hover" value={dropdown.hover} onChange={(v) => patchDropdown({ hover: v })} fallback={fb.ddState} />
+          </PanelSection>
+
+          <PanelSection title="Button">
+            <TextInput label="Text" value={cta.text} onChange={(v) => patchCta({ text: v })} placeholder="Plan a visit" />
+            <TextInput label="Link" value={cta.href} onChange={(v) => patchCta({ href: v })} placeholder="/visit" />
+            <PopRow label="Text color" value={cta.textColor} onChange={(v) => patchCta({ textColor: v })} fallback={fb.ctaText} />
+            <PopRow label="Background" value={cta.backgroundColor} onChange={(v) => patchCta({ backgroundColor: v })} fallback={fb.ctaBg} />
+          </PanelSection>
+
+          {onStyleChange && (
+            <PanelSection title="Header bar">
+              <PopRow label="Background" value={styles?.backgroundColor} onChange={(v) => onStyleChange({ backgroundColor: v })} fallback={fb.barBg} />
+              <PopRow label="Text / Links" value={styles?.textColor} onChange={(v) => onStyleChange({ textColor: v })} fallback={fb.barText} />
+            </PanelSection>
+          )}
+        </div>
+      )}
     </div>
   );
 }
