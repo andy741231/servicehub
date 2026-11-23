@@ -617,8 +617,8 @@ That's it. Auth, permissions, sidebar, nav, and search update automatically.
 When a task needs a real browser (UI verification, e2e flows):
 
 1. **Read `login.md` first** — it holds the local test admin credentials
-   (`admin` / `Admin@2024!`, local dev only) and the full workflow.
-   Never guess or hunt for credentials.
+   (local dev only; canonical source is `TEST_ADMIN_*` in `.env.example`)
+   and the full workflow. Never guess or hunt for credentials.
 2. Dev server must be up (`http://localhost:3000`); the Playwright MCP
    attaches to Chrome's CDP port (`--remote-debugging-port=9222` with a
    dedicated `--user-data-dir` so the session survives between launches).
