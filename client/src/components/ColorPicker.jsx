@@ -132,6 +132,13 @@ export default function ColorPicker({
     onClose?.();
   }, [onClose]);
 
+  // Only rows with a `fallback` can return to "default" — everywhere else the
+  // value is required and a reset would store an invalid empty string.
+  const handleReset = useCallback(() => {
+    onChange?.('', { reset: true });
+    handleClose();
+  }, [onChange, handleClose]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => { if (e.key === 'Escape') handleClose(); };
@@ -208,6 +215,7 @@ export default function ColorPicker({
           empty={empty}
           onCommit={commit}
           onClose={handleClose}
+          onReset={fallback !== undefined ? handleReset : undefined}
         />,
         document.body
       )}
@@ -218,7 +226,7 @@ export default function ColorPicker({
 // ─── Popover body ─────────────────────────────────────────────────────────────
 
 const ColorPickerPopover = forwardRef(function ColorPickerPopover(
-  { pos, parsed, allowAlpha, presets, empty, onCommit, onClose },
+  { pos, parsed, allowAlpha, presets, empty, onCommit, onClose, onReset },
   ref
 ) {
   const [draft, setDraft] = useState(parsed);
@@ -335,13 +343,25 @@ const ColorPickerPopover = forwardRef(function ColorPickerPopover(
           <span className="h-5 w-5 rounded-sm border border-border-strong flex-shrink-0" style={swatchStyle(formatColor(draft))} />
           <span className="text-small font-mono text-muted truncate">{formatColor(draft)}</span>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-2.5 py-1 text-small font-medium text-primary hover:bg-primary-light rounded-base focus:outline-none focus:ring-2 focus:ring-primary"
-        >
-          Done
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          {onReset && (
+            <button
+              type="button"
+              onClick={onReset}
+              title="Clear this color and use the theme default"
+              className="px-2.5 py-1 text-small font-medium text-muted hover:bg-surface-raised hover:text-text-base rounded-base focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              Reset
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-2.5 py-1 text-small font-medium text-primary hover:bg-primary-light rounded-base focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            Done
+          </button>
+        </div>
       </div>
     </div>
   );
