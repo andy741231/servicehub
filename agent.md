@@ -612,6 +612,22 @@ That's it. Auth, permissions, sidebar, nav, and search update automatically.
 
 ---
 
+## Browser Testing (Playwright / Puppeteer)
+
+When a task needs a real browser (UI verification, e2e flows):
+
+1. **Read `login.md` first** — it holds the local test admin credentials
+   (`admin` / `Admin@2024!`, local dev only) and the full workflow.
+   Never guess or hunt for credentials.
+2. Dev server must be up (`http://localhost:3000`); the Playwright MCP
+   attaches to Chrome's CDP port (`--remote-debugging-port=9222` with a
+   dedicated `--user-data-dir` so the session survives between launches).
+3. Log in once, then begin testing.
+
+See `login.md` for details (gitignored — never commit real secrets to it).
+
+---
+
 ## Design System
 
 **Always read `THEME.md` before writing any UI code.**

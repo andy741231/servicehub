@@ -299,6 +299,8 @@ actions; editor prompts use `EditorDialogs.jsx`.
 - Never test on real pages (`home`, `about`…): `createFixturePage()` /
   `deleteFixturePage()` from `e2e/helpers.mjs`; intercept `POST /api/web/assets`.
 - `npm run e2e` before and after; `npm -w client run build`; `npm -w server test`.
+- Live browser checks need auth: read `login.md` (repo root, local-only
+  seeded admin) first, log in, then test — never guess credentials.
 - Watch for the cross-realm iframe: canvas code must use the element's own
   `document`/`window`/`ResizeObserver`, not the outer window's.
 - One undo step per user action — batch derived changes (e.g. a re-stack)

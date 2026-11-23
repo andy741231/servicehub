@@ -62,6 +62,9 @@ scratch/
 # Google Contacts backups (member PII — never commit)
 contacts-backup-*.json
 
+# Local test credentials — never commit real secrets
+login.md
+
 # Playwright MCP session snapshots
 .playwright-mcp/
 
