@@ -187,13 +187,26 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
       if (e.target.closest?.('[contenteditable]')) { setActive(null); return; }
       setActive(r && REGION_POPOVER.has(r) ? r : null);
     };
+    // Keyboard parity: focusing a nav control surfaces the same chip/popover
+    // hover would (Tab can't reach the canvas without a mouse).
+    const onFocus = (e) => {
+      const r = regionFor(e.target);
+      if (r === 'overlay') return;
+      if (e.target.closest?.('[contenteditable]')) return;
+      if (r && r !== 'logo' && r !== 'bar') {
+        setHover(r);
+        setActive(REGION_POPOVER.has(r) ? r : null);
+      }
+    };
     const onKey = (e) => { if (e.key === 'Escape') setActive(null); };
     doc.addEventListener('mouseover', onOver);
     doc.addEventListener('click', onClick);
+    doc.addEventListener('focusin', onFocus);
     doc.addEventListener('keydown', onKey);
     return () => {
       doc.removeEventListener('mouseover', onOver);
       doc.removeEventListener('click', onClick);
+      doc.removeEventListener('focusin', onFocus);
       doc.removeEventListener('keydown', onKey);
     };
   }, [canvasDoc, regionFor]);

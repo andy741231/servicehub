@@ -226,7 +226,7 @@ export default function HeaderFooter() {
         <div className="flex items-center justify-between gap-4 px-1.5 pt-0.5">
           <div className="min-w-0">
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-subtle">
-              {tab === 'header' ? 'Live preview' : 'Live editor'}
+              Live editor
             </span>
             <p className="text-xs text-muted truncate">
               {tab === 'header'
