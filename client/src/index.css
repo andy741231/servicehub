@@ -314,6 +314,20 @@
 }
 .public-site .hf-nav .hf-dd-link.hf-active {
   color: var(--hf-dd-active, hsl(var(--primary)));
+  background: hsl(var(--primary-light));
+}
+/* Mobile-drawer child links — same dd colors, but the theme default is the
+   dimmer `subtle` token they had before the hf-* vars existed. */
+.public-site .hf-nav .hf-dd-sub {
+  color: var(--hf-dd-text, hsl(var(--text-subtle)));
+}
+.public-site .hf-nav .hf-dd-sub:hover {
+  color: var(--hf-dd-hover, hsl(var(--text-base)));
+  background: hsl(var(--surface-raised));
+}
+.public-site .hf-nav .hf-dd-sub.hf-active {
+  color: var(--hf-dd-active, hsl(var(--primary)));
+  background: hsl(var(--primary-light));
 }
 .public-site .hf-nav .hf-cta {
   background: var(--hf-cta-bg, hsl(var(--primary)));

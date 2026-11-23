@@ -67,8 +67,8 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
     return currentPath.startsWith(href);
   };
 
-  const drawerLink = (item, active, className, key) => (
-    <a key={key} href={item.href || '#'} className={`hf-dd-link ${active ? 'hf-active' : ''} ${className}`} onClick={(e) => { if (edit) e.preventDefault(); setMobileOpen(false); }}>
+  const drawerLink = (item, active, className, key, sub) => (
+    <a key={key} href={item.href || '#'} className={`${sub ? 'hf-dd-sub' : 'hf-dd-link'} ${active ? 'hf-active' : ''} ${className}`} onClick={(e) => { if (edit) e.preventDefault(); setMobileOpen(false); }}>
       {item.label}
     </a>
   );
@@ -77,17 +77,21 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
   // (see index.css .hf-nav rules — unset vars fall back to the theme look).
   const m = c?.menu || {};
   const dd = c?.dropdown || {};
+  // Free-text colors: an invalid value makes the var() declaration
+  // invalid-at-computed-time (and silently kills the theme fallback), so
+  // only emit a var the CSS parser accepts as a <color>.
+  const ok = (v) => !!v && (typeof CSS === 'undefined' || CSS.supports('color', v));
   const vars = {};
-  if (m.text) vars['--hf-m-text'] = m.text;
-  if (m.background) vars['--hf-m-bg'] = m.background;
-  if (m.active) vars['--hf-m-active'] = m.active;
-  if (m.hover) vars['--hf-m-hover'] = m.hover;
-  if (dd.text) vars['--hf-dd-text'] = dd.text;
-  if (dd.background) vars['--hf-dd-bg'] = dd.background;
-  if (dd.active) vars['--hf-dd-active'] = dd.active;
-  if (dd.hover) vars['--hf-dd-hover'] = dd.hover;
-  if (cta?.textColor) vars['--hf-cta-text'] = cta.textColor;
-  if (cta?.backgroundColor) vars['--hf-cta-bg'] = cta.backgroundColor;
+  if (ok(m.text)) vars['--hf-m-text'] = m.text;
+  if (ok(m.background)) vars['--hf-m-bg'] = m.background;
+  if (ok(m.active)) vars['--hf-m-active'] = m.active;
+  if (ok(m.hover)) vars['--hf-m-hover'] = m.hover;
+  if (ok(dd.text)) vars['--hf-dd-text'] = dd.text;
+  if (ok(dd.background)) vars['--hf-dd-bg'] = dd.background;
+  if (ok(dd.active)) vars['--hf-dd-active'] = dd.active;
+  if (ok(dd.hover)) vars['--hf-dd-hover'] = dd.hover;
+  if (ok(cta?.textColor)) vars['--hf-cta-text'] = cta.textColor;
+  if (ok(cta?.backgroundColor)) vars['--hf-cta-bg'] = cta.backgroundColor;
 
   return (
     <div className={`hf-nav ${cc}`} style={{ ...vars, ...sStyle }}>
@@ -111,7 +115,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
                     <div className="absolute left-0 top-full hidden group-hover:block pt-1">
                       <div className="hf-dd-panel rounded-xl shadow-xl border border-border-soft py-1.5 min-w-[180px] overflow-hidden">
                         {item.children.map((child, ci) => (
-                          <a key={ci} href={child.href || '#'} className="hf-dd-link flex items-center px-4 py-2.5 text-sm transition-colors" onClick={(e) => edit && e.preventDefault()}>
+                          <a key={ci} href={child.href || '#'} className={`hf-dd-link flex items-center px-4 py-2.5 text-sm transition-colors ${dd.active && isActive(child.href) ? 'hf-active' : ''}`} onClick={(e) => edit && e.preventDefault()}>
                             {child.label}
                           </a>
                         ))}
@@ -153,6 +157,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
             className="md:hidden p-2 rounded-lg text-subtle hover:bg-surface-raised transition"
             onClick={() => setMobileOpen(o => !o)}
             aria-label="Toggle menu"
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -167,9 +172,10 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
               {drawerLink(item, isActive(item.href), 'block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors', `nav-${i}`)}
               {item.children?.map((child, ci) => drawerLink(
                 child,
-                false,
-                'block pl-8 py-2 text-sm text-subtle rounded-lg transition-colors',
+                !!dd.active && isActive(child.href),
+                'block pl-8 py-2 text-sm rounded-lg transition-colors',
                 `nav-${i}-${ci}`,
+                true,
               ))}
             </div>
           ))}

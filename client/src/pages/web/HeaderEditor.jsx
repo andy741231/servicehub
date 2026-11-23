@@ -20,7 +20,8 @@ import { ChromeDataContext, NavBlock } from '../../site/ChromeBlocks.jsx';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
 import CanvasFrame from './editor/CanvasFrame.jsx';
 import { ImageField } from './editor/BlockSettingsPanel.jsx';
-import { makeDefaultBlockContent } from './editor/editorUtils.js';
+import { makeDefaultBlockContent, createBlock } from './editor/editorUtils.js';
+import { seedHeader } from './chromeSections.js';
 import ColorPicker from '../../components/ColorPicker.jsx';
 import useSiteColorPresets from './useSiteColorPresets.js';
 
@@ -30,9 +31,10 @@ function ColorRow({ label, value, onChange }) {
     <div className="flex items-center justify-between py-1.5">
       <span className="text-sm text-text-base">{label}</span>
       <div className="flex items-center gap-2">
-        <ColorPicker value={value} onChange={onChange} label={label} allowAlpha={false} presets={presets} />
+        <ColorPicker value={value} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!value} />
         <input
           type="text"
+          aria-label={`${label} color value`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="default"
@@ -64,7 +66,7 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
   // re-seed it on the first edit.
   const navAt = useMemo(() => {
     for (let s = 0; s < (header.sections || []).length; s++) {
-      const b = (header.sections[s].blocks || []).findIndex((x) => x.type === 'nav');
+      const b = (header.sections[s]?.blocks || []).findIndex((x) => x.type === 'nav');
       if (b >= 0) return { s, b };
     }
     return { s: 0, b: -1 };
@@ -73,12 +75,24 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
   const navContent = navAt.b >= 0 ? header.sections[navAt.s].blocks[navAt.b].content || {} : makeDefaultBlockContent('nav');
 
   const patchContent = useCallback((patch) => {
-    const next = JSON.parse(JSON.stringify(header.sections || []));
-    if (!next.length) next.push({ id: `sec-${crypto.randomUUID()}`, blocks: [] });
+    // No sections yet → seed the canonical chrome section (its fluidConfig
+    // matters to the public renderer), then patch its nav block.
+    if (!(header.sections || []).length) {
+      const seeded = seedHeader(header);
+      const blk = seeded[0].blocks[0];
+      seeded[0].blocks[0] = { ...blk, content: { ...blk.content, ...patch } };
+      onChange({ ...header, sections: seeded });
+      return;
+    }
+    const next = JSON.parse(JSON.stringify(header.sections));
     const sec = next[navAt.s] || next[0];
     if (navAt.b < 0) {
       sec.blocks = sec.blocks || [];
-      sec.blocks.unshift({ id: `block-${crypto.randomUUID()}`, type: 'nav', content: { ...makeDefaultBlockContent('nav'), ...patch }, fluid: { colStart: 1, colEnd: 25, rowStart: 1, rowEnd: 2, zIndex: 0 } });
+      sec.blocks.unshift({
+        ...createBlock('nav'),
+        content: { ...makeDefaultBlockContent('nav'), ...patch },
+        fluid: { colStart: 1, colEnd: 25, rowStart: 1, rowEnd: 2, zIndex: 0 },
+      });
     } else {
       const blk = sec.blocks[navAt.b];
       sec.blocks[navAt.b] = { ...blk, content: { ...(blk.content || {}), ...patch } };
@@ -101,7 +115,10 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
   }, [canvasDoc]);
 
   const isMobile = breakpoint === 'mobile';
-  const chromeStyle = styles?.backgroundColor ? { backgroundColor: styles.backgroundColor, color: styles.textColor } : {};
+  // Same conditional chrome as SiteHeader: a custom background replaces the
+  // default translucent bar + bottom hairline entirely.
+  const hasBg = !!styles?.backgroundColor;
+  const chromeStyle = hasBg ? { backgroundColor: styles.backgroundColor, color: styles.textColor } : {};
   const logo = navContent.logo || {};
   const menu = navContent.menu || {};
   const dropdown = navContent.dropdown || {};
@@ -118,7 +135,7 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
       >
         <ChromeDataContext.Provider value={{ nav: pageData.nav || [], title: pageData.title || '', currentPath: '/' }}>
           <div className="public-site bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
-            <header className="relative bg-surface/80 backdrop-blur-sm border-b border-border-soft/60" style={chromeStyle}>
+            <header className={`relative ${hasBg ? '' : 'bg-surface/80 backdrop-blur-sm border-b border-border-soft/60'}`} style={chromeStyle}>
               <NavBlock c={navContent} />
             </header>
           </div>

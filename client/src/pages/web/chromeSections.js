@@ -54,7 +54,7 @@ const chromeSection = ({ columns = 1, rowHeight, contentWidth, blocks = [], ...o
   return { ...section, blocks: sectionColumns(section) ? restackSection(section) : section.blocks };
 };
 
-const seedHeader = (header) => {
+export const seedHeader = (header) => {
   const navDefaults = makeDefaultBlockContent('nav');
   return [
     chromeSection({
@@ -122,6 +122,17 @@ const collapseChrome = (chrome, sections) => {
     // (paddingLeft isn't exposed in the inspector — 0 means "not set".)
     first.paddingLeft = first.paddingLeft || 24;
     first.paddingRight = first.paddingRight || 24;
+  }
+  if (chrome === 'header') {
+    // The header is one nav block — drop extras so a stray second nav can't
+    // publish twice while the editor only previews the first.
+    let navSeen = false;
+    first.blocks = first.blocks.filter((b) => {
+      if (b.type !== 'nav') return true;
+      if (navSeen) return false;
+      navSeen = true;
+      return true;
+    });
   }
   if (list.length === 1) return [first];
 
