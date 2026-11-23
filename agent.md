@@ -616,15 +616,31 @@ That's it. Auth, permissions, sidebar, nav, and search update automatically.
 
 When a task needs a real browser (UI verification, e2e flows):
 
-1. **Read `login.md` first** — it holds the local test admin credentials
-   (local dev only; canonical source is `TEST_ADMIN_*` in `.env.example`)
-   and the full workflow. Never guess or hunt for credentials.
-2. Dev server must be up (`http://localhost:3000`); the Playwright MCP
-   attaches to Chrome's CDP port (`--remote-debugging-port=9222` with a
-   dedicated `--user-data-dir` so the session survives between launches).
-3. Log in once, then begin testing.
-
-See `login.md` for details (gitignored — never commit real secrets to it).
+1. **Dev server up?** `http://localhost:3000` must respond (Vite + API —
+   `startup.md` → dev servers).
+2. **Browser reachable?** The Playwright MCPs attach to Chrome's CDP port.
+   If the tool can't connect, launch a debug Chrome once:
+   ```bash
+   "C:/Program Files/Google/Chrome/Application/chrome.exe" \
+     --remote-debugging-port=9222 \
+     --user-data-dir="$TEMP/servicehub-e2e-profile"
+   ```
+   The dedicated profile keeps the session cookie between launches — log
+   in once per profile, not once per test.
+3. **Log in** with the local seeded admin — canonical creds are the
+   `TEST_ADMIN_*` vars in `.env.example` (LOCAL DEV ONLY, seeded by
+   `prisma/seed.js`; fallback literals: `admin` / `Admin@2024!` on
+   `http://localhost:3000/hub-admin`). If a session cookie is still valid
+   the app lands straight on `/hub-admin/welcome` — skip the form.
+   Re-seed if login stops working: `npm run prisma:seed`.
+4. **Begin testing.** Notes:
+   - `beforeunload` dialogs fire when the editor has unsaved drafts —
+     accept them when navigating away mid-test.
+   - Screenshots/logs go under `.playwright-mcp/` or `scratch/` (both
+     gitignored); writes elsewhere fail sandboxing.
+   - The editor canvas is a same-origin iframe — query via
+     `iframe.contentDocument`; inside canvas code use the element's own
+     `document`/`window`, not the outer globals.
 
 ---
 
