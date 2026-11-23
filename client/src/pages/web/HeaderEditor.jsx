@@ -16,6 +16,7 @@
  * to the theme look exactly.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Stamp, Menu, ChevronDown, MousePointerClick } from 'lucide-react';
 import { ChromeDataContext, NavBlock } from '../../site/ChromeBlocks.jsx';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
 import CanvasFrame from './editor/CanvasFrame.jsx';
@@ -54,9 +55,24 @@ function Field({ label, children }) {
   );
 }
 
+function Card({ icon: Icon, title, hint, children }) {
+  return (
+    <section className="bg-surface border border-border rounded-card">
+      <div className="px-5 py-4 space-y-1">
+        <div className="flex items-center gap-2 pb-1">
+          <Icon className="w-3.5 h-3.5 text-subtle" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide">{title}</h3>
+        </div>
+        {hint && <p className="text-[11px] text-subtle pb-1 -mt-0.5">{hint}</p>}
+        {children}
+      </div>
+    </section>
+  );
+}
+
 const inputCls = 'input-field w-full h-9 px-3 text-sm';
 
-export default function HeaderEditor({ header, onChange, pageData, breakpoint = 'desktop', styles }) {
+export default function HeaderEditor({ header, onChange, pageData, breakpoint = 'desktop', styles, onStyleChange }) {
   const [canvasDoc, setCanvasDoc] = useState(null);
   const siteTokens = useMemo(() => resolveSiteTokens(pageData.siteStyle), [pageData.siteStyle]);
   useSiteFonts(siteTokens, !!pageData.siteStyle);
@@ -142,10 +158,32 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
         </ChromeDataContext.Provider>
       </CanvasFrame>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-4">
+      {/* Bar colors — tint the whole bar; element colors live in the cards
+          below. Sits right under the preview it affects. */}
+      {onStyleChange && (
+        <div className="bg-surface border border-border rounded-card px-5 py-3 mt-3">
+          <div className="flex items-baseline justify-between pb-1">
+            <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide">Header bar</h3>
+            <span className="text-[11px] text-subtle">Tints the whole header</span>
+          </div>
+          <div className="grid sm:grid-cols-2 sm:gap-x-8">
+            <ColorRow
+              label="Background"
+              value={styles?.backgroundColor || ''}
+              onChange={(v) => onStyleChange({ backgroundColor: v })}
+            />
+            <ColorRow
+              label="Text / Links"
+              value={styles?.textColor || ''}
+              onChange={(v) => onStyleChange({ textColor: v })}
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-3">
         {/* Logo */}
-        <div className="bg-surface border border-border rounded-card px-5 py-4">
-          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-2">Logo</h3>
+        <Card icon={Stamp} title="Logo" hint="Brand mark at the left of the bar">
           <ImageField label="Image" value={logo.imageUrl || ''} onChange={(v) => patchLogo({ imageUrl: v })} />
           <div className="space-y-2 mt-3">
             <Field label="Title">
@@ -155,30 +193,26 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
               <input className={inputCls} value={logo.subtitle || ''} placeholder="Your City, USA" onChange={(e) => patchLogo({ subtitle: e.target.value })} />
             </Field>
           </div>
-        </div>
+        </Card>
 
         {/* Menu links */}
-        <div className="bg-surface border border-border rounded-card px-5 py-4">
-          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-1">Menu</h3>
-          <p className="text-[11px] text-subtle pb-1">Links come from your pages.</p>
+        <Card icon={Menu} title="Menu" hint="Links come from your pages">
           <ColorRow label="Text" value={menu.text || ''} onChange={(v) => patchMenu({ text: v })} />
           <ColorRow label="Background" value={menu.background || ''} onChange={(v) => patchMenu({ background: v })} />
           <ColorRow label="Active" value={menu.active || ''} onChange={(v) => patchMenu({ active: v })} />
           <ColorRow label="Hover" value={menu.hover || ''} onChange={(v) => patchMenu({ hover: v })} />
-        </div>
+        </Card>
 
         {/* Dropdown */}
-        <div className="bg-surface border border-border rounded-card px-5 py-4">
-          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-1">Dropdown</h3>
+        <Card icon={ChevronDown} title="Dropdown" hint="Shown under menu items with children">
           <ColorRow label="Text" value={dropdown.text || ''} onChange={(v) => patchDropdown({ text: v })} />
           <ColorRow label="Background" value={dropdown.background || ''} onChange={(v) => patchDropdown({ background: v })} />
           <ColorRow label="Active" value={dropdown.active || ''} onChange={(v) => patchDropdown({ active: v })} />
           <ColorRow label="Hover" value={dropdown.hover || ''} onChange={(v) => patchDropdown({ hover: v })} />
-        </div>
+        </Card>
 
         {/* CTA button */}
-        <div className="bg-surface border border-border rounded-card px-5 py-4">
-          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-2">Button</h3>
+        <Card icon={MousePointerClick} title="Button" hint="Optional call-to-action at the right">
           <div className="space-y-2">
             <Field label="Text">
               <input className={inputCls} value={cta.text || ''} placeholder="Plan a visit" onChange={(e) => patchCta({ text: e.target.value })} />
@@ -189,7 +223,7 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
           </div>
           <ColorRow label="Text color" value={cta.textColor || ''} onChange={(v) => patchCta({ textColor: v })} />
           <ColorRow label="Background" value={cta.backgroundColor || ''} onChange={(v) => patchCta({ backgroundColor: v })} />
-        </div>
+        </Card>
       </div>
     </div>
   );

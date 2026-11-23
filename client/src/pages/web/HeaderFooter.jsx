@@ -42,11 +42,12 @@ function ColorRow({ label, value, onChange }) {
     <div className="flex items-center justify-between py-2">
       <span className="text-sm text-text-base">{label}</span>
       <div className="flex items-center gap-2">
-        <ColorPicker value={value} onChange={onChange} label={label} allowAlpha={false} presets={presets} />
+        <ColorPicker value={value} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!value} />
         <input
           type="text"
           value={value}
           onChange={e => onChange(e.target.value)}
+          aria-label={`${label} color value`}
           className="w-24 px-2 py-1 text-xs font-mono border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
         />
       </div>
@@ -225,12 +226,14 @@ export default function HeaderFooter() {
       </PageHeader>
 
       {/* Tab switcher */}
-      <div className="flex gap-2 bg-surface-raised p-1 rounded-card mb-4 w-fit">
+      <div className="flex gap-1 bg-surface-raised p-1 rounded-full mb-4 w-fit" role="tablist" aria-label="Site chrome">
         {[{ id: 'header', label: 'Header' }, { id: 'footer', label: 'Footer' }].map(t => (
           <button
             key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`px-5 py-2 text-sm font-medium rounded-base transition-colors ${
+            className={`px-5 py-2 text-sm font-medium rounded-full transition-colors ${
               tab === t.id ? 'bg-surface text-text-base shadow-sm' : 'text-muted hover:text-text-base'
             }`}
           >
@@ -239,16 +242,22 @@ export default function HeaderFooter() {
         ))}
       </div>
 
-      <div className="flex items-center justify-between mb-3">
-        <p className="text-xs text-muted">
-          {tab === 'header'
-            ? 'Preview the live header, then set the logo, menu and button styles below. Navigation links come from your pages (Pages screen).'
-            : 'Edit the footer like a page: click text and links to edit in place, add blocks, and set columns by clicking the footer\'s empty space.'}
-        </p>
-        <BuilderBreakpointSelector value={breakpoint} onChange={setBreakpoint} />
-      </div>
+      <div className="rounded-card border border-border bg-surface-tertiary p-3 space-y-3">
+        {/* Stage header: what you're looking at + the preview device */}
+        <div className="flex items-center justify-between gap-4 px-1.5 pt-0.5">
+          <div className="min-w-0">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-subtle">
+              {tab === 'header' ? 'Live preview' : 'Live editor'}
+            </span>
+            <p className="text-xs text-muted truncate">
+              {tab === 'header'
+                ? 'Navigation links come from your pages (Pages screen) — set the logo, menu and button styles below.'
+                : 'Click text and links to edit in place, add blocks, set columns via the footer\'s empty space.'}
+            </p>
+          </div>
+          <BuilderBreakpointSelector value={breakpoint} onChange={setBreakpoint} />
+        </div>
 
-      <div className="rounded-card border border-border bg-surface-tertiary p-3">
         {tab === 'header' ? (
           <HeaderEditor
             header={chromeObj}
@@ -256,37 +265,42 @@ export default function HeaderFooter() {
             pageData={stagePageData}
             breakpoint={breakpoint}
             styles={chromeObj.styles}
+            onStyleChange={(patch) => setChromeObj((c) => ({ ...c, styles: { ...c.styles, ...patch } }))}
           />
         ) : (
-          <ChromeEditor
-            chrome="footer"
-            sections={chromeObj.sections || []}
-            onChange={(next) => setChromeObj((c) => ({ ...c, sections: next }))}
-            pageData={stagePageData}
-            breakpoint={breakpoint}
-            styles={chromeObj.styles}
-            toast={toast}
-          />
+          <>
+            <ChromeEditor
+              chrome="footer"
+              sections={chromeObj.sections || []}
+              onChange={(next) => setChromeObj((c) => ({ ...c, sections: next }))}
+              pageData={stagePageData}
+              breakpoint={breakpoint}
+              styles={chromeObj.styles}
+              toast={toast}
+            />
+            {/* Bar colors — they tint the footer itself; blocks can set their
+                own. Kept inside the stage so they sit next to the canvas they
+                affect. */}
+            <div className="bg-surface border border-border rounded-card px-5 py-4">
+              <div className="flex items-baseline justify-between pb-1">
+                <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide">Footer bar</h3>
+                <span className="text-[11px] text-subtle">Tints the whole footer</span>
+              </div>
+              <div className="grid sm:grid-cols-2 sm:gap-x-8">
+                <ColorRow
+                  label="Background"
+                  value={chromeObj.styles?.backgroundColor || ''}
+                  onChange={v => setChromeObj(c => ({ ...c, styles: { ...c.styles, backgroundColor: v } }))}
+                />
+                <ColorRow
+                  label="Text"
+                  value={chromeObj.styles?.textColor || ''}
+                  onChange={v => setChromeObj(c => ({ ...c, styles: { ...c.styles, textColor: v } }))}
+                />
+              </div>
+            </div>
+          </>
         )}
-      </div>
-
-      {/* Chrome-level colors — they tint the bar itself (blocks can set their own). */}
-      <div className="bg-surface border border-border rounded-card mt-5 max-w-xl">
-        <div className="px-5 py-4 space-y-1">
-          <h2 className="text-sm font-semibold text-text-base uppercase tracking-wide pb-1">
-            {tab === 'header' ? 'Header' : 'Footer'} colors
-          </h2>
-          <ColorRow
-            label="Background"
-            value={chromeObj.styles?.backgroundColor || ''}
-            onChange={v => setChromeObj(c => ({ ...c, styles: { ...c.styles, backgroundColor: v } }))}
-          />
-          <ColorRow
-            label={tab === 'header' ? 'Text / Links' : 'Text'}
-            value={chromeObj.styles?.textColor || ''}
-            onChange={v => setChromeObj(c => ({ ...c, styles: { ...c.styles, textColor: v } }))}
-          />
-        </div>
       </div>
 
       {ToastMount}
