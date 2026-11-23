@@ -15,20 +15,17 @@
  * ensureChromeSections() — the public renderer keeps a legacy fallback, so
  * nothing on the site changes until Save + Publish here.
  */
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { Save, Check, AlertCircle, Send, RefreshCw } from 'lucide-react';
 import api from '../../utils/api';
 import PageHeader from '../../components/PageHeader';
 import { useToast } from '../../components/Toast';
 import { useConfirm } from '../../components/Dialog';
-import ColorPicker from '../../components/ColorPicker';
-import useSiteColorPresets from './useSiteColorPresets';
 import BuilderBreakpointSelector from '../../components/builder/BuilderBreakpointSelector';
 import ChromeEditor from './ChromeEditor';
 import HeaderEditor from './HeaderEditor';
 import { ensureChromeSections } from './chromeSections';
-import { resolveSiteTokens, normalizeHex } from '../../site/siteTheme';
 
 const DEFAULT_HEADER = {
   styles: { backgroundColor: 'hsl(var(--surface))', textColor: 'hsl(var(--text-base))' },
@@ -36,29 +33,6 @@ const DEFAULT_HEADER = {
 const DEFAULT_FOOTER = {
   styles: { backgroundColor: 'hsl(var(--surface-raised))', textColor: 'hsl(var(--text-muted))' },
 };
-
-function ColorRow({ label, value, onChange, fallback }) {
-  const presets = useSiteColorPresets(); // site theme + palette
-  // A stored hsl(var(--x)) reference is the theme default too — show the
-  // "default" placeholder and the resolved fallback swatch, not the raw ref.
-  const shown = /var\(/.test(value || '') ? '' : value;
-  return (
-    <div className="flex items-center justify-between py-2">
-      <span className="text-sm text-text-base">{label}</span>
-      <div className="flex items-center gap-2">
-        <ColorPicker value={shown} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!shown} fallback={fallback} />
-        <input
-          type="text"
-          value={shown}
-          onChange={e => onChange(e.target.value)}
-          aria-label={`${label} color value`}
-          placeholder="default"
-          className="w-24 px-2 py-1 text-xs font-mono border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-        />
-      </div>
-    </div>
-  );
-}
 
 export default function HeaderFooter() {
   const [header,   setHeader]   = useState(null);
@@ -180,15 +154,6 @@ export default function HeaderFooter() {
     setFooter(original.footer);
   };
 
-  // Footer-bar defaults mirror the public SiteFooter: background falls back to
-  // --surface-raised (the site's background token), text to --text-muted.
-  // (Must stay above the loading early-return — hook order.)
-  const siteTokens = useMemo(() => resolveSiteTokens(siteStyle), [siteStyle]);
-  const footerFb = {
-    bg: normalizeHex(siteTokens.colors.background),
-    text: normalizeHex(siteTokens.colors.muted),
-  };
-
   if (loading || !header || !footer) {
     return (
       <div className="max-w-7xl mx-auto p-6 lg:p-8 space-y-4 animate-pulse">
@@ -265,8 +230,8 @@ export default function HeaderFooter() {
             </span>
             <p className="text-xs text-muted truncate">
               {tab === 'header'
-                ? 'Click the logo, title or button to edit in place — menu links come from your pages (Pages screen).'
-                : 'Click text and links to edit in place, add blocks, set columns via the footer\'s empty space.'}
+                ? 'Type on the logo, title or button — click the menu, dropdown, button or bar for its colors.'
+                : 'Click text to edit in place; click empty space for columns, blocks and bar colors.'}
             </p>
           </div>
           <BuilderBreakpointSelector value={breakpoint} onChange={setBreakpoint} />
@@ -282,40 +247,16 @@ export default function HeaderFooter() {
             onStyleChange={(patch) => setChromeObj((c) => ({ ...c, styles: { ...c.styles, ...patch } }))}
           />
         ) : (
-          <>
-            <ChromeEditor
-              chrome="footer"
-              sections={chromeObj.sections || []}
-              onChange={(next) => setChromeObj((c) => ({ ...c, sections: next }))}
-              pageData={stagePageData}
-              breakpoint={breakpoint}
-              styles={chromeObj.styles}
-              toast={toast}
-            />
-            {/* Bar colors — they tint the footer itself; blocks can set their
-                own. Kept inside the stage so they sit next to the canvas they
-                affect. */}
-            <div className="bg-surface border border-border rounded-card px-5 py-4">
-              <div className="flex items-baseline justify-between pb-1">
-                <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide">Footer bar</h3>
-                <span className="text-[11px] text-subtle">Tints the whole footer</span>
-              </div>
-              <div className="grid sm:grid-cols-2 sm:gap-x-8">
-                <ColorRow
-                  label="Background"
-                  value={chromeObj.styles?.backgroundColor || ''}
-                  onChange={v => setChromeObj(c => ({ ...c, styles: { ...c.styles, backgroundColor: v } }))}
-                  fallback={footerFb.bg}
-                />
-                <ColorRow
-                  label="Text"
-                  value={chromeObj.styles?.textColor || ''}
-                  onChange={v => setChromeObj(c => ({ ...c, styles: { ...c.styles, textColor: v } }))}
-                  fallback={footerFb.text}
-                />
-              </div>
-            </div>
-          </>
+          <ChromeEditor
+            chrome="footer"
+            sections={chromeObj.sections || []}
+            onChange={(next) => setChromeObj((c) => ({ ...c, sections: next }))}
+            pageData={stagePageData}
+            breakpoint={breakpoint}
+            styles={chromeObj.styles}
+            onStyleChange={(patch) => setChromeObj((c) => ({ ...c, styles: { ...c.styles, ...patch } }))}
+            toast={toast}
+          />
         )}
       </div>
 

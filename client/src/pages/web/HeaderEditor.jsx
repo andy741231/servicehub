@@ -1,83 +1,105 @@
 /**
- * HeaderEditor — the simplified header surface.
+ * HeaderEditor — the header canvas: nearly everything edits in place.
  *
- * The header is ONE fixed structure (the `nav` chrome block): a live preview
- * of the real header bar on the canvas — no block chrome, picker, or column
- * controls — plus a focused form for the only things a header needs:
+ * The header is ONE fixed structure (the `nav` chrome block) rendered by the
+ * real public component inside the canvas iframe:
  *
- *   Logo        upload / update / remove the brand image (+ title, subtitle)
- *   Menu        nav link text · background · active · hover colors
- *   Dropdown    item text · panel background · active · hover colors
- *   Button      CTA label, link URL, text and background color
+ *   Logo        click the title/subtitle to type; click the image (or the
+ *               dashed tile when unset) to upload / pick / remove
+ *   Menu        hover outlines the nav; a click opens its color popover
+ *   Dropdown    same, for the items under a menu item with children
+ *   Button      click the label to type, the link icon for the URL, and the
+ *               region for its color popover
+ *   Bar         a click on the bar's own padding opens its colors
  *
- * Colors are stored on the nav block's `content.menu` / `content.dropdown` /
- * `content.cta` and render through --hf-* CSS vars (index.css .hf-nav), so the
- * public site and this preview share one render path — empty values fall back
- * to the theme look exactly.
+ * The pattern (hover outline + label chip + anchored style popover) borrows
+ * from Squarespace/Wix block editing. Colors are stored on the nav block's
+ * `content.menu` / `content.dropdown` / `content.cta` and render through
+ * --hf-* CSS vars (index.css .hf-nav), so the public site and this canvas
+ * share one render path — empty values fall back to the theme look exactly.
+ * Menu links come from pages, so they stay read-only.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Stamp, Menu, ChevronDown, MousePointerClick } from 'lucide-react';
+import { Paintbrush } from 'lucide-react';
 import { ChromeDataContext, NavBlock } from '../../site/ChromeBlocks.jsx';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts, normalizeHex } from '../../site/siteTheme';
 import CanvasFrame from './editor/CanvasFrame.jsx';
 import { SiteEditProvider } from './editor/siteEditBridge.jsx';
-import { ImageField } from './editor/BlockSettingsPanel.jsx';
 import { makeDefaultBlockContent, createBlock } from './editor/editorUtils.js';
 import { seedHeader } from './chromeSections.js';
 import ColorPicker from '../../components/ColorPicker.jsx';
 import useSiteColorPresets from './useSiteColorPresets.js';
 
-function ColorRow({ label, value, onChange, fallback }) {
+// Regions: which part of the bar a click/hover belongs to, in priority order
+// (a dropdown parent and the CTA live INSIDE the nav, so they test first).
+const REGION_SEL = {
+  cta: '.site-edit-link',
+  dropdown: 'nav .group',
+  menu: 'nav',
+  logo: '.public-brand',
+  bar: 'header',
+};
+const REGION_LABEL = { cta: 'Button', dropdown: 'Dropdown', menu: 'Menu', logo: 'Logo', bar: 'Header bar' };
+// Regions with a style popover (logo is label-only — its content edits inline).
+const REGION_POPOVER = new Set(['cta', 'dropdown', 'menu', 'bar']);
+
+// Editor chrome inside the canvas (site themes can't be trusted to style it).
+const HFE_CSS = `
+  .hfe-hl { outline: 1.5px dashed rgba(59,130,246,.7); outline-offset: 1px; }
+  .hfe-sel { outline: 1.5px solid rgba(59,130,246,.9); outline-offset: 1px; }
+  .hfe-chip {
+    position: fixed; z-index: 9990; display: inline-flex; align-items: center; gap: 4px;
+    background: #181b22; color: #fff; font: 600 11px/1.4 system-ui, sans-serif;
+    padding: 3px 7px; border: 0; border-radius: 6px; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,.3);
+  }
+  .hfe-chip:focus-visible { outline: 2px solid #7aa7f8; outline-offset: 1px; }
+  .hfe-pop {
+    position: fixed; z-index: 9991; width: 236px;
+    background: #181b22; color: #fff; border-radius: 10px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.35); padding: 10px 12px;
+  }
+  .hfe-pop h4 { margin: 0 0 4px; font: 600 11px/1.4 system-ui, sans-serif;
+    text-transform: uppercase; letter-spacing: .05em; color: rgba(255,255,255,.55); }
+  .hfe-row { display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 4px 0; font: 500 12px/1.4 system-ui, sans-serif; }
+  .hfe-row > span:first-child { color: rgba(255,255,255,.85); }
+  .hfe-row-in { display: flex; align-items: center; gap: 6px; }
+  .hfe-hex {
+    width: 78px; padding: 3px 6px; border-radius: 5px;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
+    color: #fff; font: 11px ui-monospace, monospace;
+  }
+  .hfe-hex:focus { outline: 2px solid #7aa7f8; border-color: transparent; }
+`;
+
+function PopRow({ label, value, onChange, fallback }) {
   const presets = useSiteColorPresets();
   // A stored hsl(var(--x)) reference is the theme default too — show the
   // "default" placeholder and the resolved fallback swatch, not the raw ref.
   const shown = /var\(/.test(value || '') ? '' : value;
   return (
-    <div className="flex items-center justify-between py-1.5">
-      <span className="text-sm text-text-base">{label}</span>
-      <div className="flex items-center gap-2">
+    <div className="hfe-row">
+      <span>{label}</span>
+      <span className="hfe-row-in">
         <ColorPicker value={shown} onChange={onChange} label={label} allowAlpha={false} presets={presets} empty={!shown} fallback={fallback} />
         <input
           type="text"
+          className="hfe-hex"
           aria-label={`${label} color value`}
           value={shown}
           onChange={(e) => onChange(e.target.value)}
           placeholder="default"
-          className="w-24 px-2 py-1 text-xs font-mono border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
         />
-      </div>
+      </span>
     </div>
   );
 }
 
-function Field({ label, children }) {
-  return (
-    <label className="block">
-      <span className="field-label">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Card({ icon: Icon, title, hint, children }) {
-  return (
-    <section className="bg-surface border border-border rounded-card">
-      <div className="px-5 py-4 space-y-1">
-        <div className="flex items-center gap-2 pb-1">
-          <Icon className="w-3.5 h-3.5 text-subtle" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide">{title}</h3>
-        </div>
-        {hint && <p className="text-[11px] text-subtle pb-1 -mt-0.5">{hint}</p>}
-        {children}
-      </div>
-    </section>
-  );
-}
-
-const inputCls = 'input-field w-full h-9 px-3 text-sm';
-
 export default function HeaderEditor({ header, onChange, pageData, breakpoint = 'desktop', styles, onStyleChange }) {
   const [canvasDoc, setCanvasDoc] = useState(null);
+  const [hover, setHover] = useState(null);     // hovered region id
+  const [active, setActive] = useState(null);   // region whose popover is open
   const siteTokens = useMemo(() => resolveSiteTokens(pageData.siteStyle), [pageData.siteStyle]);
   useSiteFonts(siteTokens, !!pageData.siteStyle);
 
@@ -120,13 +142,28 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
     onChange({ ...header, sections: next });
   }, [header, navAt, onChange]);
 
-  const patchLogo = useCallback((patch) => patchContent({ logo: { ...(navContent.logo || {}), ...patch } }), [patchContent, navContent.logo]);
   const patchMenu = useCallback((patch) => patchContent({ menu: { ...(navContent.menu || {}), ...patch } }), [patchContent, navContent.menu]);
   const patchDropdown = useCallback((patch) => patchContent({ dropdown: { ...(navContent.dropdown || {}), ...patch } }), [patchContent, navContent.dropdown]);
   const patchCta = useCallback((patch) => patchContent({ cta: { ...(navContent.cta || {}), ...patch } }), [patchContent, navContent.cta]);
 
+  const elFor = useCallback((r) => (canvasDoc && REGION_SEL[r] ? canvasDoc.querySelector(REGION_SEL[r]) : null), [canvasDoc]);
+
+  const regionFor = useCallback((t) => {
+    if (!t || t.nodeType !== 1) return null;
+    // Editor UI (our chips/popovers, the link-URL dialog, a color popover,
+    // the EditLink icon) isn't part of the header — leave regions alone.
+    if (t.closest('[data-hfe-overlay], [role="dialog"], .site-edit-link-btn')) return 'overlay';
+    if (t.closest('.site-edit-link')) return 'cta';
+    if (t.closest('.hf-dd-panel') || t.closest('nav .group')) return 'dropdown';
+    if (t.closest('nav')) return 'menu';
+    if (t.closest('.public-brand')) return 'logo';
+    if (t.closest('header')) return 'bar';
+    return null;
+  }, []);
+
   // Preview only: a nav-link click must never load the real site inside the
-  // canvas (same guard ChromeEditor uses).
+  // canvas (same guard ChromeEditor uses). React onClick still fires, so
+  // region selection is unaffected.
   useEffect(() => {
     if (!canvasDoc) return undefined;
     const stopNav = (e) => { if (e.target?.closest?.('a[href]')) e.preventDefault(); };
@@ -134,12 +171,54 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
     return () => canvasDoc.removeEventListener('click', stopNav, true);
   }, [canvasDoc]);
 
+  // Region hover + click → style popover. A click on a contenteditable field
+  // is inline text editing and never opens a popover; the logo has no colors,
+  // so it only gets the outline/chip.
+  useEffect(() => {
+    if (!canvasDoc) return undefined;
+    const doc = canvasDoc;
+    const onOver = (e) => {
+      const r = regionFor(e.target);
+      if (r !== 'overlay') setHover((prev) => (prev === r ? prev : r));
+    };
+    const onClick = (e) => {
+      const r = regionFor(e.target);
+      if (r === 'overlay') return;
+      if (e.target.closest?.('[contenteditable]')) { setActive(null); return; }
+      setActive(r && REGION_POPOVER.has(r) ? r : null);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setActive(null); };
+    doc.addEventListener('mouseover', onOver);
+    doc.addEventListener('click', onClick);
+    doc.addEventListener('keydown', onKey);
+    return () => {
+      doc.removeEventListener('mouseover', onOver);
+      doc.removeEventListener('click', onClick);
+      doc.removeEventListener('keydown', onKey);
+    };
+  }, [canvasDoc, regionFor]);
+
+  // Hover/selected outlines ride on real classes so they follow re-renders.
+  useEffect(() => {
+    if (!canvasDoc) return undefined;
+    canvasDoc.querySelectorAll('.hfe-hl').forEach((el) => el.classList.remove('hfe-hl'));
+    const el = hover && elFor(hover);
+    el?.classList.add('hfe-hl');
+    return () => el?.classList.remove('hfe-hl');
+  }, [canvasDoc, hover, elFor]);
+  useEffect(() => {
+    if (!canvasDoc) return undefined;
+    canvasDoc.querySelectorAll('.hfe-sel').forEach((el) => el.classList.remove('hfe-sel'));
+    const el = active && elFor(active);
+    el?.classList.add('hfe-sel');
+    return () => el?.classList.remove('hfe-sel');
+  }, [canvasDoc, active, elFor]);
+
   const isMobile = breakpoint === 'mobile';
   // Same conditional chrome as SiteHeader: a custom background replaces the
   // default translucent bar + bottom hairline entirely.
   const hasBg = !!styles?.backgroundColor;
   const chromeStyle = hasBg ? { backgroundColor: styles.backgroundColor, color: styles.textColor } : {};
-  const logo = navContent.logo || {};
   const menu = navContent.menu || {};
   const dropdown = navContent.dropdown || {};
   const cta = navContent.cta || {};
@@ -164,19 +243,66 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
     };
   }, [siteTokens, styles?.backgroundColor]);
 
+  // Color rows per popover region. `bar` edits the chrome element's styles
+  // (via onStyleChange); the rest patch the nav block's content.
+  const rows = useMemo(() => ({
+    menu: [
+      ['Text', menu.text, (v) => patchMenu({ text: v }), fb.menuText],
+      ['Background', menu.background, (v) => patchMenu({ background: v }), fb.menuBg],
+      ['Active', menu.active, (v) => patchMenu({ active: v }), fb.menuState],
+      ['Hover', menu.hover, (v) => patchMenu({ hover: v }), fb.menuState],
+    ],
+    dropdown: [
+      ['Text', dropdown.text, (v) => patchDropdown({ text: v }), fb.ddText],
+      ['Background', dropdown.background, (v) => patchDropdown({ background: v }), fb.ddBg],
+      ['Active', dropdown.active, (v) => patchDropdown({ active: v }), fb.ddState],
+      ['Hover', dropdown.hover, (v) => patchDropdown({ hover: v }), fb.ddState],
+    ],
+    cta: [
+      ['Text color', cta.textColor, (v) => patchCta({ textColor: v }), fb.ctaText],
+      ['Background', cta.backgroundColor, (v) => patchCta({ backgroundColor: v }), fb.ctaBg],
+    ],
+    bar: onStyleChange ? [
+      ['Background', styles?.backgroundColor, (v) => onStyleChange({ backgroundColor: v }), fb.barBg],
+      ['Text / Links', styles?.textColor, (v) => onStyleChange({ textColor: v }), fb.barText],
+    ] : [],
+  }), [menu, dropdown, cta, styles, onStyleChange, patchMenu, patchDropdown, patchCta, fb]);
+
+  // ── Overlay positioning (rects are iframe-viewport coords → fixed) ─────────
+  const view = canvasDoc?.defaultView;
+  const chipRegion = hover && hover !== 'overlay' ? hover : null;
+  const chipRect = chipRegion ? elFor(chipRegion)?.getBoundingClientRect() : null;
+  const activeRect = active ? elFor(active)?.getBoundingClientRect() : null;
+  // Zero-size rect = hidden region (e.g. the nav under the mobile hamburger)
+  // — no chip, no popover.
+  const chipVisible = chipRect && chipRect.width > 0 && chipRect.height > 0;
+  const activeVisible = activeRect && activeRect.width > 0 && activeRect.height > 0;
+
+  const chipStyle = chipRect ? {
+    top: chipRect.top - 26 >= 4 ? chipRect.top - 26 : chipRect.top + 4,
+    left: chipRect.left + 2,
+  } : null;
+
+  const POP_W = 236;
+  const popStyle = activeVisible && view ? {
+    top: Math.min(activeRect.bottom + 8, view.innerHeight - 190),
+    left: Math.max(8, Math.min(activeRect.left, view.innerWidth - POP_W - 8)),
+  } : null;
+
   return (
     <div>
       <CanvasFrame
         width={isMobile ? 375 : breakpoint === 'tablet' ? 768 : '100%'}
-        minHeight="110px"
+        // The canvas grows when a style popover opens so the popover isn't
+        // clipped by the iframe edge; compact the rest of the time.
+        minHeight={active && popStyle ? '340px' : '110px'}
         onDocument={setCanvasDoc}
         title="Header preview"
         className={isMobile || breakpoint === 'tablet' ? 'rounded-xl shadow-dropdown bg-surface' : 'bg-surface'}
       >
         <ChromeDataContext.Provider value={{ nav: pageData.nav || [], title: pageData.title || '', currentPath: '/' }}>
           {/* Same field bridge the page editor uses: logo text/subtitle, the
-              logo image, and the CTA label/link become click-to-edit in place.
-              Menu links come from pages, so they stay read-only. */}
+              logo image, and the CTA label/link become click-to-edit in place. */}
           <SiteEditProvider
             content={navContent}
             onUpdateContent={patchContent}
@@ -184,83 +310,40 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
             onEditingEnd={() => {}}
           >
             <div className="public-site bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
+              <style>{HFE_CSS}</style>
               <header className={`relative ${hasBg ? '' : 'bg-surface/80 backdrop-blur-sm border-b border-border-soft/60'}`} style={chromeStyle}>
                 <NavBlock c={navContent} />
               </header>
+
+              {/* Region hover chip — the Squarespace-style "what is this" label.
+                  Regions with a popover get a paint icon and open it on click. */}
+              {chipRegion && chipVisible && chipStyle && (
+                <button
+                  type="button"
+                  data-hfe-overlay
+                  className="hfe-chip"
+                  style={chipStyle}
+                  onClick={() => REGION_POPOVER.has(chipRegion) && setActive(chipRegion)}
+                  aria-label={REGION_POPOVER.has(chipRegion) ? `Edit ${REGION_LABEL[chipRegion]} colors` : REGION_LABEL[chipRegion]}
+                >
+                  {REGION_LABEL[chipRegion]}
+                  {REGION_POPOVER.has(chipRegion) && <Paintbrush size={10} aria-hidden="true" />}
+                </button>
+              )}
+
+              {/* Anchored style popover for the active region */}
+              {active && popStyle && rows[active]?.length > 0 && (
+                <div data-hfe-overlay className="hfe-pop" role="dialog" aria-label={`${REGION_LABEL[active]} colors`} style={popStyle}>
+                  <h4>{REGION_LABEL[active]}</h4>
+                  {rows[active].map(([label, value, onChange2, fallback]) => (
+                    <PopRow key={label} label={label} value={value || ''} onChange={onChange2} fallback={fallback} />
+                  ))}
+                </div>
+              )}
             </div>
           </SiteEditProvider>
         </ChromeDataContext.Provider>
       </CanvasFrame>
-
-      {/* Bar colors — tint the whole bar; element colors live in the cards
-          below. Sits right under the preview it affects. */}
-      {onStyleChange && (
-        <div className="bg-surface border border-border rounded-card px-5 py-3 mt-3">
-          <div className="flex items-baseline justify-between pb-1">
-            <h3 className="text-sm font-semibold text-text-base uppercase tracking-wide">Header bar</h3>
-            <span className="text-[11px] text-subtle">Tints the whole header</span>
-          </div>
-          <div className="grid sm:grid-cols-2 sm:gap-x-8">
-            <ColorRow
-              label="Background"
-              value={styles?.backgroundColor || ''}
-              onChange={(v) => onStyleChange({ backgroundColor: v })}
-              fallback={fb.barBg}
-            />
-            <ColorRow
-              label="Text / Links"
-              value={styles?.textColor || ''}
-              onChange={(v) => onStyleChange({ textColor: v })}
-              fallback={fb.barText}
-            />
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-3">
-        {/* Logo */}
-        <Card icon={Stamp} title="Logo" hint="Brand mark at the left of the bar">
-          <ImageField label="Image" value={logo.imageUrl || ''} onChange={(v) => patchLogo({ imageUrl: v })} />
-          <div className="space-y-2 mt-3">
-            <Field label="Title">
-              <input className={inputCls} value={logo.text || ''} placeholder="Site name" onChange={(e) => patchLogo({ text: e.target.value })} />
-            </Field>
-            <Field label="Subtitle">
-              <input className={inputCls} value={logo.subtitle || ''} placeholder="Your City, USA" onChange={(e) => patchLogo({ subtitle: e.target.value })} />
-            </Field>
-          </div>
-        </Card>
-
-        {/* Menu links */}
-        <Card icon={Menu} title="Menu" hint="Links come from your pages">
-          <ColorRow label="Text" value={menu.text || ''} onChange={(v) => patchMenu({ text: v })} fallback={fb.menuText} />
-          <ColorRow label="Background" value={menu.background || ''} onChange={(v) => patchMenu({ background: v })} fallback={fb.menuBg} />
-          <ColorRow label="Active" value={menu.active || ''} onChange={(v) => patchMenu({ active: v })} fallback={fb.menuState} />
-          <ColorRow label="Hover" value={menu.hover || ''} onChange={(v) => patchMenu({ hover: v })} fallback={fb.menuState} />
-        </Card>
-
-        {/* Dropdown */}
-        <Card icon={ChevronDown} title="Dropdown" hint="Shown under menu items with children">
-          <ColorRow label="Text" value={dropdown.text || ''} onChange={(v) => patchDropdown({ text: v })} fallback={fb.ddText} />
-          <ColorRow label="Background" value={dropdown.background || ''} onChange={(v) => patchDropdown({ background: v })} fallback={fb.ddBg} />
-          <ColorRow label="Active" value={dropdown.active || ''} onChange={(v) => patchDropdown({ active: v })} fallback={fb.ddState} />
-          <ColorRow label="Hover" value={dropdown.hover || ''} onChange={(v) => patchDropdown({ hover: v })} fallback={fb.ddState} />
-        </Card>
-
-        {/* CTA button */}
-        <Card icon={MousePointerClick} title="Button" hint="Optional call-to-action at the right">
-          <div className="space-y-2">
-            <Field label="Text">
-              <input className={inputCls} value={cta.text || ''} placeholder="Plan a visit" onChange={(e) => patchCta({ text: e.target.value })} />
-            </Field>
-            <Field label="Link">
-              <input className={inputCls} value={cta.href || ''} placeholder="/visit" onChange={(e) => patchCta({ href: e.target.value })} />
-            </Field>
-          </div>
-          <ColorRow label="Text color" value={cta.textColor || ''} onChange={(v) => patchCta({ textColor: v })} fallback={fb.ctaText} />
-          <ColorRow label="Background" value={cta.backgroundColor || ''} onChange={(v) => patchCta({ backgroundColor: v })} fallback={fb.ctaBg} />
-        </Card>
-      </div>
     </div>
   );
 }

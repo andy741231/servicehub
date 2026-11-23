@@ -139,19 +139,25 @@ export default function ColorPicker({
     handleClose();
   }, [onChange, handleClose]);
 
+  // The trigger may live inside the editor canvas iframe: portal + listeners
+  // must use ITS document, or the popover opens in the admin window at the
+  // wrong coordinates (and click-outside never fires).
+  const ownerDoc = triggerRef.current?.ownerDocument || document;
+
   useEffect(() => {
     if (!open) return;
+    const doc = triggerRef.current?.ownerDocument || document;
     const onKey = (e) => { if (e.key === 'Escape') handleClose(); };
     const onDown = (e) => {
       if (popoverRef.current?.contains(e.target)) return;
       if (triggerRef.current?.contains(e.target)) return;
       handleClose();
     };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
+    doc.addEventListener('keydown', onKey);
+    doc.addEventListener('mousedown', onDown);
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onDown);
+      doc.removeEventListener('keydown', onKey);
+      doc.removeEventListener('mousedown', onDown);
     };
   }, [open, handleClose]);
 
@@ -162,8 +168,9 @@ export default function ColorPicker({
     const POPOVER_W = 220;
     const POPOVER_H = (allowAlpha ? 320 : 280) + (presets?.length ? 28 + Math.ceil(presets.length / 4) * 46 : 0);
     const MARGIN = 8;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const view = triggerRef.current.ownerDocument?.defaultView || window;
+    const vw = view.innerWidth;
+    const vh = view.innerHeight;
 
     let left = r.left;
     if (left + POPOVER_W + MARGIN > vw) left = Math.max(MARGIN, vw - POPOVER_W - MARGIN);
@@ -175,7 +182,7 @@ export default function ColorPicker({
       top = above > MARGIN ? above : Math.max(MARGIN, vh - POPOVER_H - MARGIN);
     }
     return { top, left };
-  }, setPos);
+  }, setPos, triggerRef.current?.ownerDocument?.defaultView || window);
 
   const swatchStyle = empty
     ? (fallback
@@ -217,7 +224,7 @@ export default function ColorPicker({
           onClose={handleClose}
           onReset={fallback !== undefined ? handleReset : undefined}
         />,
-        document.body
+        ownerDoc.body
       )}
     </div>
   );
@@ -370,7 +377,7 @@ const ColorPickerPopover = forwardRef(function ColorPickerPopover(
 
 // ─── Small helpers ────────────────────────────────────────────────────────────
 
-function usePopoverPosition(open, compute, setter) {
+function usePopoverPosition(open, compute, setter, view = window) {
   useEffect(() => {
     if (!open) return;
     const result = compute();
@@ -379,11 +386,11 @@ function usePopoverPosition(open, compute, setter) {
       const r = compute();
       if (r) setter(r);
     };
-    window.addEventListener('resize', onResize);
-    window.addEventListener('scroll', onResize, true);
+    view.addEventListener('resize', onResize);
+    view.addEventListener('scroll', onResize, true);
     return () => {
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('scroll', onResize, true);
+      view.removeEventListener('resize', onResize);
+      view.removeEventListener('scroll', onResize, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

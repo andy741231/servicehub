@@ -33,7 +33,7 @@ import CanvasFrame from './editor/CanvasFrame.jsx';
 import FluidSection from './editor/fluid/FluidSection.jsx';
 import BlockPicker from './editor/BlockPicker.jsx';
 import { ChromeDataContext } from '../../site/ChromeBlocks.jsx';
-import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
+import { resolveSiteTokens, siteThemeStyle, useSiteFonts, normalizeHex } from '../../site/siteTheme';
 import {
   BLOCK_TYPES, createBlock, createSection,
   autoStackFluid, isTypingTarget, isTextEntryTarget,
@@ -45,7 +45,7 @@ import useSiteColorPresets from './useSiteColorPresets.js';
 
 const blockLabel = (type) => BLOCK_TYPES.find((b) => b.id === type)?.name || type;
 
-export default function ChromeEditor({ chrome, sections, onChange, pageData, breakpoint = 'desktop', styles, toast }) {
+export default function ChromeEditor({ chrome, sections, onChange, pageData, breakpoint = 'desktop', styles, onStyleChange, toast }) {
   const [selectedBlockIds, setSelectedBlockIds] = useState(() => new Set());
   const [selectedSection, setSelectedSection] = useState(null);
   const [hoveredSection, setHoveredSection] = useState(null);
@@ -470,6 +470,31 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
               <label className="block"><span className="field-label">Padding bottom</span>
                 {numInput(selSectionObj.paddingBottom, (v) => updateSection(selectedSection, { paddingBottom: v }), '0')}</label>
             </div>
+
+            {/* Bar colors tint the chrome element itself — blocks have their
+                own Background/Text controls above when selected. The seeded
+                hsl(var(--x)) values read as "default" (empty swatch). */}
+            {onStyleChange && (
+              <div className="pt-3 border-t border-border space-y-3">
+                <span className="field-label">{chrome === 'header' ? 'Header bar' : 'Footer bar'}</span>
+                <ColorPicker
+                  label="Bar background"
+                  value={/var\(/.test(styles?.backgroundColor || '') ? '' : styles?.backgroundColor || ''}
+                  empty={/var\(/.test(styles?.backgroundColor || '') || !styles?.backgroundColor}
+                  fallback={chrome === 'header' ? '#fffefa' : normalizeHex(siteTokens.colors.background)}
+                  presets={presets}
+                  onChange={(v) => onStyleChange({ backgroundColor: v })}
+                />
+                <ColorPicker
+                  label="Bar text"
+                  value={/var\(/.test(styles?.textColor || '') ? '' : styles?.textColor || ''}
+                  empty={/var\(/.test(styles?.textColor || '') || !styles?.textColor}
+                  fallback={chrome === 'header' ? normalizeHex(siteTokens.colors.text) : normalizeHex(siteTokens.colors.muted)}
+                  presets={presets}
+                  onChange={(v) => onStyleChange({ textColor: v })}
+                />
+              </div>
+            )}
           </div>
         )}
 
