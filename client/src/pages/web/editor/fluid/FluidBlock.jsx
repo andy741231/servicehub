@@ -466,7 +466,7 @@ export default function FluidBlock({
           onDragStop={handleDragStop}
           onResizeStart={handleResizeStart}
           onResizeStop={handleResizeStop}
-          enableResizing={!isEditing && {
+          enableResizing={(selected && !isEditing) && {
             top: true, right: true, bottom: true, left: true,
             topLeft: true, topRight: true, bottomLeft: true, bottomRight: true,
           }}
@@ -488,7 +488,7 @@ export default function FluidBlock({
             zIndex: (fluid.zIndex ?? 0) + 100,
             cursor: selected ? 'default' : 'grab',
             background: 'transparent',
-            border: (selected && !isEditing) ? 'none' : '1px dashed rgba(99,102,241,0.2)',
+            border: 'none',
             borderRadius: '4px',
             boxSizing: 'border-box',
             pointerEvents: isEditing ? 'none' : (selected ? 'none' : 'auto'),

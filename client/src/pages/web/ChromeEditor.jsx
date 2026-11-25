@@ -54,6 +54,15 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
   const [blockClip, setBlockClip] = useState(null);
   const [styleClip, setStyleClip] = useState(null);
   const [canvasDoc, setCanvasDoc] = useState(null);
+  // Desktop canvas lays out at the window's width (what a visitor with this
+  // window sees) and scales down when the inspector takes room — same rule
+  // the Web Editor uses, so header/footer breakpoints match real pages.
+  const [windowWidth, setWindowWidth] = useState(() => document.documentElement.clientWidth);
+  useEffect(() => {
+    const onResize = () => setWindowWidth(document.documentElement.clientWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const siteTokens = useMemo(() => resolveSiteTokens(pageData.siteStyle), [pageData.siteStyle]);
   useSiteFonts(siteTokens, !!pageData.siteStyle);
@@ -383,6 +392,7 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
       <div className="flex-1 min-w-0 px-1">
         <CanvasFrame
           width={isMobile ? 375 : breakpoint === 'tablet' ? 768 : '100%'}
+          layoutWidth={isMobile || breakpoint === 'tablet' ? undefined : windowWidth}
           // Chrome is short — a tall white floor under an 82px bar reads like
           // page content. Keep just enough room for hover chrome.
           minHeight={chrome === 'header' ? '150px' : '400px'}

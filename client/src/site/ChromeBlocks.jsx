@@ -247,7 +247,7 @@ export function ChromeTextBlock({ c, cc = '', sStyle }) {
       path="content"
       value={c?.content}
       multiline
-      className={`${size} ${cc}`}
+      className={`${size} break-words ${cc}`}
       style={{ textAlign: c?.align || undefined, ...sStyle }}
       placeholder="Text…"
     />
