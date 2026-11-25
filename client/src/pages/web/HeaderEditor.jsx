@@ -137,6 +137,15 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
   const [active, setActive] = useState(null);
   const [canvasBusy, setCanvasBusy] = useState(false); // a dialog is open inside the canvas
   const wrapRef = useRef(null);
+  // Desktop canvas lays out at the window's width and scales down when space
+  // is tight (same rule as the Web Editor / footer) — the nav keeps its
+  // desktop layout instead of collapsing to the hamburger on small windows.
+  const [windowWidth, setWindowWidth] = useState(() => document.documentElement.clientWidth);
+  useEffect(() => {
+    const onResize = () => setWindowWidth(document.documentElement.clientWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const siteTokens = useMemo(() => resolveSiteTokens(pageData.siteStyle), [pageData.siteStyle]);
   useSiteFonts(siteTokens, !!pageData.siteStyle);
 
@@ -385,14 +394,25 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
   // ── Overlay geometry ─────────────────────────────────────────────────────
   // Element rects are iframe-viewport coords; convert to offsets inside
   // wrapRef so chips/popovers can render in the admin document (no clipping).
+  // When the canvas is scaled down (layoutWidth), internal coordinates are
+  // unscaled layout px — multiply by the canvas scale to land where the
+  // element is actually painted.
   const wrapRect = wrapRef.current?.getBoundingClientRect();
   const iframeEl = wrapRef.current?.querySelector('iframe');
   const iframeRect = iframeEl?.getBoundingClientRect();
+  const canvasScale = parseFloat(iframeEl?.dataset.canvasScale || '1') || 1;
   const off = iframeRect && wrapRect
     ? { top: iframeRect.top - wrapRect.top, left: iframeRect.left - wrapRect.left }
     : null;
 
-  const activeRect = active ? elFor(active)?.getBoundingClientRect() : null;
+  const rawRect = active ? elFor(active)?.getBoundingClientRect() : null;
+  const activeRect = rawRect ? {
+    top: rawRect.top * canvasScale,
+    bottom: rawRect.bottom * canvasScale,
+    left: rawRect.left * canvasScale,
+    width: rawRect.width * canvasScale,
+    height: rawRect.height * canvasScale,
+  } : null;
   // Zero-size rect = hidden region (e.g. the nav under the mobile hamburger)
   // — no popover.
   const activeVisible = !!(off && activeRect && activeRect.width > 0 && activeRect.height > 0);
@@ -413,6 +433,7 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
     <div ref={wrapRef} className="relative">
       <CanvasFrame
         width={isMobile ? 375 : breakpoint === 'tablet' ? 768 : '100%'}
+        layoutWidth={isMobile || breakpoint === 'tablet' ? undefined : windowWidth}
         // Only grows while a dialog renders inside the canvas (the CTA
         // link-URL popover) — admin-doc popovers need no extra room.
         minHeight={canvasBusy ? '360px' : '110px'}
