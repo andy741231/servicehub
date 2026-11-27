@@ -58,6 +58,15 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, on
   }, [mountNode, scale]);
 
   useEffect(() => {
+    const docEl = mountNode?.ownerDocument.documentElement;
+    if (!docEl) return undefined;
+    const setCanvasVh = () => docEl.style.setProperty('--canvas-vh', `${window.innerHeight / 100}px`);
+    setCanvasVh();
+    window.addEventListener('resize', setCanvasVh);
+    return () => window.removeEventListener('resize', setCanvasVh);
+  }, [mountNode]);
+
+  useEffect(() => {
     const iframe = iframeRef.current;
     if (!iframe) return undefined;
     let cleanup = () => {};

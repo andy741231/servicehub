@@ -6,12 +6,42 @@
  *
  */
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowDown, Trash2, Upload, Loader2, Images } from 'lucide-react';
+import { ArrowUp, ArrowDown, Trash2, Upload, Loader2, Images, Plus, ChevronDown, ChevronRight } from 'lucide-react';
 import api from '../../../utils/api';
 import { blockCatalogEntry } from './editorUtils';
 import AssetLibrary from './AssetLibrary';
+import ColorPicker from '../../../components/ColorPicker';
+import IconPicker from './IconPicker';
+import FocalPointPicker from './FocalPointPicker';
 
 const BUTTON_VARIANTS = [['gold', 'Gold'], ['outline', 'Outline'], ['default', 'Navy']];
+const ALIGN_OPTIONS = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
+const CARD_EFFECTS = [['lily', 'Lily'], ['sadie', 'Sadie'], ['layla', 'Layla'], ['oscar', 'Oscar'], ['ruby', 'Ruby'], ['honey', 'Honey'], ['zoe', 'Zoe'], ['apollo', 'Apollo']];
+const IMAGE_RATIOS = [['16-9', 'Wide 16:9'], ['4-3', 'Landscape 4:3'], ['1-1', 'Square'], ['3-4', 'Portrait 3:4']];
+const featureItemFields = [
+  { key: 'imageUrl', label: 'Image', type: 'image', showWhenItem: (c) => c.cardType !== 'icon' },
+  { key: 'imageAlt', label: 'Image alt text', type: 'text', showWhenItem: (c) => c.cardType !== 'icon' },
+  { key: 'positionX', label: 'Focal point', type: 'focalPoint', xKey: 'positionX', yKey: 'positionY', imageKey: 'imageUrl', showWhenItem: (c) => c.cardType !== 'icon' },
+  { key: 'icon', label: 'Icon', type: 'icon', showWhenItem: (c) => c.cardType === 'icon' },
+  { key: 'url', label: 'Card URL', type: 'text', placeholder: '/visit or https://…' },
+  { key: 'ctaStyle', label: 'CTA style', type: 'select', options: [['text', 'Text link'], ['button', 'Button']] },
+  { key: 'cardBg', label: 'Card background', type: 'color' },
+  { key: 'cardText', label: 'Card text', type: 'color' },
+  { key: 'accentColor', label: 'Accent', type: 'color' },
+  { key: 'iconColor', label: 'Icon color', type: 'color', showWhenItem: (c) => c.cardType === 'icon' },
+  { key: 'iconBg', label: 'Icon background', type: 'color', showWhenItem: (c) => c.cardType === 'icon' },
+];
+const slideItemFields = [
+  { key: 'alt', label: 'Image alt text (blank = the title)' },
+  { key: 'scale', label: 'Scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
+  { key: 'positionX', label: 'Focal point', type: 'focalPoint', xKey: 'positionX', yKey: 'positionY', imageKey: 'image' },
+  { key: 'mobileImage', label: 'Mobile image (optional)', type: 'image' },
+  { key: 'mobileScale', label: 'Mobile scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
+  { key: 'mobilePositionX', label: 'Mobile focal point', type: 'focalPoint', xKey: 'mobilePositionX', yKey: 'mobilePositionY', imageKey: 'mobileImage' },
+  { key: 'contentAlign', label: 'Text alignment', type: 'select', options: ALIGN_OPTIONS },
+  { key: 'buttonLink', label: 'Button link', type: 'text', placeholder: '/visit' },
+  { key: 'buttonVariant', label: 'Button style', type: 'select', options: BUTTON_VARIANTS },
+];
 
 const SOCIAL_NAMES = { facebook: 'Facebook', instagram: 'Instagram', youtube: 'YouTube', x: 'X (Twitter)', linkedin: 'LinkedIn', tiktok: 'TikTok', email: 'Email', website: 'Website' };
 // Blocks with nothing to set here, and what to do instead.
@@ -42,13 +72,90 @@ export const BLOCK_SETTINGS = {
     { key: 'align', label: 'Alignment', type: 'select', options: [['center', 'Center'], ['left', 'Left'], ['right', 'Right']] },
   ],
   carousel: [
-    { key: 'aspect', label: 'Shape', type: 'select', options: [['wide', 'Wide 16:9'], ['landscape', 'Landscape 4:3'], ['tall', 'Portrait 3:4'], ['fill', 'Fill the block']] },
-    { key: 'autoplay', label: 'Advance automatically (pauses on hover; off for people who prefer reduced motion)', type: 'checkbox' },
+    { key: 'heightMode', label: 'Height mode', type: 'select', options: [['aspect', 'Fixed shape'], ['vh', 'Viewport height']] },
+    { key: 'aspect', label: 'Shape', type: 'select', options: [['wide', 'Wide 16:9'], ['landscape', 'Landscape 4:3'], ['tall', 'Portrait 3:4'], ['fill', 'Fill the block']], showWhen: (c) => c.heightMode !== 'vh' },
+    { key: 'height', label: 'Height', type: 'range', min: 30, max: 100, step: 5, suffix: 'vh', showWhen: (c) => c.heightMode === 'vh' },
+    { key: 'transition', label: 'Transition', type: 'select', options: [['fade', 'Fade'], ['slide', 'Slide']] },
+    { key: 'loop', label: 'Loop back to the first slide', type: 'checkbox', default: true },
+    { key: 'pauseOnHover', label: 'Pause autoplay on hover/focus', type: 'checkbox', default: true },
+    { key: 'randomStart', label: 'Start on a random slide (public site only)', type: 'checkbox' },
+    { key: 'showArrows', label: 'Show arrows', type: 'checkbox', default: true },
+    { key: 'showDots', label: 'Show dots', type: 'checkbox', default: true },
+    { key: 'autoplay', label: 'Advance automatically (off for people who prefer reduced motion)', type: 'checkbox' },
     { key: 'interval', label: 'Seconds per slide', type: 'select', options: [['6', '6'], ['4', '4'], ['8', '8'], ['10', '10']] },
+    { key: 'globalScrim', label: 'Use a darkening scrim on every slide', type: 'checkbox' },
+    { key: 'globalScrimStops', label: 'Scrim', type: 'gradient', typeKey: 'globalScrimType', angleKey: 'globalScrimAngle', showWhen: (c) => c.globalScrim === true },
     {
       key: 'slides', label: 'Slides', type: 'list', summary: (sl, i) => stripTags(sl.title) || `Slide ${i + 1}`,
-      itemFields: [{ key: 'alt', label: 'Image alt text (blank = the title)' }],
+      itemFields: slideItemFields,
+      make: () => ({ image: '', title: 'New slide', text: '', positionX: 50, positionY: 50, scale: 100, mobileScale: 100, mobilePositionX: 50, mobilePositionY: 50, contentAlign: 'center' }),
     },
+  ],
+  'feature-cards': [
+    { key: 'cardType', label: 'Card type', type: 'select', options: [['content', 'Content'], ['hover', 'Hover reveal'], ['icon', 'Icon']] },
+    { key: 'layout', label: 'Layout', type: 'select', options: [['image-top', 'Image top'], ['overlay', 'Overlay'], ['horizontal', 'Horizontal'], ['text', 'Text only']], showWhen: (c) => c.cardType === 'content' },
+    { key: 'effect', label: 'Hover effect', type: 'select', options: CARD_EFFECTS, showWhen: (c) => c.cardType === 'hover' },
+    { key: 'imageRatio', label: 'Image ratio', type: 'select', options: IMAGE_RATIOS, showWhen: (c) => c.cardType !== 'icon' },
+    { key: 'columns', label: 'Columns', type: 'select', options: [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']] },
+    { key: 'headingLevel', label: 'Heading level', type: 'select', options: [['h2', 'H2'], ['h3', 'H3'], ['h4', 'H4']] },
+    { key: 'cardRadius', label: 'Corner radius', type: 'range', min: 0, max: 40, step: 2, suffix: 'px' },
+    { key: 'cardMaxWidth', label: 'Maximum card width (0 = automatic)', type: 'range', min: 0, max: 800, step: 10, suffix: 'px' },
+    { key: 'cardAlignment', label: 'Card alignment', type: 'select', options: ALIGN_OPTIONS, showWhen: (c) => Number(c.cardMaxWidth) > 0 },
+    { key: 'linkNewTab', label: 'Open card links in a new tab', type: 'checkbox' },
+    { key: 'cardBg', label: 'Card background', type: 'color', showWhen: (c) => c.cardType !== 'hover' },
+    { key: 'cardText', label: 'Card text', type: 'color', showWhen: (c) => c.cardType !== 'hover' },
+    { key: 'accentColor', label: 'Accent color', type: 'color' },
+    { key: 'overlayColor', label: 'Overlay color', type: 'color', showWhen: (c) => c.cardType !== 'icon' },
+    { key: 'overlayOpacity', label: 'Overlay opacity', type: 'range', min: 0, max: 100, step: 5, suffix: '%', showWhen: (c) => c.cardType !== 'icon' },
+    { key: 'iconStyle', label: 'Icon style', type: 'select', options: [['circle', 'Circle'], ['rounded', 'Rounded square'], ['plain', 'Plain']], showWhen: (c) => c.cardType === 'icon' },
+    { key: 'iconSize', label: 'Icon size', type: 'select', options: [['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']], showWhen: (c) => c.cardType === 'icon' },
+    { key: 'iconAlign', label: 'Icon alignment', type: 'select', options: ALIGN_OPTIONS, showWhen: (c) => c.cardType === 'icon' },
+    { key: 'textAlign', label: 'Text alignment', type: 'select', options: ALIGN_OPTIONS, showWhen: (c) => c.cardType === 'icon' },
+    { key: 'iconHover', label: 'Icon hover effect', type: 'select', options: [['none', 'None'], ['zoom', 'Zoom'], ['tilt', 'Tilt'], ['spin', 'Spin'], ['fill', 'Fill'], ['lift', 'Lift card']], showWhen: (c) => c.cardType === 'icon' },
+    { key: 'iconColor', label: 'Icon color', type: 'color', showWhen: (c) => c.cardType === 'icon' },
+    { key: 'iconBg', label: 'Icon background', type: 'color', showWhen: (c) => c.cardType === 'icon' },
+    { key: 'items', label: 'Cards', type: 'list', summary: (item, i) => stripTags(item.title) || `Card ${i + 1}`, itemFields: featureItemFields, make: () => ({ eyebrow: 'NEW', title: 'New card', text: 'Describe this card.', imageUrl: '', imageAlt: '', positionX: 50, positionY: 50, icon: 'star', url: '', buttonText: '', ctaStyle: 'text', cardBg: '', cardText: '', accentColor: '', iconColor: '', iconBg: '' }) },
+  ],
+  'parallax-hero': [
+    { key: 'mode', label: 'Mode', type: 'select', options: [['parallax', 'Parallax'], ['static', 'Static']] },
+    { key: 'parallaxMode', label: 'Motion source', type: 'select', options: [['scroll', 'Scroll'], ['mouse', 'Mouse']], showWhen: (c) => c.mode !== 'static' },
+    { key: 'height', label: 'Section height', type: 'range', min: 30, max: 100, step: 5, suffix: 'vh' },
+    { key: 'mobileIntensity', label: 'Mobile motion intensity', type: 'range', min: 0, max: 100, step: 5, suffix: '%' },
+    { key: 'contentAlign', label: 'Content alignment', type: 'select', options: ALIGN_OPTIONS },
+    { key: 'contentSpeed', label: 'Content speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static' },
+    { key: 'scrimStops', label: 'Scrim', type: 'gradient', typeKey: 'scrimType', angleKey: 'scrimAngle' },
+    { key: 'bgImageUrl', label: 'Background image', type: 'image' },
+    { key: 'bgScale', label: 'Background scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
+    { key: 'bgPositionX', label: 'Background focal point', type: 'focalPoint', xKey: 'bgPositionX', yKey: 'bgPositionY', imageKey: 'bgImageUrl' },
+    { key: 'bgSpeed', label: 'Background speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static' },
+    { key: 'bgMobileImageUrl', label: 'Mobile background image', type: 'image' },
+    { key: 'bgMobileScale', label: 'Mobile scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
+    { key: 'bgMobilePositionX', label: 'Mobile focal point', type: 'focalPoint', xKey: 'bgMobilePositionX', yKey: 'bgMobilePositionY', imageKey: 'bgMobileImageUrl' },
+    { key: 'midImageUrl', label: 'Middle layer image', type: 'image' },
+    { key: 'midScale', label: 'Middle scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
+    { key: 'midPositionX', label: 'Middle focal point', type: 'focalPoint', xKey: 'midPositionX', yKey: 'midPositionY', imageKey: 'midImageUrl' },
+    { key: 'midSpeed', label: 'Middle speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static' },
+    { key: 'fgImageUrl', label: 'Foreground image', type: 'image' },
+    { key: 'fgScale', label: 'Foreground scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
+    { key: 'fgPositionX', label: 'Foreground focal point', type: 'focalPoint', xKey: 'fgPositionX', yKey: 'fgPositionY', imageKey: 'fgImageUrl' },
+    { key: 'fgSpeed', label: 'Foreground speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static' },
+    { key: 'buttonVariant', label: 'Button style', type: 'select', options: BUTTON_VARIANTS },
+    { key: 'button2Variant', label: 'Second button style', type: 'select', options: BUTTON_VARIANTS },
+  ],
+  table: [
+    { key: 'theme', label: 'Theme', type: 'select', options: [['minimal', 'Minimal'], ['primary', 'Primary'], ['accent', 'Accent'], ['secondary', 'Secondary'], ['dark', 'Dark'], ['sand', 'Sand']] },
+    { key: 'headerBg', label: 'Header background', type: 'color' },
+    { key: 'headerText', label: 'Header text', type: 'color' },
+    { key: 'bodyBg', label: 'Body background', type: 'color' },
+    { key: 'bodyText', label: 'Body text', type: 'color' },
+    { key: 'striped', label: 'Stripe alternate rows', type: 'checkbox', default: true },
+    { key: 'bordered', label: 'Show full cell borders', type: 'checkbox' },
+    { key: 'colHeader', label: 'First column is a row header', type: 'checkbox' },
+    { key: 'mobileMode', label: 'Small screens', type: 'select', options: [['scroll', 'Scroll sideways'], ['stack', 'Stack rows as cards']] },
+    { key: 'minWidth', label: 'Minimum table width (0 = automatic)', type: 'range', min: 0, max: 1200, step: 20, suffix: 'px' },
+    { key: 'textAlign', label: 'Body text alignment', type: 'select', options: ALIGN_OPTIONS },
+    { key: 'headerAlign', label: 'Header alignment', type: 'select', options: [['', 'Inherit'], ...ALIGN_OPTIONS] },
+    { key: 'caption', label: 'Caption', type: 'text' },
   ],
   divider: [
     { key: 'style', label: 'Style', type: 'select', options: [['line', 'Line'], ['dots', 'Dots'], ['space', 'Empty space (spacer)']] },
@@ -255,7 +362,162 @@ export function ImageField({ label, value, onChange, kind = 'image' }) {
   );
 }
 
-function ListField({ field, items, onChange }) {
+/** Hex color setting using the shared picker; one undo step per committed change. */
+function SettingsColorField({ label, value, onCommit, presets }) {
+  const isHex = /^#[0-9a-f]{6}$/i.test(value || '');
+  const [draft, setDraft] = useState(null);
+  const draftRef = useRef(null);
+  const commitDraft = () => {
+    const d = draftRef.current;
+    draftRef.current = null;
+    setDraft(null);
+    if (d && d.toLowerCase() !== (value || '').toLowerCase()) onCommit(d);
+  };
+  return (
+    <div className="mt-1">
+      <div className="flex items-center gap-2">
+        <ColorPicker
+          value={draft || (isHex ? value : '#ffffff')}
+          empty={!draft && !isHex}
+          label={label}
+          allowAlpha={false}
+          presets={presets}
+          onChange={(v, meta) => {
+            if (meta?.preset) {
+              draftRef.current = null;
+              setDraft(null);
+              onCommit(v);
+            } else {
+              draftRef.current = v;
+              setDraft(v);
+            }
+          }}
+          onClose={commitDraft}
+        />
+        <input
+          className={`${inputCls} flex-1`}
+          value={value || ''}
+          placeholder="Default"
+          aria-label={label}
+          onChange={(e) => onCommit(e.target.value)}
+        />
+        {value && <button type="button" className="text-xs text-muted hover:text-text-base" onClick={() => onCommit(undefined)}>Reset</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Slider that previews live but commits once on pointer-up / blur. */
+function RangeField({ label, value, min = 0, max = 100, step = 1, suffix = '', onCommit }) {
+  const actual = value ?? min;
+  const [local, setLocal] = useState(actual);
+  useEffect(() => { setLocal(actual); }, [actual]);
+  const commit = () => { if (Number(local) !== Number(actual)) onCommit(Number(local)); };
+  return (
+    <div className="mt-1">
+      <div className="flex items-center gap-2">
+        <input
+          type="range"
+          className="flex-1 accent-primary"
+          min={min}
+          max={max}
+          step={step}
+          value={local}
+          aria-label={label}
+          onChange={(e) => setLocal(e.target.value)}
+          onPointerUp={commit}
+          onBlur={commit}
+          onKeyUp={(e) => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) commit(); }}
+        />
+        <span className="w-16 text-right text-xs text-muted tabular-nums">{local}{suffix}</span>
+      </div>
+    </div>
+  );
+}
+
+const SCRIM_PRESETS = {
+  none: [],
+  soft: [{ color: '#000000', opacity: 0, position: 0 }, { color: '#000000', opacity: 35, position: 100 }],
+  dark: [{ color: '#000000', opacity: 15, position: 0 }, { color: '#000000', opacity: 70, position: 100 }],
+  left: [{ color: '#000000', opacity: 70, position: 0 }, { color: '#000000', opacity: 0, position: 100 }],
+  full: [{ color: '#000000', opacity: 55, position: 0 }, { color: '#000000', opacity: 55, position: 100 }],
+};
+
+function GradientField({ field, content, onUpdateContent, presets }) {
+  const stops = Array.isArray(content[field.key]) ? content[field.key] : [];
+  const typeKey = field.typeKey || 'scrimType';
+  const angleKey = field.angleKey || 'scrimAngle';
+  const updateStops = (next) => onUpdateContent({ [field.key]: next });
+  const updateStop = (i, patch) => updateStops(stops.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const preset = (name) => {
+    const angle = name === 'left' ? 90 : 180;
+    onUpdateContent({ [field.key]: SCRIM_PRESETS[name].map((s) => ({ ...s })), [angleKey]: angle, [typeKey]: 'linear' });
+  };
+  return (
+    <div className="mt-1 space-y-2 rounded-md border border-border p-2">
+      <div className="flex flex-wrap gap-1">
+        {[['none', 'None'], ['soft', 'Soft bottom'], ['dark', 'Dark bottom'], ['left', 'Left fade'], ['full', 'Full dark']].map(([id, label]) => (
+          <button key={id} type="button" className="px-2 py-1 text-[11px] rounded border border-border hover:bg-surface-raised" onClick={() => preset(id)}>{label}</button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs text-muted">Type
+          <select className={`${inputCls} mt-0.5`} value={content[typeKey] || 'linear'} onChange={(e) => onUpdateContent({ [typeKey]: e.target.value })}>
+            <option value="linear">Linear</option><option value="radial">Radial</option>
+          </select>
+        </label>
+        <label className="text-xs text-muted">Angle
+          <input className={`${inputCls} mt-0.5`} type="number" min="0" max="360" value={content[angleKey] ?? 180} disabled={(content[typeKey] || 'linear') === 'radial'} onChange={(e) => onUpdateContent({ [angleKey]: Number(e.target.value) })} />
+        </label>
+      </div>
+      {stops.map((stop, i) => (
+        <div key={i} className="grid grid-cols-[auto_1fr_1fr_auto] items-end gap-2 border-t border-border-soft pt-2">
+          <SettingsColorField label={`Stop ${i + 1}`} value={stop.color} presets={presets} onCommit={(v) => updateStop(i, { color: v || '#000000' })} />
+          <label className="text-[11px] text-muted">Opacity %
+            <input className={`${inputCls} mt-0.5`} type="number" min="0" max="100" value={stop.opacity ?? 0} onChange={(e) => updateStop(i, { opacity: Number(e.target.value) })} />
+          </label>
+          <label className="text-[11px] text-muted">Position %
+            <input className={`${inputCls} mt-0.5`} type="number" min="0" max="100" value={stop.position ?? 0} onChange={(e) => updateStop(i, { position: Number(e.target.value) })} />
+          </label>
+          <button type="button" className="w-8 h-8 flex items-center justify-center rounded hover:bg-danger-light text-danger disabled:opacity-30" disabled={stops.length <= 2} onClick={() => updateStops(stops.filter((_, j) => j !== i))} aria-label="Remove stop"><Trash2 className="w-3.5 h-3.5" /></button>
+        </div>
+      ))}
+      {stops.length < 3 && <button type="button" className="text-xs text-primary hover:underline" onClick={() => updateStops([...stops, { color: '#000000', opacity: 50, position: 100 }])}>+ Add stop</button>}
+    </div>
+  );
+}
+
+function ItemFieldControl({ f, item, update, presets, rootContent }) {
+  if (f.showWhenItem && !f.showWhenItem(rootContent, item)) return null;
+  if (f.type === 'image') return <ImageField key={f.key} label={f.label} value={item[f.key]} onChange={(v) => update(f.key, v)} />;
+  if (f.type === 'color') return <div key={f.key} className="mt-1.5"><div className="text-xs text-muted">{f.label}</div><SettingsColorField label={f.label} value={item[f.key]} presets={presets} onCommit={(v) => update(f.key, v)} /></div>;
+  if (f.type === 'range') return <div key={f.key} className="mt-1.5"><div className="text-xs text-muted">{f.label}</div><RangeField label={f.label} value={item[f.key] ?? f.min} min={f.min} max={f.max} step={f.step} suffix={f.suffix} onCommit={(v) => update(f.key, v)} /></div>;
+  if (f.type === 'focalPoint') {
+    return <div key={f.key} className="mt-1.5"><div className="text-xs text-muted">{f.label}</div><FocalPointPicker x={item[f.xKey || 'positionX'] ?? 50} y={item[f.yKey || 'positionY'] ?? 50} imageUrl={item[f.imageKey || 'imageUrl'] || item.image || item.imageUrl} onChange={(p) => update(f.xKey || 'positionX', p.x, { [f.yKey || 'positionY']: p.y })} /></div>;
+  }
+  if (f.type === 'icon') return <div key={f.key} className="mt-1.5"><div className="text-xs text-muted">{f.label}</div><IconPicker value={item[f.key]} onChange={(v) => update(f.key, v)} label={f.label} /></div>;
+  if (f.type === 'select') {
+    return (
+      <label key={f.key} className="block mt-1.5 text-xs text-muted">{f.label}
+        <select className={`${inputCls} mt-0.5`} value={item[f.key] || f.options[0][0]} onChange={(e) => update(f.key, e.target.value)}>
+          {f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </label>
+    );
+  }
+  if (f.type === 'checkbox') {
+    return <label key={f.key} className="flex items-center gap-2 mt-2 text-xs text-muted"><input type="checkbox" checked={item[f.key] === true} onChange={(e) => update(f.key, e.target.checked)} />{f.label}</label>;
+  }
+  return (
+    <label key={f.key} className="block mt-1.5 text-xs text-muted">{f.label}
+      <input className={`${inputCls} mt-0.5`} value={item[f.key] || ''} placeholder={f.placeholder} onChange={(e) => update(f.key, e.target.value)} />
+    </label>
+  );
+}
+
+function ListField({ field, items, onChange, presets, rootContent }) {
+  const collapsible = (field.itemFields?.length || 0) > 2;
+  const [expanded, setExpanded] = useState(0);
   const move = (i, d) => {
     const j = i + d;
     if (j < 0 || j >= items.length) return;
@@ -263,41 +525,40 @@ function ListField({ field, items, onChange }) {
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
   };
+  const updateItem = (i, key, value, extra) => {
+    onChange(items.map((it, j) => (j === i ? { ...it, [key]: value, ...(extra || {}) } : it)));
+  };
   return (
     <div>
-      <div className="text-xs font-medium text-muted mb-1.5">{field.label}</div>
-      {items.length === 0 && <p className="text-xs text-subtle italic">None yet — use “+ Add” on the block.</p>}
+      <div className="flex items-center justify-between mb-1.5">
+        <div className="text-xs font-medium text-muted">{field.label}</div>
+        {field.make && (
+          <button type="button" className="text-xs text-primary hover:underline" onClick={() => { onChange([...items, field.make()]); setExpanded(items.length); }}>+ Add</button>
+        )}
+      </div>
+      {items.length === 0 && <p className="text-xs text-subtle italic">None yet — use “+ Add” on the block or above.</p>}
       <ul className="space-y-1.5">
-        {items.map((item, i) => (
-          <li key={i} className="border border-border rounded-md p-2">
-            <div className="flex items-center gap-1">
-              <span className="flex-1 text-sm text-text-base truncate" title={field.summary(item, i)}>{field.summary(item, i) || `Item ${i + 1}`}</span>
-              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-raised disabled:opacity-30" aria-label="Move up" title="Move up"><ArrowUp className="w-3.5 h-3.5" /></button>
-              <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} className="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-raised disabled:opacity-30" aria-label="Move down" title="Move down"><ArrowDown className="w-3.5 h-3.5" /></button>
-              <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="w-8 h-8 flex items-center justify-center rounded hover:bg-danger-light text-danger" aria-label="Remove item" title="Remove item"><Trash2 className="w-3.5 h-3.5" /></button>
-            </div>
-            {field.itemFields?.map((f) => (
-              <label key={f.key} className="block mt-1.5 text-xs text-muted">{f.label}
-                {f.type === 'select' ? (
-                  <select
-                    className={`${inputCls} mt-0.5`}
-                    value={item[f.key] || f.options[0][0]}
-                    onChange={(e) => onChange(items.map((it, j) => (j === i ? { ...it, [f.key]: e.target.value } : it)))}
-                  >
-                    {f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                ) : (
-                  <input
-                    className={`${inputCls} mt-0.5`}
-                    value={item[f.key] || ''}
-                    placeholder={f.placeholder}
-                    onChange={(e) => onChange(items.map((it, j) => (j === i ? { ...it, [f.key]: e.target.value } : it)))}
-                  />
+        {items.map((item, i) => {
+          const open = !collapsible || expanded === i;
+          return (
+            <li key={i} className="border border-border rounded-md p-2">
+              <div className="flex items-center gap-1">
+                {collapsible && (
+                  <button type="button" onClick={() => setExpanded(open ? -1 : i)} className="w-7 h-8 flex items-center justify-center rounded hover:bg-surface-raised" aria-label={open ? 'Collapse item' : 'Expand item'}>
+                    {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  </button>
                 )}
-              </label>
-            ))}
-          </li>
-        ))}
+                <span className="flex-1 text-sm text-text-base truncate" title={field.summary(item, i)}>{field.summary(item, i) || `Item ${i + 1}`}</span>
+                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-raised disabled:opacity-30" aria-label="Move up" title="Move up"><ArrowUp className="w-3.5 h-3.5" /></button>
+                <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} className="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-raised disabled:opacity-30" aria-label="Move down" title="Move down"><ArrowDown className="w-3.5 h-3.5" /></button>
+                <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="w-8 h-8 flex items-center justify-center rounded hover:bg-danger-light text-danger" aria-label="Remove item" title="Remove item"><Trash2 className="w-3.5 h-3.5" /></button>
+              </div>
+              {open && field.itemFields?.map((f) => (
+                <ItemFieldControl key={f.key} f={f} item={item} presets={presets} rootContent={rootContent} update={(key, value, extra) => updateItem(i, key, value, extra)} />
+              ))}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -351,7 +612,7 @@ export const blockTypeLabel = (type) => {
 };
 
 /** The settings form for one block (labels wrap their inputs). */
-export function BlockContentSettings({ block, onUpdateContent }) {
+export function BlockContentSettings({ block, onUpdateContent, presets }) {
   const fields = BLOCK_SETTINGS[block.type] || [];
   const c = block.content || {};
   const set = (key, value) => onUpdateContent({ [key]: value });
@@ -363,6 +624,14 @@ export function BlockContentSettings({ block, onUpdateContent }) {
     <div className="space-y-3">
       <p className="text-xs text-subtle">Text, images and button labels are edited directly on the block.</p>
       {fields.map((f) => {
+        if (f.showWhen && !f.showWhen(c)) return null;
+        if (f.type === 'color') return <div key={f.key}><div className="text-xs font-medium text-muted">{f.label}</div><SettingsColorField label={f.label} value={c[f.key]} presets={presets} onCommit={(v) => set(f.key, v)} /></div>;
+        if (f.type === 'range') return <div key={f.key}><div className="text-xs font-medium text-muted">{f.label}</div><RangeField label={f.label} value={c[f.key] ?? f.default ?? f.min} min={f.min} max={f.max} step={f.step} suffix={f.suffix} onCommit={(v) => set(f.key, v)} /></div>;
+        if (f.type === 'focalPoint') {
+          return <div key={f.key}><div className="text-xs font-medium text-muted">{f.label}</div><FocalPointPicker x={c[f.xKey || 'positionX'] ?? 50} y={c[f.yKey || 'positionY'] ?? 50} imageUrl={c[f.imageKey || 'imageUrl']} onChange={(p) => onUpdateContent({ [f.xKey || 'positionX']: p.x, [f.yKey || 'positionY']: p.y })} /></div>;
+        }
+        if (f.type === 'icon') return <div key={f.key}><div className="text-xs font-medium text-muted">{f.label}</div><IconPicker value={c[f.key]} onChange={(v) => set(f.key, v)} label={f.label} /></div>;
+        if (f.type === 'gradient') return <div key={f.key}><div className="text-xs font-medium text-muted">{f.label}</div><GradientField field={f} content={c} onUpdateContent={onUpdateContent} presets={presets} /></div>;
         if (f.type === 'image') return <ImageField key={f.key} label={f.label} value={c[f.key]} onChange={(v) => set(f.key, v)} />;
         if (f.type === 'media') return <ImageField key={f.key} kind={f.kind} label={f.label} value={c[f.key]} onChange={(v) => set(f.key, v)} />;
         if (f.type === 'code') {
@@ -379,11 +648,11 @@ export function BlockContentSettings({ block, onUpdateContent }) {
             </label>
           );
         }
-        if (f.type === 'list') return <ListField key={f.key} field={f} items={c[f.key] || []} onChange={(v) => set(f.key, v)} />;
+        if (f.type === 'list') return <ListField key={f.key} field={f} items={c[f.key] || []} onChange={(v) => set(f.key, v)} presets={presets} rootContent={c} />;
         if (f.type === 'checkbox') {
           return (
             <label key={f.key} className="flex items-center gap-2 text-sm text-text-base">
-              <input type="checkbox" checked={c[f.key] === true} onChange={(e) => set(f.key, e.target.checked)} />
+              <input type="checkbox" checked={(c[f.key] ?? f.default) === true} onChange={(e) => set(f.key, e.target.checked)} />
               {f.label}
             </label>
           );

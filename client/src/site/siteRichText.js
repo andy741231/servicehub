@@ -69,3 +69,75 @@ export const resolveUrl = (url) => {
   if (url.startsWith('/')) return url;
   return `/uploads/${url}`;
 };
+
+/** Safe user-supplied URL (links and media). Returns the trimmed URL or ''. */
+export const isSafeUrl = (raw) => {
+  const url = String(raw || '').trim();
+  if (!url) return '';
+  if (/^(javascript|data|vbscript):/i.test(url)) return '';
+  if (url.startsWith('/') || url.startsWith('#')) return url;
+  if (/^(https?:|mailto:|tel:)/i.test(url)) return url;
+  return url.includes(':') ? '' : url;
+};
+
+const TABLE_CELL_SANITIZE_OPTS = {
+  ALLOWED_TAGS: ['table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col', 'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'strike', 'del', 'ins', 'sub', 'sup', 'small', 'mark', 'a', 'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'img', 'span', 'div'],
+  ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'src', 'alt', 'class', 'style', 'colspan', 'rowspan', 'scope'],
+};
+
+const TABLE_TAG_RE = /<\/?table\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+
+/** Deepest table nesting in HTML: 0 none, 1 flat table, 2 table-in-table. */
+const maxTableDepth = (html) => {
+  let depth = 0;
+  let max = 0;
+  TABLE_TAG_RE.lastIndex = 0;
+  let m;
+  while ((m = TABLE_TAG_RE.exec(html || ''))) {
+    if (/^<\//.test(m[0])) depth = Math.max(0, depth - 1);
+    else {
+      depth += 1;
+      max = Math.max(max, depth);
+    }
+  }
+  return max;
+};
+
+/** True when any table contains another table (unsupported beyond one level). */
+export const hasNestedTableInTable = (html) => maxTableDepth(html) > 1;
+
+/**
+ * Sanitize structured table-cell HTML and give each top-level inner table its
+ * scroll wrapper + display class. Nested tables inside those tables are not
+ * wrapped (and are rejected by the cell editor before Apply).
+ */
+export const renderTableCellHtml = (value) => {
+  let html = DOMPurify.sanitize(value || '', TABLE_CELL_SANITIZE_OPTS);
+  if (!html) return '';
+  const doc = document.implementation.createHTMLDocument('');
+  doc.body.innerHTML = html;
+  doc.body.querySelectorAll('[href], [src]').forEach((el) => {
+    ['href', 'src'].forEach((attr) => {
+      const raw = el.getAttribute(attr);
+      if (raw == null) return;
+      const safe = isSafeUrl(raw);
+      if (safe) el.setAttribute(attr, safe);
+      else el.removeAttribute(attr);
+    });
+  });
+  doc.body.querySelectorAll('a[target="_blank"]').forEach((a) => a.setAttribute('rel', 'noopener noreferrer'));
+  // Work outward-in so a table already inside an illegal deeper table does
+  // not receive the outer-table treatment; the editor blocks that content.
+  Array.from(doc.body.querySelectorAll('table')).forEach((table) => {
+    if (table.parentElement?.closest('table')) return;
+    const cls = table.getAttribute('class') || '';
+    if (!/(^|\s)rcmi-cell-table(\s|$)/.test(cls)) table.setAttribute('class', `${cls} rcmi-cell-table`.trim());
+    if (table.parentElement?.classList?.contains('rcmi-cell-table-scroll')) return;
+    const wrap = doc.createElement('div');
+    wrap.setAttribute('class', 'rcmi-cell-table-scroll');
+    wrap.setAttribute('tabindex', '0');
+    table.parentNode.insertBefore(wrap, table);
+    wrap.appendChild(table);
+  });
+  return doc.body.innerHTML;
+};

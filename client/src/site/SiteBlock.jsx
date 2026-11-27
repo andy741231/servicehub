@@ -12,6 +12,9 @@ import { SiteEditContext, useSiteEdit, Text, Image, Link, ListAdd } from './fiel
 import { rt, renderRichText, buttonClass, resolveUrl } from './siteRichText';
 import FormEmbed from './FormEmbed';
 import Carousel from './Carousel';
+import FeatureCards from './FeatureCards';
+import ParallaxHero from './ParallaxHero';
+import DataTable from './DataTable';
 import { Spacer, Accordion, Embed, Audio, SocialLinks, FormBlock } from './NewBlocks';
 import { NavBlock, LogoBlock, LinkListBlock, ChromeTextBlock } from './ChromeBlocks';
 
@@ -170,6 +173,9 @@ export default function SiteBlock({ block }) {
     }
 
     case 'carousel': return <Carousel c={c} cc={cc} sStyle={sStyle} edit={edit} />;
+    case 'feature-cards': return <FeatureCards c={c} cc={cc} sStyle={sStyle} edit={edit} />;
+    case 'parallax-hero': return <ParallaxHero c={c} cc={cc} sStyle={sStyle} edit={edit} />;
+    case 'table': return <DataTable c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'spacer': return <Spacer cc={cc} sStyle={sStyle} edit={edit} />;
     case 'accordion': return <Accordion c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'embed': return <Embed c={c} cc={cc} sStyle={sStyle} edit={edit} />;

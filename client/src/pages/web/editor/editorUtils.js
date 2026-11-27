@@ -2,7 +2,7 @@ import {
   AlignLeft, Star, Hand, Quote, Award, LayoutList, Clock, CalendarDays,
   MapPin, Images, Sparkles, MessageSquare, Mail, Video, Image as ImageIcon, MousePointerClick, SeparatorHorizontal, GalleryHorizontal,
   ListCollapse, Code, Music, Share2, MoveVertical, ClipboardList,
-  Shapes, LayoutGrid, Users, FileInput, Globe, PanelTop, Stamp, Link2, Type
+  Shapes, LayoutGrid, Users, FileInput, Globe, PanelTop, Stamp, Link2, Type, Table2
 } from 'lucide-react';
 
 /**
@@ -35,6 +35,8 @@ export const BLOCK_TYPES = [
   { id: 'divider',      name: 'Divider',      Icon: SeparatorHorizontal, category: 'Basics',     rows: 1, description: 'A line between blocks', keywords: 'separator rule line hr dots' },
   { id: 'spacer',       name: 'Spacer',       Icon: MoveVertical,  category: 'Basics',           rows: 1, description: 'Empty vertical space', keywords: 'space gap blank whitespace padding' },
   { id: 'hero',         name: 'Hero',         Icon: Sparkles,      category: 'Basics',           rows: 6, description: 'Large headline with a subtitle', keywords: 'banner header title welcome' },
+  { id: 'parallax-hero', name: 'Parallax hero', Icon: Sparkles,    category: 'Basics',           rows: 7, description: 'Layered full-width hero with depth', keywords: 'hero parallax banner layers scroll mouse full bleed' },
+  { id: 'table',        name: 'Table',        Icon: Table2,        category: 'Basics',           rows: 5, description: 'Rows, columns, merges and rich cells', keywords: 'table data grid schedule comparison matrix rows columns nested' },
   { id: 'intro',        name: 'Introduction', Icon: Hand,          category: 'Basics',           rows: 5, description: 'Colored band with a title and button', keywords: 'call to action cta button' },
   { id: 'quote',        name: 'Quote',        Icon: Quote,         category: 'Basics',           rows: 3, description: 'Large pull quote', keywords: 'testimonial citation' },
   { id: 'gallery',      name: 'Gallery',      Icon: Images,        category: 'Media',            rows: 6, description: 'Grid of images with captions', keywords: 'photos images pictures logos' },
@@ -43,6 +45,7 @@ export const BLOCK_TYPES = [
   { id: 'audio',        name: 'Audio',        Icon: Music,         category: 'Media',            rows: 2, description: 'Sermon recording or podcast player', keywords: 'sermon podcast mp3 sound recording listen' },
   { id: 'trust-bar',    name: 'Trust bar',    Icon: Award,         category: 'Lists & features', rows: 2, description: 'Short numbered proof points', keywords: 'stats numbers points' },
   { id: 'features',     name: 'Features',     Icon: Star,          category: 'Lists & features', rows: 7, description: 'Cards with an icon or number', keywords: 'cards grid services ministries' },
+  { id: 'feature-cards', name: 'Feature cards', Icon: LayoutGrid,  category: 'Lists & features', rows: 7, description: 'Content, hover-reveal or icon cards', keywords: 'cards grid hover icon overlay features codrops' },
   { id: 'highlights',   name: 'Highlights',   Icon: LayoutList,    category: 'Lists & features', rows: 7, description: 'Image cards with a button', keywords: 'cards images programs' },
   { id: 'testimonials', name: 'Testimonials', Icon: MessageSquare, category: 'Lists & features', rows: 5, description: 'What people say', keywords: 'quotes reviews stories' },
   { id: 'accordion',    name: 'Accordion',    Icon: ListCollapse,  category: 'Lists & features', rows: 5, description: 'Questions that open to show answers', keywords: 'faq questions answers collapse expand toggle' },
@@ -82,6 +85,11 @@ export const DEFAULT_SECTION = {
   backgroundColor: null,
 };
 
+const featureCardItem = (eyebrow, title, text, icon) => ({
+  eyebrow, title, text, imageUrl: '', imageAlt: '', positionX: 50, positionY: 50, icon, url: '', buttonText: '', ctaStyle: 'text', cardBg: '', cardText: '', accentColor: '', iconColor: '', iconBg: '',
+});
+const tableCell = (content = '') => ({ content, colSpan: 1, rowSpan: 1, hidden: false });
+
 export const makeDefaultBlockContent = (type) => {
   switch (type) {
     case 'hero':         return { title: 'Your Hero Title', subtitle: 'Add a compelling subtitle here' };
@@ -105,6 +113,38 @@ export const makeDefaultBlockContent = (type) => {
       { image: '', title: 'Join us on Sunday', text: '' },
       { image: '', title: 'Serve the city', text: '' },
     ] };
+    case 'feature-cards': return {
+      columns: 3, cardType: 'content', layout: 'image-top', effect: 'lily', imageRatio: '16-9', headingLevel: 'h3', cardRadius: 8, cardMaxWidth: 0, cardAlignment: 'left', linkNewTab: false,
+      cardBg: '', cardText: '', accentColor: '', overlayColor: '', overlayOpacity: 55,
+      iconStyle: 'circle', iconSize: 'md', iconAlign: 'center', textAlign: 'center', iconHover: 'none', iconColor: '', iconBg: '',
+      items: [
+        featureCardItem('MINISTRY', 'Sunday Worship', 'Gather each week for music, teaching, and community.', 'sun'),
+        featureCardItem('COMMUNITY', 'Small Groups', 'Build real friendships around shared tables across the city.', 'users'),
+        featureCardItem('OUTREACH', 'Serve the City', 'Partner with neighbors and local initiatives year-round.', 'heart'),
+      ],
+    };
+    case 'parallax-hero': return {
+      mode: 'parallax', parallaxMode: 'scroll', height: 75, mobileIntensity: 50, contentAlign: 'center',
+      eyebrow: 'WELCOME', title: 'A Place to Belong', subtitle: 'Layered imagery with smooth, gap-free depth as you scroll.',
+      buttonText: 'Plan a visit', buttonLink: '/visit', buttonVariant: 'gold', button2Text: '', button2Link: '', button2Variant: 'outline',
+      scrimType: 'linear', scrimAngle: 180,
+      scrimStops: [{ color: '#0f1c2e', opacity: 35, position: 0 }, { color: '#0f1c2e', opacity: 65, position: 100 }],
+      bgImageUrl: '', bgScale: 130, bgPositionX: 50, bgPositionY: 50, bgSpeed: 0.5,
+      bgMobileImageUrl: '', bgMobileScale: 115, bgMobilePositionX: 50, bgMobilePositionY: 50,
+      midImageUrl: '', midScale: 120, midPositionX: 50, midPositionY: 50, midSpeed: 0.8,
+      fgImageUrl: '', fgScale: 110, fgPositionX: 50, fgPositionY: 50, fgSpeed: 1.1,
+      contentSpeed: 0,
+    };
+    case 'table': return {
+      rows: [
+        [tableCell('Program'), tableCell('Schedule'), tableCell('Location')],
+        [tableCell('Sunday Worship'), tableCell('9:00 AM & 11:00 AM'), tableCell('Main Sanctuary')],
+        [tableCell('Midweek Table'), tableCell('Wednesdays · 6:30 PM'), tableCell('Fellowship Hall')],
+        [tableCell('Youth Group'), tableCell('Fridays · 7:00 PM'), tableCell('Room 204')],
+      ],
+      headerRowIdx: [0], colHeader: false, theme: 'minimal', headerBg: '', headerText: '', bodyBg: '', bodyText: '',
+      striped: true, bordered: false, mobileMode: 'scroll', minWidth: 0, textAlign: 'left', headerAlign: '', caption: '',
+    };
     case 'text':         return { content: 'Start writing your content here...' };
     case 'trust-bar':    return { items: [{ number: '01', label: 'One welcoming community' }, { number: '03', label: 'Ways to connect each week' }, { number: '∞', label: 'Room for your next step' }] };
     case 'split-banner': return { eyebrow: 'Your first Sunday', title: 'Come curious. Leave encouraged.', body: 'There is no dress code, no perfect background required, and no pressure to have all the answers.', buttonText: 'What to expect', buttonLink: '#', buttonVariant: 'gold', times: [{ label: 'Sunday morning', value: '9:00 AM · 11:00 AM' }, { label: 'Midweek table', value: 'Wednesdays · 6:30 PM' }] };

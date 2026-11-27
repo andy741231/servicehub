@@ -9,7 +9,7 @@
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { Plus, Link2, Check, X } from 'lucide-react';
 import { SiteEditContext, useSiteEdit } from '../../../site/fields';
-import { renderRichText } from '../../../site/siteRichText';
+import { renderInlineRichText, renderRichText } from '../../../site/siteRichText';
 import InlineTextEditor from './InlineTextEditor';
 import EditableImage from './EditableImage';
 
@@ -54,14 +54,14 @@ export function htmlToPlain(html) {
 const plainToHtml = (s) => escapeHtml(String(s || ''));
 
 // ── Field implementations ──────────────────────────────────────────────────
-function EditText({ as: Tag, path, value, className, style, placeholder, multiline, plain, prefix, suffix, toolbar }) {
+function EditText({ as: Tag, path, value, className, style, placeholder, multiline, plain, inline, prefix, suffix, toolbar }) {
   const { update, startEditing, endEditing } = useSiteEdit();
   // Exactly the HTML the public site renders (src/site/fields.jsx), so the
   // field looks the same while editing as it does on the published page.
   // (trim: marked appends "\n" after </p>, which would become a stray text
   // node outside the paragraph where End/typing lands.)
   const wrapped = !!(prefix || suffix);
-  let html = plain ? plainToHtml(value) : renderRichText(value).trim();
+  let html = plain ? plainToHtml(value) : (inline ? renderInlineRichText(value).trim() : renderRichText(value).trim());
   // Decorated fields (quote marks) render inline on the site: `“text”` is one
   // paragraph. Editing a lone <p> inside the decoration's <span> put each mark
   // on its own line (and made the block jump in height when editing ended).

@@ -9,7 +9,7 @@
  * "items.2.label". Edit implementations call update(path, value).
  */
 import { createContext, useContext } from 'react';
-import { rt } from './siteRichText';
+import { rt, renderInlineRichText } from './siteRichText';
 
 /**
  * null on the public site. In the editor: { Text, Image, Link, ListAdd,
@@ -26,19 +26,23 @@ export const useSiteEdit = () => useContext(SiteEditContext);
  * only) offers headings/lists for long-form text; other rich fields get
  * inline formatting, plain fields none.
  */
-export function Text({ as: Tag = 'div', path, value, className, style, placeholder, multiline, plain, optional, prefix = '', suffix = '', toolbar }) {
+export function Text({ as: Tag = 'div', path, value, className, style, placeholder, multiline, plain, inline, optional, prefix = '', suffix = '', toolbar }) {
   const edit = useSiteEdit();
   if (edit?.Text) {
     return (
       <edit.Text
         as={Tag} path={path} value={value} className={className} style={style}
-        placeholder={placeholder} multiline={multiline} plain={plain} prefix={prefix} suffix={suffix}
+        placeholder={placeholder} multiline={multiline} plain={plain} inline={inline} prefix={prefix} suffix={suffix}
         toolbar={toolbar}
       />
     );
   }
   if (optional && !value) return null;
   if (plain) return <Tag className={className} style={style}>{value}</Tag>;
+  if (inline) {
+    const html = value ? renderInlineRichText(`${prefix}${value}${suffix}`) : '';
+    return <Tag className={className} style={style} dangerouslySetInnerHTML={html ? { __html: html } : undefined} />;
+  }
   return <Tag className={className} style={style} dangerouslySetInnerHTML={rt(value && `${prefix}${value}${suffix}`)} />;
 }
 
@@ -57,18 +61,18 @@ export function Image({ path, value, alt, className, style, wrapperClassName, pl
  * decoration rendered after the label (e.g. an arrow). `optional` links are
  * hidden on the site when the label is empty.
  */
-export function Link({ textPath, hrefPath, text, href, className, style, after = null, optional, placeholder }) {
+export function Link({ textPath, hrefPath, text, href, className, style, after = null, optional, placeholder, target, rel }) {
   const edit = useSiteEdit();
   if (edit?.Link) {
     return (
       <edit.Link
         textPath={textPath} hrefPath={hrefPath} text={text} href={href}
-        className={className} style={style} after={after} placeholder={placeholder}
+        className={className} style={style} after={after} placeholder={placeholder} target={target} rel={rel}
       />
     );
   }
   if (optional && !text) return null;
-  return <a href={href || '#'} className={className} style={style}>{text}{after}</a>;
+  return <a href={href || '#'} target={target} rel={rel} className={className} style={style}>{text}{after}</a>;
 }
 
 /** "+ Add item" control for a list field. Renders nothing on the site. */

@@ -194,7 +194,7 @@ function ContrastCheck({ blockId, deps }) {
 }
 
 // Blocks with a section heading (h2) that the Design tab's Heading group styles.
-const HEADING_BLOCKS = new Set(['intro', 'features', 'highlights', 'gallery', 'testimonials', 'contact', 'video', 'events', 'split-banner', 'text']);
+const HEADING_BLOCKS = new Set(['intro', 'features', 'highlights', 'gallery', 'testimonials', 'contact', 'video', 'events', 'split-banner', 'text', 'feature-cards', 'parallax-hero']);
 
 // ── Block: Design tab ──────────────────────────────────────────────────────
 function BlockDesign({ block, onStyle }) {
@@ -642,6 +642,7 @@ export default function EditorInspector({
               <BlockContentSettings
                 block={selection.block}
                 onUpdateContent={(u) => onUpdateBlockContent(selection.sIdx, selection.bIdx, u)}
+                presets={presets}
               />
             )}
             {tab === 'design' && (
