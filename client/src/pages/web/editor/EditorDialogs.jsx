@@ -8,7 +8,7 @@
  * focus restoration, and scroll locking.
  */
 
-import { Keyboard, X, Sparkles } from 'lucide-react';
+import { X } from 'lucide-react';
 import { AccessibleModal } from '../../../components/Dialog';
 
 export default function EditorDialogs({ showKeyboardHelp, onCloseKeyboardHelp }) {
@@ -20,9 +20,6 @@ export default function EditorDialogs({ showKeyboardHelp, onCloseKeyboardHelp })
           <div className="p-6 border-b border-border bg-surface-raised">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-info-light flex items-center justify-center">
-                  <Keyboard className="w-5 h-5 text-info" />
-                </div>
                 <div>
                   <h3 id="keyboard-help-title" className="text-xl font-semibold text-text-base">Keyboard Shortcuts</h3>
                   <p className="text-sm text-muted">Speed up your editing workflow</p>
@@ -44,7 +41,8 @@ export default function EditorDialogs({ showKeyboardHelp, onCloseKeyboardHelp })
                   { action: 'Save now (also autosaves)', shortcut: 'Ctrl/Cmd + S' },
                   { action: 'Undo', shortcut: 'Ctrl/Cmd + Z' },
                   { action: 'Redo', shortcut: 'Ctrl/Cmd + Shift + Z' },
-                  { action: 'Preview', shortcut: 'Ctrl/Cmd + P' },
+                  { action: 'Preview / back to Edit', shortcut: 'Ctrl/Cmd + P' },
+                  { action: 'Edit the selected block’s text', shortcut: 'Enter' },
                   { action: 'Add Section', shortcut: '+' },
                   { action: 'Select parent / close', shortcut: 'Esc' },
                   { action: 'Nudge block', shortcut: 'Arrow keys' },
@@ -64,34 +62,31 @@ export default function EditorDialogs({ showKeyboardHelp, onCloseKeyboardHelp })
                 ))}
               </div>
 
-              <div className="p-5 bg-gradient-to-br from-primary-light to-info-light rounded-xl border border-primary-light">
-                <h4 className="font-semibold text-primary mb-3 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4" />
-                  Pro Tips
-                </h4>
-                <ul className="text-sm text-primary space-y-2">
+              <div className="pt-5 border-t border-border">
+                <h4 className="font-semibold text-text-base mb-3">Tips</h4>
+                <ul className="text-sm text-muted space-y-2">
                   <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">-</span>
+                    <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
                     <span>Click a block to select it; click its text again to type</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">-</span>
+                    <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
                     <span>Drag blocks from Add block straight onto the page</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">-</span>
+                    <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
                     <span>Cut a block and paste it into another section to move it — the block's ⋯ menu has Cut, Copy, Paste and Copy/Paste style too</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">-</span>
+                    <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
                     <span>Block and section settings are in the panel on the right</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">-</span>
+                    <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
                     <span>Switch to Mobile to check (or customize) the phone layout</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <span className="text-primary mt-0.5">-</span>
+                    <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
                     <span>Changes save automatically — Publish makes them live</span>
                   </li>
                 </ul>

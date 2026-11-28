@@ -3,7 +3,8 @@
  * Audio, Social links and Form. Rendered by SiteBlock for the public site and
  * the editor canvas (`edit` = editing helpers from SiteEditContext).
  */
-import { ChevronDown } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, Plus, ArrowRight } from 'lucide-react';
 import { Text, ListAdd } from './fields';
 import { resolveUrl } from './siteRichText';
 import FormEmbed from './FormEmbed';
@@ -27,23 +28,40 @@ export function Spacer({ cc, sStyle, edit }) {
 // ── Accordion ──────────────────────────────────────────────────────────────
 // Native <details> on the site (keyboard + screen reader support for free).
 // In the editor every answer is shown open so it can be edited in place.
+// Accordion options (Squarespace comparison P3-19): icon (chevron / plus /
+// arrow / none) and its side, dividers, row spacing, and "one open at a
+// time" (the native exclusive <details name>).
+const ACC_ICON = {
+  chevron: { Icon: ChevronDown, open: 'group-open:rotate-180' },
+  plus: { Icon: Plus, open: 'group-open:rotate-45' },
+  arrow: { Icon: ArrowRight, open: 'group-open:rotate-90' },
+};
+const ACC_PAD = { compact: 'py-2.5', normal: 'py-4', roomy: 'py-6' };
+let accordionSeq = 0;
 export function Accordion({ c, cc, sStyle, edit }) {
   const items = c.items || [];
+  const [group] = useState(() => `acc-${(accordionSeq += 1)}`);
+  const icon = ACC_ICON[c.icon || 'chevron'];
+  const pad = ACC_PAD[c.spacing] || ACC_PAD.normal;
+  const lines = c.dividers !== false;
+  const line = lines ? { borderColor: 'hsl(var(--border))' } : { borderColor: 'transparent' };
+  const iconEl = icon && <icon.Icon className={`w-5 h-5 shrink-0 transition-transform ${icon.open}`} aria-hidden="true" data-acc-icon={c.icon || 'chevron'} />;
   return (
     <section className={`py-12 px-6 ${cc}`} style={sStyle}>
       <div className="max-w-3xl mx-auto">
         <Text optional as="h2" className="text-3xl font-bold text-center mb-8" path="title" value={c.title} placeholder="Title (optional)" />
-        <div className="border-t" style={{ borderColor: 'hsl(var(--border))' }}>
+        <div className="border-t" style={line}>
           {items.map((it, i) => (edit ? (
-            <div key={i} className="py-4 border-b" style={{ borderColor: 'hsl(var(--border))' }}>
+            <div key={i} className={`${pad} border-b`} style={line}>
               <Text as="h3" className="text-lg font-semibold" path={`items.${i}.question`} value={it.question} placeholder="Question" />
               <Text as="div" className="mt-2 opacity-80" path={`items.${i}.answer`} value={it.answer} placeholder="Answer" multiline />
             </div>
           ) : (
-            <details key={i} className="group py-4 border-b" style={{ borderColor: 'hsl(var(--border))' }} open={!!c.openFirst && i === 0}>
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+            <details key={i} className={`group ${pad} border-b`} style={line} open={!!c.openFirst && i === 0} name={c.oneAtATime ? group : undefined}>
+              <summary className={`flex cursor-pointer list-none items-center gap-4 text-lg font-semibold [&::-webkit-details-marker]:hidden ${c.iconSide === 'left' ? 'justify-start' : 'justify-between'}`}>
+                {c.iconSide === 'left' && iconEl}
                 <Text as="span" path={`items.${i}.question`} value={it.question} />
-                <ChevronDown className="w-5 h-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+                {c.iconSide !== 'left' && iconEl}
               </summary>
               <Text as="div" className="mt-2 opacity-80" path={`items.${i}.answer`} value={it.answer} multiline />
             </details>
@@ -99,10 +117,15 @@ export function Audio({ c, cc, sStyle, edit }) {
     <section className={`px-6 py-4 ${cc}`} style={sStyle}>
       <div className="max-w-3xl mx-auto">
         <Text optional as="h3" className="text-xl font-semibold mb-1" path="title" value={c.title} placeholder="Title (optional)" />
+        {/* Speaker / artist (Squarespace comparison P2-14) */}
+        <Text optional plain as="p" className="text-sm font-semibold opacity-80 mb-1" path="artist" value={c.artist} placeholder="Speaker (optional)" />
         <Text optional as="p" className="opacity-75 mb-3" path="description" value={c.description} placeholder="Description (optional)" />
         {c.url
           ? <audio controls preload="metadata" src={resolveUrl(c.url)} className="w-full" style={{ pointerEvents: edit ? 'none' : undefined }}>Your browser can’t play this audio. <a href={resolveUrl(c.url)}>Download it</a>.</audio>
           : <div className={`${editorNote} h-14`}>Add an audio file in this block’s settings</div>}
+        {c.url && c.allowDownload && (
+          <a href={resolveUrl(c.url)} download className="mt-2 inline-block text-sm font-semibold text-primary underline-offset-2 hover:underline" data-audio-download="">Download</a>
+        )}
       </div>
     </section>
   );

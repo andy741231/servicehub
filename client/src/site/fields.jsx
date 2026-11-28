@@ -33,7 +33,7 @@ export function Text({ as: Tag = 'div', path, value, className, style, placehold
       <edit.Text
         as={Tag} path={path} value={value} className={className} style={style}
         placeholder={placeholder} multiline={multiline} plain={plain} inline={inline} prefix={prefix} suffix={suffix}
-        toolbar={toolbar}
+        toolbar={toolbar} optional={optional}
       />
     );
   }
@@ -68,6 +68,7 @@ export function Link({ textPath, hrefPath, text, href, className, style, after =
       <edit.Link
         textPath={textPath} hrefPath={hrefPath} text={text} href={href}
         className={className} style={style} after={after} placeholder={placeholder} target={target} rel={rel}
+        optional={optional}
       />
     );
   }

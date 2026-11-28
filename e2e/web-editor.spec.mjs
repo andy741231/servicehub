@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api,
-  FIXTURE_SECTIONS, comparable, diffPaths, canvas, openEditor, block, section,
+  FIXTURE_SECTIONS, comparable, diffPaths, canvas, sectionTools, openEditor, block, section,
   selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
 } from './helpers.mjs';
 
@@ -103,8 +103,8 @@ test('Esc walks the selection up: block → section → nothing', async ({ page 
   await expect.poll(() => inspectorTitle(page)).toMatch(/Section 2/);
   await page.keyboard.press('Escape');
   // Nothing selected: the inspector column stays (so the canvas doesn't zoom)
-  // and says so.
-  await expect(page.getByRole('complementary', { name: 'Inspector' }).getByText('Nothing selected')).toBeVisible();
+  // and shows the Page — the top of the hierarchy (UX plan 1.6).
+  await expect.poll(() => inspectorTitle(page)).toBe('Page');
 });
 
 test('inspector: design and section settings persist', async ({ page }) => {
@@ -143,7 +143,7 @@ test('list items: add inline, remove in the inspector; block grows with content'
   expect(await events.evaluate((el) => el.scrollHeight <= el.clientHeight + 2)).toBe(true);
 
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
-  await expect(inspector.locator('li')).toHaveCount(6);
+  await expect(inspector.getByRole('tabpanel').locator('li')).toHaveCount(6); // (the breadcrumb is a list too)
   const save = nextSave(page, fixture.slug);
   await inspector.getByRole('button', { name: 'Remove item' }).last().click();
   await save;
@@ -155,7 +155,7 @@ test('block picker: search + Enter adds below; drag inserts and pushes blocks do
   const s2 = section(page, 2);
   await s2.scrollIntoViewIfNeeded();
   await selectSection(page, s2);
-  await s2.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
   await picker.getByRole('searchbox', { name: 'Search blocks' }).fill('calendar');
   await expect(picker.getByRole('button', { name: /^Add .* block$/ })).toHaveCount(1);
@@ -171,7 +171,7 @@ test('block picker: search + Enter adds below; drag inserts and pushes blocks do
   const s3 = section(page, 3);
   await s3.scrollIntoViewIfNeeded();
   await selectSection(page, s3);
-  await s3.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   const grid = s3.locator(':scope > div.relative').last();
   // Keep the drop row clear of the sticky editor toolbar (selecting the
   // section scrolled it to the centre; opening the panel shrank the canvas).
@@ -243,14 +243,14 @@ test('send to back keeps layers non-negative and the block editable', async ({ p
   // Add a second block to the hero section so there is something to layer.
   const s1 = section(page, 1);
   await selectSection(page, s1);
-  await s1.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   let save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Text')).click();
   await save;
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await selectBlock(page, 'Hero');
   save = nextSave(page, fixture.slug);
-  await canvas(page).getByRole('button', { name: 'Arrange' }).click();
+  await canvas(page).getByRole('button', { name: 'More block actions' }).click();
   await canvas(page).getByRole('menuitem', { name: 'Send to back' }).click();
   await save;
   const zs = (await saved())[0].blocks.map((b) => b.fluid.zIndex);
@@ -297,7 +297,7 @@ test('image upload saves the uploaded asset URL (not a temporary blob: URL)', as
   const s5 = section(page, 5);
   await s5.scrollIntoViewIfNeeded();
   await selectSection(page, s5);
-  await s5.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   let save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Gallery')).click();
   await save;
@@ -331,10 +331,13 @@ test('leaving the editor (browser back) waits for unsaved edits to save', async 
 
 test('preview hides the editor; exit saves and returns to Pages', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  await page.getByRole('button', { name: 'Preview' }).click();
-  await expect(page.getByRole('button', { name: /Back to editor/ }).first()).toBeVisible();
-  await expect(page.locator('iframe[title="Page canvas"]')).toHaveCount(0);
-  await page.getByRole('button', { name: /Back to editor/ }).first().click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Close preview' })).toBeVisible();
+  // Same frame, public renderer, no editor layers (UX plan 2.3).
+  await expect(canvas(page).locator('.public-site.site-preview')).toBeVisible();
+  await expect(canvas(page).locator('.site-editor')).toHaveCount(0);
+  await expect(page.locator('[data-section-rail]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close preview' }).click();
   await selectBlock(page, 'Hero');
   const h1 = block(page, 'Hero').locator('h1[contenteditable="true"]');
   await h1.click();
@@ -369,9 +372,10 @@ test('Add Section: one pill per gap, also with one neighbour selected and the ot
   const s2 = section(page, 2);
   const s3 = section(page, 3);
   await selectSection(page, s2);
-  // Hover section 3 (just inside its top, away from the centred pill).
-  const b3 = await s3.boundingBox();
-  await page.mouse.move(b3.x + 120, b3.y + 60);
+  // Hover section 3 itself — its bar in the section rail. (Pointing at a
+  // block inside it no longer counts as hovering the section: UX plan 1.5.)
+  const rail3 = page.locator('[data-section-rail]').getByRole('button', { name: /^Select Section 3/ });
+  await rail3.hover();
   // Selected s2 → gaps 0 and 1; hovered s3 → gaps 1 and 2. Gap 1 is shared: one pill.
   await expect.poll(() => shownGaps(page)).toEqual([0, 1, 2]);
   const gaps = await gapState(page);
@@ -390,58 +394,59 @@ test('Add Section: one pill per gap, also with one neighbour selected and the ot
   // A selected block owns its section's edges: no pills there, even with
   // the neighbour hovered.
   await selectBlock(page, 'Trust bar');
-  const b3b = await s3.boundingBox();
-  await page.mouse.move(b3b.x + 120, b3b.y + 60);
+  await rail3.hover();
   await expect.poll(() => shownGaps(page)).toEqual([2]);
+  // And pointing at a block shows no "Add Section" at all.
+  const fb = await block(page, 'Features').boundingBox();
+  await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+  await expect.poll(() => shownGaps(page)).toEqual([]);
   expect(await saved()).toEqual(comparable(FIXTURE_SECTIONS)); // nothing changed
 });
 
-test('hover previews (thin outline + name), selection shows the actions', async ({ page }) => {
+test('sections and blocks: separate looks and places (rail vs canvas), hover previews only its own level', async ({ page }) => {
+  // UX plan Phase 1. Sections: indigo, controls in the rail left of the canvas.
+  // Blocks: teal, controls on the block. Hovering a block previews the block
+  // only — no section chrome, no "Add Section".
   await openEditor(page, fixture.slug);
   const c = canvas(page);
   const s2 = section(page, 2);
   const tbBlock = block(page, 'Trust bar');
   await s2.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const box = await s2.boundingBox();
+  const rail = page.locator('[data-section-rail]');
+  await expect(rail.getByRole('button', { name: /^Select Section \d/ })).toHaveCount(FIXTURE_SECTIONS.length);
+  await expect(c.getByRole('toolbar')).toHaveCount(0); // nothing on the canvas at rest
+
+  // Over the block: a solid teal type tag, a thin outline; no section chrome.
   const tb = await tbBlock.boundingBox();
-  const sectionBar = s2.getByRole('toolbar', { name: 'Section actions' }).locator('..');
-  const chip = s2.locator('[data-section-preview]');
-
-  // Bare section background (below the trust bar): the section previews.
-  await page.mouse.move(box.x + 40, (tb.y + tb.height + box.y + box.height) / 2);
-  await expect.poll(() => opacityOf(chip)).toBe('1');
-  await expect(chip).toHaveText('Trust bar section');
-  expect(await outlineWidth(s2)).toBe('1px');
-  expect(await opacityOf(sectionBar)).toBe('0'); // no actions from hovering
-
-  // Over the block: the block previews; the section's preview steps back.
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
   const label = c.locator('[data-block-preview]');
-  await expect(label).toHaveText('Trust bar');
-  await expect(label).toHaveCSS('background-color', 'rgb(255, 255, 255)'); // soft chip, not the solid "active" fill
-  await expect.poll(() => opacityOf(chip)).toBe('0');
+  await expect(label).toHaveText(/trust bar/i);
   await expect.poll(() => outlineWidth(tbBlock)).toBe('1px');
-  await expect(c.getByRole('toolbar', { name: 'Block actions' })).toHaveCount(0);
+  const visibleGaps = () => c.locator('[data-section-gap] button').evaluateAll((els) => els.filter((e) => getComputedStyle(e.parentElement).visibility === 'visible').length);
+  expect(await visibleGaps()).toBe(0);
+  await expect(sectionTools(page)).toHaveCount(0);
 
-  // Selected: solid outline + toolbar, no preview chip.
+  // Selected block: solid outline + its own toolbar (name menu, Section, Settings).
   await selectBlock(page, 'Trust bar');
-  await expect(c.getByRole('toolbar', { name: 'Block actions' })).toBeVisible();
+  const bt = c.getByRole('toolbar', { name: 'Block actions' });
+  await expect(bt).toBeVisible();
+  await expect(bt.getByRole('button', { name: 'More block actions' })).toHaveText(/Trust bar/);
   await expect(label).toHaveCount(0);
   expect(await outlineWidth(tbBlock)).toBe('2px');
 
-  // Esc → the section is selected: its toolbars show, and fade back while a
-  // block inside it is hovered (still there, still clickable).
-  await page.keyboard.press('Escape');
+  // "Section" walks up: the section is selected — indigo outline, its
+  // toolbar in the rail (worded), never over the block.
+  await bt.getByRole('button', { name: 'Select section' }).click();
   await expect(s2).toHaveAttribute('aria-current', 'true');
-  const tb2 = await tbBlock.boundingBox();
-  const box2 = await s2.boundingBox();
-  await page.mouse.move(box2.x + 40, (tb2.y + tb2.height + box2.y + box2.height) / 2);
-  await expect.poll(() => opacityOf(sectionBar)).toBe('1');
   expect(await outlineWidth(s2)).toBe('2px');
-  await page.mouse.move(tb2.x + tb2.width / 2, tb2.y + tb2.height / 2);
-  await expect.poll(() => opacityOf(sectionBar)).toBe('0.3');
-  await expect(label).toHaveText('Trust bar');
-  expect(await outlineWidth(s2)).toBe('2px'); // keeps its outline for context
+  const tools = sectionTools(page);
+  await expect(tools).toBeVisible();
+  await expect(tools).toContainText('Background & layout');
+  await expect.poll(() => inspectorTitle(page)).toBe('Section 2');
+  // The rail's number selects too.
+  await page.keyboard.press('Escape');
+  await rail.getByRole('button', { name: /^Select Section 3/ }).click();
+  await expect(section(page, 3)).toHaveAttribute('aria-current', 'true');
 });
 
 test('cut a block and paste it into another section; undo restores both steps', async ({ page }) => {

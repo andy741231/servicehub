@@ -51,7 +51,7 @@ Installed July 2026:
 
 Before starting, ensure you have installed:
 
-1. **Node.js v22 LTS+** (v20+ works; v22+ matches Azure App Service) — [nodejs.org](https://nodejs.org)
+1. **Node.js 24**, the version Azure App Service and CI run (production is 24.22.3). On Windows: `winget install --id OpenJS.NodeJS.24`, or [nodejs.org](https://nodejs.org). The minimum is **20.19**: older Node can't load jsdom 29, so the client unit tests fail with `ERR_REQUIRE_ESM`.
 2. **npm v10+** — bundled with Node.js
 3. **Git** — [git-scm.com](https://git-scm.com)
 4. **Docker** (Docker Desktop on Windows/macOS, Docker Engine on Linux). Runs the local SQL Server. Install steps are in [Step 3](#step-3-install-docker-and-start-the-local-database)
@@ -59,7 +59,7 @@ Before starting, ensure you have installed:
 
 Verify with:
 ```bash
-node -v            # should print v22.x (or v20.x+)
+node -v            # should print v24.x (minimum v20.19)
 npm -v             # should print 10.x (or 9.x+)
 docker --version   # any recent version; `docker info` must succeed (engine running)
 ```
@@ -1180,7 +1180,7 @@ az rest --method put \
 
 ### ✅ Step 4 — Dependencies installed
 
-- [ ] `node -v` prints v22+ (or v20+) and `npm -v` prints v10+ (or v9+)
+- [ ] `node -v` prints v24.x (minimum v20.19) and `npm -v` prints v10+
 - [ ] `node_modules/` exists at the project root and Prisma client is generated
 
 ### ✅ Step 5 — Local DB loaded & migrations applied

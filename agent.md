@@ -27,6 +27,7 @@ Service Hub is a **monorepo, single-backend, multi-frontend** web platform. All 
 **Staging DB:** Azure SQL `stage` (free serverless, auto-pauses), used by the App Service `staging` slot only. `test-servicehub` was retired 2026-10-25 (paused, not deleted).  
 **Production DB:** Azure SQL `production-servicehub`  
 **Deploy:** Azure App Service (`houstonservicehub.azurewebsites.net`)  
+**Node.js:** **24** everywhere: local dev, CI (`setup-node` `'24'` in `azure-deploy.yml`) and Azure (production + staging run **24.22.3** under iisnode, checked 2026-11-28 from the `w3wp` → `node.exe` path in Kudu `/api/processes`). Use the same major locally (Windows: `winget install --id OpenJS.NodeJS.24`). The floor is **20.19**: below it, the client unit tests can't load jsdom 29 (`ERR_REQUIRE_ESM` from `html-encoding-sniffer`). App setting `WEBSITE_NODE_DEFAULT_VERSION` is **`~24` on both slots** (set 2026-11-28; not slot-sticky), matching the site's Node version setting.  
 **CI/CD:** GitHub Actions → Azure (push to `main` builds + runs server tests & bundle check → deploys to `staging` → smoke tests verify commit SHA, DB, and Directory guards → applies prod migrations → deploys the same verified zip to `production` via Kudu → verifies prod commit SHA + health). **Auto-swap is OFF** (2026-10-18) so smoke tests gate production. Both slots run **`WEBSITE_RUN_FROM_PACKAGE=1`** (sticky): deploys mount the zip in seconds instead of ~60 min of KuduSync extraction; `wwwroot` is read-only (uploads already live in `site\uploads`, outside `wwwroot`). iisnode's own `logDirectory` can't write under RFP — use Azure **filesystem app logging** (`az webapp log config --application-logging filesystem`; auto-disables ~12 h) → `LogFiles\Application`. (Future upgrade: zero-downtime OIDC `slot swap` via `github-servicehub-deploy` once an Azure Owner grants `Website Contributor` — see `startup.md`.)
 **Version Control:** GitHub (`github.com/andy741231/servicehub`)
 
@@ -56,6 +57,7 @@ Service Hub is a **monorepo, single-backend, multi-frontend** web platform. All 
 | `.devin/skills/<app>/SKILL.md` | Per-sub-app blueprint and current status (web, forms, email, directory, portal, admin, auth) |
 | `md files/directory/` | Directory requirements (`directory-startup.md`) and migration plan/runbook (`directory-migration.md`, referenced by `§` in server code comments) |
 | `md files/web-editor/` | Web editor UX reviews, test plan, and Craft/Puck spike (see its `README.md` for status) |
+| `docs/web-editor-ux-plan.md` | Web editor UX plan (review 3 + Squarespace comparison): phases 0–5, decisions D1–D7, per-phase status notes |
 | `md files/design/` | Modal/dialog system spec, Pushpay ChMS design reference |
 | `md files/guides/` | Beginner guides (Git/GitHub) |
 | `docs/manuals/` | End-user Church Directory manuals (HTML → PDF) |
@@ -82,7 +84,8 @@ service-hub/
 │   │   │   │   ├── index.jsx           # Mounts editor/WebEditor
 │   │   │   │   ├── WebShell.jsx        # Pass-through shell ("View site" TopBar action)
 │   │   │   │   ├── Pages.jsx           # Page list / management
-│   │   │   │   ├── Styles.jsx          # Site theme tokens + color palette
+│   │   │   │   ├── Styles.jsx          # Site theme tokens + color palette + page layout
+│   │   │   │   ├── StyleSamples.jsx    # Live site sample + font specimen pickers
 │   │   │   │   ├── HeaderFooter.jsx    # Header & Footer tabs + save/publish state
 │   │   │   │   ├── HeaderEditor.jsx    # Header canvas: Edit button → settings panel
 │   │   │   │   ├── ChromeEditor.jsx    # Footer Fluid Engine editor + section inspector
@@ -97,14 +100,17 @@ service-hub/
 │   │   │   │       ├── WebEditor.jsx      # Orchestrator: state, autosave, publish
 │   │   │   │       ├── EditorToolbar.jsx  # Top chrome
 │   │   │   │       ├── CanvasFrame.jsx    # Same-origin iframe canvas
-│   │   │   │       ├── EditorInspector.jsx# Right panel (block/section/page)
-│   │   │   │       ├── BlockPicker.jsx    # Left "Add block" panel
+│   │   │   │       ├── EditorInspector.jsx# Right panel (breadcrumb: page › section › block)
+│   │   │   │       ├── BlockPicker.jsx    # "Add block" popover (anchored to its + Block)
+│   │   │   │       ├── blockGlyphs.jsx    # Schematic picker glyphs (one per block)
+│   │   │   │       ├── LayersPanel.jsx    # Outline: rename, drag-to-reorder sections
 │   │   │   │       ├── SectionPicker.jsx  # Section templates + saved sections
 │   │   │   │       ├── BlockSettingsPanel.jsx # Content-tab fields
 │   │   │   │       ├── siteEditBridge.jsx # Wires site fields → inline editing
 │   │   │   │       ├── InlineTextEditor.jsx # contentEditable + floating toolbar
 │   │   │   │       ├── editorUtils.js     # BLOCK_TYPES, factories, helpers
 │   │   │   │       └── fluid/             # react-rnd + CSS Grid canvas
+│   │   │   │           ├── SectionRail.jsx  # Left rail: section numbers + section toolbar
 │   │   │   │           ├── FluidSection.jsx
 │   │   │   │           ├── FluidBlock.jsx
 │   │   │   │           └── columnLayout.js  # Column-mode placement math
@@ -584,7 +590,7 @@ committed file); `.env.production.example` lists the production keys.
 
 | Azure Resource | Purpose |
 |----------------|---------|
-| App Service `houstonservicehub` | Hosts Express server + built React frontend (Windows, iisnode) |
+| App Service `houstonservicehub` | Hosts Express server + built React frontend (Windows, iisnode, Node 24; resource group `App-Services-And-Related`, slots `production` + `staging`) |
 | Azure SQL `stage` | Staging-slot database (free serverless) + source for `npm run db:pull` |
 | Azure SQL `test-servicehub` | Retired 2026-10-25 (paused, unused) |
 | Docker `servicehub-mssql` (local) | Each developer's dev database (`servicehub_dev`) |
@@ -649,6 +655,14 @@ When a task needs a real browser (UI verification, e2e flows):
    - The editor canvas is a same-origin iframe — query via
      `iframe.contentDocument`; inside canvas code use the element's own
      `document`/`window`, not the outer globals.
+
+**Automated e2e (Playwright):** with the dev server up, run
+`E2E_USERNAME=admin npx playwright test -c e2e/playwright.config.mjs`
+(add a spec file or `-g <pattern>` to narrow it). The `-c` config supplies the
+base URL, and `E2E_USERNAME` lets `e2e/helpers.mjs` mint a session cookie.
+Specs run serially per file and work only on temporary fixture pages
+(`createFixturePage`). They never edit or publish real site pages.
+Client unit tests: `cd client && npx vitest run`. Server: `cd server && npm test`.
 
 ---
 

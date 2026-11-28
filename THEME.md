@@ -438,6 +438,34 @@ These are preferred over creating dedicated tokens for each opacity level.
 
 ---
 
+## Web Editor (Pages → editor)
+
+The page editor draws its own chrome on and around a canvas that is always
+light (the public site's theme). Its tokens live in `index.css` beside the
+other `--editor-*` tokens.
+
+### Level tokens: section vs block
+
+| Token | Value | Used for |
+|---|---|---|
+| `--editor-section` | indigo-600 `#4F46E5` | Everything about a **section**: the rail bar and its toolbar, the section outline, the "+ Section" line and tab, the Add Block target outline (dashed). |
+| `--editor-block` | teal-600 `#0D9488` | Everything about a **block**: selection outline and handles, the block toolbar and type tag, "+ Block", empty optional-field chips ("+ Button"). |
+| `--editor-desk` / `--editor-desk-edge` | neutral grey / its edge | The desk the page sits on in Edit (rail gutter, device frames). Preview on Desktop has no desk. Redefined for the dark admin theme. |
+
+Rules: the two levels never share a colour, and canvas chrome never uses
+`--admin-primary`. Both level tokens stay the same in light and dark admin
+themes, because the canvas is always light.
+
+### Editor iconography
+
+- **Icons only for universal actions:** undo, redo, duplicate, delete, drag, close, devices, help (`?`), more (`⋯`). Everything else gets a **text label**, e.g. "Settings", "Background & layout", "Section", "+ Block", "Close preview".
+- **One glyph = one meaning.** The eye means "hidden on the site" and nothing else, so Preview is the Edit | Preview toggle. Layers is **Outline** (`ListTree`), and Arrange uses `BringToFront` / `SendToBack` inside the block ▾ menu. Don't use a gear for a menu with no settings in it.
+- **Size:** 16px in menus and panels and 18px in the top bar, at Lucide's default stroke. No tinted icon tiles and no decorative glyphs in headers (the inspector's breadcrumb is its header).
+- **No Sparkles, wands or stars** anywhere in the editor.
+- **Block picker:** blocks are shown by **name**, beside a 20×20 monochrome schematic from `pages/web/editor/blockGlyphs.jsx` (1.5 stroke, `currentColor`) that sketches what the block makes. There are no Lucide icons in the picker. A new block type needs a glyph, and the unit test checks each glyph is unique.
+
+---
+
 ## Ready-made Utility Classes
 
 These component classes are defined in `client/src/index.css` (`@layer components`).

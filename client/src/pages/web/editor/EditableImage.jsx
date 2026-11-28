@@ -16,6 +16,9 @@ import { Image as ImageIcon, Edit3, Trash2, Upload, Loader2 } from 'lucide-react
 import api from '../../../utils/api';
 import AssetLibrary from './AssetLibrary';
 
+// A neutral sample photo for empty images (editor only — see the empty state).
+const DEMO_PHOTO = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe6ee"/><stop offset="1" stop-color="#eef1f4"/></linearGradient></defs><rect width="400" height="260" fill="url(#s)"/><circle cx="300" cy="78" r="26" fill="#f3e6c8"/><path d="M0 200 110 118l70 56 52-36 168 122H0z" fill="#c3cdd8"/><path d="M0 260 0 226l90-48 80 44 70-30 160 68z" fill="#aab7c4"/></svg>')}")`;
+
 export default function EditableImage({
   src,
   alt,
@@ -94,17 +97,39 @@ export default function EditableImage({
           aria-label={`Edit image${alt ? `: ${alt}` : ''}`}
         />
       ) : (
-        <div
-          className={`${className} site-editor-chrome border-2 border-dashed border-border flex flex-col items-center justify-center cursor-pointer hover:border-primary hover:bg-primary-light transition-colors`}
-          onClick={open}
-          onKeyDown={keyOpen}
-          role="button"
-          tabIndex={0}
-          aria-label={`Add image: ${placeholder}`}
-        >
-          {uploading ? <Loader2 className="w-8 h-8 text-subtle animate-spin" /> : <ImageIcon className={compact ? 'w-4 h-4 text-subtle' : 'w-10 h-10 text-subtle mb-2'} />}
-          <span className={compact ? 'sr-only' : 'text-muted text-sm'}>{uploading ? 'Uploading…' : placeholder}</span>
-        </div>
+        compact ? (
+          <div
+            className={`${className} site-editor-chrome border-2 border-dashed border-border flex flex-col items-center justify-center cursor-pointer hover:border-primary hover:bg-primary-light transition-colors`}
+            onClick={open}
+            onKeyDown={keyOpen}
+            role="button"
+            tabIndex={0}
+            aria-label={`Add image: ${placeholder}`}
+          >
+            {uploading ? <Loader2 className="w-8 h-8 text-subtle animate-spin" /> : <ImageIcon className="w-4 h-4 text-subtle" />}
+            <span className="sr-only">{uploading ? 'Uploading…' : placeholder}</span>
+          </div>
+        ) : (
+          // Demo content (Squarespace comparison P3-16): an empty image shows a
+          // neutral sample photo, so the layout reads like the finished page,
+          // with the editor's "+ Add image" chip on it (UX plan 2.5: editor
+          // controls never pass for site content). The site shows nothing.
+          <div
+            className={`${className} site-editor-chrome relative flex items-center justify-center cursor-pointer group/demo`}
+            style={{ backgroundImage: DEMO_PHOTO, backgroundSize: 'cover', backgroundPosition: 'center', minHeight: 120 }}
+            onClick={open}
+            onKeyDown={keyOpen}
+            role="button"
+            tabIndex={0}
+            aria-label={`Add image: ${placeholder}`}
+            data-demo-image=""
+          >
+            <span className="site-edit-optional group-hover/demo:border-solid" style={{ background: 'hsl(0 0% 100% / .92)' }}>
+              {uploading ? <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" /> : <ImageIcon className="w-3 h-3" aria-hidden="true" />}
+              {uploading ? 'Uploading…' : placeholder}
+            </span>
+          </div>
+        )
       )}
 
       {src && (showControls || uploading) && (

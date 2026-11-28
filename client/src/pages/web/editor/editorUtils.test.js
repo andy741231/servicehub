@@ -7,7 +7,64 @@ import {
   duplicateBlock,
   duplicateSection,
   makeDefaultBlockContent,
+  wantsFullSection,
+  newSectionConfig,
+  fullBleedPatch,
+  paintsOwnPhoto,
+  BLOCK_TYPES,
+  BLOCK_CATEGORIES,
+  sectionLabel,
 } from './editorUtils.js';
+import { BLOCK_GLYPHS } from './blockGlyphs.jsx';
+
+// ─── Width defaults (UX plan Phase 3) ─────────────────────────────────
+describe('section width defaults', () => {
+  it('only Parallax hero and Slideshow ask for a full-width section', () => {
+    expect(BLOCK_TYPES.filter((b) => wantsFullSection(b.id)).map((b) => b.id).sort()).toEqual(['carousel', 'parallax-hero']);
+  });
+  it('new sections are Standard; full-bleed makes a section edge to edge', () => {
+    expect(newSectionConfig().width).toBe('standard');
+    expect(newSectionConfig({ width: 'full', columns: 1 })).toMatchObject({ width: 'full', columns: 1, gridColumns: 24 });
+    const patch = fullBleedPatch({ fluidConfig: { columns: 3, contentWidth: 'medium' }, paddingTop: 48 });
+    expect(patch).toMatchObject({ paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 });
+    expect(patch.fluidConfig).toMatchObject({ columns: 3, width: 'full' });
+    expect(patch.fluidConfig.contentWidth).toBeUndefined();
+  });
+});
+
+// ─── Contrast check stands down over photos (UX plan P0.3) ────────────
+describe('paintsOwnPhoto', () => {
+  it('is true for blocks that put text over their own photo', () => {
+    expect(paintsOwnPhoto({ type: 'parallax-hero', content: {} })).toBe(true);
+    expect(paintsOwnPhoto({ type: 'hero', content: { backgroundImage: '/x.jpg' } })).toBe(true);
+    expect(paintsOwnPhoto({ type: 'hero', content: {} })).toBe(false);
+    expect(paintsOwnPhoto({ type: 'feature-cards', content: { cardType: 'hover' } })).toBe(true);
+    expect(paintsOwnPhoto({ type: 'text', content: {} })).toBe(false);
+  });
+});
+
+// ─── Picker glyphs and groups (UX plan 4.1 / 4.2) ────────────────────
+describe('block picker glyphs', () => {
+  it('gives every block its own schematic glyph', () => {
+    for (const b of BLOCK_TYPES) expect(BLOCK_GLYPHS[b.id], b.id).toBeTruthy();
+    const drawn = BLOCK_TYPES.map((b) => JSON.stringify(BLOCK_GLYPHS[b.id]));
+    expect(new Set(drawn).size).toBe(drawn.length);
+  });
+  it('keeps glyphs inside the 20×20 grid', () => {
+    for (const [id, parts] of Object.entries(BLOCK_GLYPHS)) {
+      for (const p of parts) {
+        const nums = p.d ? (p.d.match(/-?\d*\.?\d+/g) || []).map(Number) : (p.rect || p.circle);
+        for (const n of nums) expect(Math.abs(n), id).toBeLessThanOrEqual(20);
+      }
+    }
+  });
+  it('files every page block under one of the six intent groups, none empty', () => {
+    expect(BLOCK_CATEGORIES).toEqual(['Text & buttons', 'Heroes & banners', 'Media', 'Cards & lists', 'Forms & maps', 'Embed & social']);
+    for (const b of BLOCK_TYPES.filter((t) => !t.chromeOnly)) expect(BLOCK_CATEGORIES, b.id).toContain(b.category);
+    for (const c of BLOCK_CATEGORIES) expect(BLOCK_TYPES.some((b) => b.category === c), c).toBe(true);
+    expect(BLOCK_TYPES.some((b) => b.Icon)).toBe(false);
+  });
+});
 
 // ─── generateClientId ─────────────────────────────────────────────────
 
@@ -167,5 +224,17 @@ describe('duplicateSection', () => {
     const copy = duplicateSection(original);
     expect(copy.blocks[0].content).toEqual(original.blocks[0].content);
     expect(copy.blocks[0].content).not.toBe(original.blocks[0].content);
+  });
+});
+
+// ─── Section names (UX plan 1.4) ──────────────────────────────────────
+describe('section names', () => {
+  it('is "Section N", or "Section N · Name" — never the first block type', () => {
+    expect(sectionLabel({ fluidConfig: {}, blocks: [{ type: 'image' }] }, 1)).toBe('Section 2');
+    expect(sectionLabel({ fluidConfig: { name: '  Welcome ' } }, 0)).toBe('Section 1 · Welcome');
+  });
+  it('names a duplicate "… (copy)" and leaves unnamed ones unnamed', () => {
+    expect(duplicateSection({ fluidConfig: { name: 'Welcome' }, blocks: [] }).fluidConfig.name).toBe('Welcome (copy)');
+    expect(duplicateSection({ fluidConfig: { columns: 3 }, blocks: [] }).fluidConfig.name).toBeUndefined();
   });
 });

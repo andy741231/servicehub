@@ -104,6 +104,36 @@ export function shortestColumn(placements, n, gridColumns = 24) {
 }
 
 /**
+ * Where a new block goes in a column section: { col, span } (0-based column,
+ * width in columns).
+ *  - No drop column (clicked "Add"): the full content width — every column.
+ *  - Dropped on a column: that column, widened left and right over every
+ *    neighbouring column that is free on the drop row. An empty row therefore
+ *    gives the full width; a row with one block beside the drop spot gives the
+ *    rest of the row. If the drop column itself is taken on that row, one
+ *    column (restack inserts it there and pushes the column down).
+ */
+export function newBlockColumns(placements, n, gridColumns = 24, { col = null, row = null } = {}) {
+  if (col == null) return { col: 0, span: n };
+  const w = columnSpan(n, gridColumns);
+  const c = Math.min(n - 1, Math.max(0, col));
+  if (row == null) return { col: c, span: 1 };
+  const busy = new Array(n).fill(false);
+  for (const f of placements) {
+    if (!(f.rowStart <= row && row < f.rowEnd)) continue;
+    const c0 = Math.round((f.colStart - 1) / w);
+    const c1 = Math.round((f.colEnd - 1) / w);
+    for (let k = Math.max(0, c0); k < Math.min(n, c1); k++) busy[k] = true;
+  }
+  if (busy[c]) return { col: c, span: 1 };
+  let lo = c;
+  let hi = c;
+  while (lo > 0 && !busy[lo - 1]) lo -= 1;
+  while (hi < n - 1 && !busy[hi + 1]) hi += 1;
+  return { col: lo, span: hi - lo + 1 };
+}
+
+/**
  * Column count that represents a template's layout exactly (all block edges
  * on column boundaries), preferring the default; null when none does (the
  * section stays freeform).
@@ -115,3 +145,28 @@ export function fitColumns(placements, gridColumns = 24) {
   }
   return null;
 }
+
+/**
+ * Where a natural-size block goes in a freeform section (Squarespace
+ * comparison §10 P1-2): beside the blocks in the bottom row when there's
+ * room there, else on a new row below everything. Never overlaps.
+ * `placements`: existing blocks' {colStart, colEnd, rowStart, rowEnd}.
+ * With `at` ({ row, col }, 1-based row, 0-based grid col from a drop), the
+ * block centres on that column at that row when the spot is free.
+ */
+export function naturalSlot(placements, width, rows, gridColumns = 24, at = null) {
+  const w = Math.max(1, Math.min(width, gridColumns));
+  const fits = (c, r) => c >= 1 && c + w <= gridColumns + 1
+    && placements.every((f) => f.colEnd <= c || f.colStart >= c + w || f.rowEnd <= r || f.rowStart >= r + rows);
+  const slot = (c, r) => ({ colStart: c, colEnd: c + w, rowStart: r, rowEnd: r + rows, zIndex: 0 });
+  if (at && at.row != null) {
+    const c = Math.max(1, Math.min(gridColumns + 1 - w, (at.col ?? 0) + 1 - Math.floor(w / 2)));
+    if (fits(c, at.row)) return slot(c, at.row);
+  }
+  if (!placements.length) return slot(1, 1);
+  const bottom = Math.max(...placements.map((f) => f.rowEnd));
+  const bandTop = Math.max(...placements.filter((f) => f.rowEnd === bottom).map((f) => f.rowStart));
+  for (let c = 1; c + w <= gridColumns + 1; c += 1) if (fits(c, bandTop)) return slot(c, bandTop);
+  return slot(1, bottom);
+}
+

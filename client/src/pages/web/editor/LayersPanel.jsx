@@ -1,138 +1,191 @@
 /**
- * LayersPanel.jsx — Accessible layers panel for the Web Editor
+ * LayersPanel.jsx — the page Outline (UX plan 5.5).
  *
- * Provides a keyboard-accessible alternative to direct canvas manipulation.
- * Lists all sections and their blocks in a tree structure. Supports:
- * - Selection (click or keyboard)
- * - Reorder (move up/down buttons)
- * - Duplicate
- * - Delete (with undo via parent toast)
- * - Visibility toggle (hide on canvas while editing)
+ * Every section and its blocks, under the same names as the section rail and
+ * the settings panel ("Section 2 · Welcome"). Supports:
+ * - Selection (click, or Enter / Space)
+ * - Rename a section in place: double-click its name, or F2
+ * - Reorder sections: drag a row (or Move up / Move down for keyboard users)
+ * - Duplicate and delete
+ * The selected row is highlighted (indigo section / teal block — the canvas
+ * colours) and keeps its actions visible; other rows show them on hover/focus.
  *
- * Accessibility:
- * - Tree structure with role="tree", role="treeitem", aria-level, aria-expanded
- * - Keyboard navigation: Tab to move between items, Enter/Space to select
- * - All actions have aria-labels
+ * Accessibility: role="tree" / "treeitem" with aria-level, aria-expanded and
+ * aria-selected; all actions are labelled buttons.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown, ChevronRight, Copy, Trash2,
-  ArrowUp, ArrowDown, Layers,
+  ArrowUp, ArrowDown, X, GripVertical,
 } from 'lucide-react';
 import { blockTypeLabel } from './BlockSettingsPanel';
+import { sectionLabel, sectionName } from './editorUtils';
+
+const SECTION_DRAG_TYPE = 'application/x-outline-section';
+
+function RenameInput({ initial, onDone }) {
+  const [value, setValue] = useState(initial);
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  return (
+    <input
+      ref={ref}
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') onDone(value);
+        if (e.key === 'Escape') onDone(null);
+      }}
+      onBlur={() => onDone(value)}
+      aria-label="Section name"
+      placeholder="Name (shown only in the editor)"
+      className="flex-1 min-w-0 h-7 px-2 text-sm border border-border rounded bg-surface text-text-base focus:outline-none focus:ring-2"
+      style={{ '--tw-ring-color': 'hsl(var(--editor-section))' }}
+    />
+  );
+}
 
 export default function LayersPanel({
   sections = [],
   selectedBlockIds = new Set(),
+  selectedSectionIndex = null,
   onSelectSection,
   onSelectBlock,
   onMoveSection,
+  onMoveSectionTo,
+  onRenameSection,
   onDuplicateSection,
   onDeleteSection,
   onDuplicateBlock,
   onDeleteBlock,
   onClose,
 }) {
-  const [expandedSections, setExpandedSections] = useState(() => {
-    // Expand all sections by default
-    const set = new Set();
-    sections.forEach((_, i) => set.add(i));
-    return set;
+  // Collapsed sections by id (default: all open — new sections too, and the
+  // state survives reordering).
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const keyOf = (section, i) => section.id || `i${i}`;
+  const toggleSection = (key) => setCollapsed((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
   });
 
-  const toggleSection = (sIdx) => {
-    setExpandedSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(sIdx)) next.delete(sIdx);
-      else next.add(sIdx);
-      return next;
-    });
-  };
+  const [renaming, setRenaming] = useState(null); // section index
+  const [dragFrom, setDragFrom] = useState(null);
+  const [dropAt, setDropAt] = useState(null); // insertion index 0…n
 
-  const getBlockLabel = (block, sIdx, bIdx) => `${blockTypeLabel(block?.type)} ${bIdx + 1}`;
+  const getBlockLabel = (block, bIdx) => `${blockTypeLabel(block?.type)} ${bIdx + 1}`;
+  const iconBtn = 'w-7 h-7 flex items-center justify-center hover:bg-surface rounded transition-colors disabled:opacity-30';
+
+  const endDrag = () => { setDragFrom(null); setDropAt(null); };
+  const onRowDragOver = (e, sIdx) => {
+    if (dragFrom == null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const r = e.currentTarget.getBoundingClientRect();
+    setDropAt(e.clientY < r.top + r.height / 2 ? sIdx : sIdx + 1);
+  };
+  const onDrop = (e) => {
+    if (dragFrom == null || dropAt == null) return;
+    e.preventDefault();
+    // Dropping below itself: the list shrinks by one before inserting.
+    const to = dropAt > dragFrom ? dropAt - 1 : dropAt;
+    if (to !== dragFrom) onMoveSectionTo?.(dragFrom, to);
+    endDrag();
+  };
+  const dropLine = (i) => dragFrom != null && dropAt === i && dropAt !== dragFrom && dropAt !== dragFrom + 1 && (
+    <div className="h-0.5 my-0.5 rounded-full" style={{ background: 'hsl(var(--editor-section))' }} data-drop-line="" aria-hidden="true" />
+  );
 
   return (
     <aside
       className="w-72 shrink-0 bg-surface border-r border-border flex flex-col sticky top-[52px] self-start h-[calc(100vh-52px)]"
-      aria-label="Layers panel"
+      aria-label="Outline panel"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface-raised">
-        <div className="flex items-center gap-2">
-          <Layers className="w-4 h-4 text-muted" />
-          <h2 className="text-sm font-semibold text-text-base">Layers</h2>
+        <div>
+          <h2 className="text-sm font-semibold text-text-base">Outline</h2>
+          <p className="text-[11px] text-subtle">Drag to reorder · double-click to rename</p>
         </div>
         <button
           onClick={onClose}
-          className="p-1.5 hover:bg-surface-raised rounded transition-colors"
-          aria-label="Close layers panel"
+          className="w-9 h-9 flex items-center justify-center hover:bg-surface rounded-md transition-colors"
+          aria-label="Close outline panel"
+          title="Close"
         >
-          <ChevronRight className="w-4 h-4 text-muted" />
+          <X className="w-4 h-4 text-muted" />
         </button>
       </div>
 
       {/* Tree */}
-      <div className="flex-1 overflow-y-auto p-2" role="tree" aria-label="Page structure">
+      <div className="flex-1 overflow-y-auto p-2" role="tree" aria-label="Page structure" onDragOver={(e) => { if (dragFrom != null) e.preventDefault(); }} onDrop={onDrop}>
         {sections.length === 0 && (
           <p className="text-sm text-muted p-4 text-center">No sections yet. Add a section to get started.</p>
         )}
         {sections.map((section, sIdx) => {
-          const isExpanded = expandedSections.has(sIdx);
+          const key = keyOf(section, sIdx);
+          const isExpanded = !collapsed.has(key);
           const sectionBlocks = section.blocks || [];
+          const isSelected = selectedSectionIndex === sIdx;
+          const label = sectionLabel(section, sIdx);
           return (
-            <div key={section.id || sIdx} className="mb-1" role="treeitem" aria-level={1} aria-expanded={isExpanded}>
+            <div key={key} className="mb-1" role="treeitem" aria-level={1} aria-expanded={isExpanded} aria-selected={isSelected} aria-label={label}>
+              {dropLine(sIdx)}
               {/* Section row */}
               <div
-                className="flex items-center gap-1 px-2 py-1.5 rounded hover:bg-surface-raised group cursor-pointer min-h-[36px]"
+                draggable={renaming !== sIdx}
+                onDragStart={(e) => { setDragFrom(sIdx); e.dataTransfer.setData(SECTION_DRAG_TYPE, String(sIdx)); e.dataTransfer.effectAllowed = 'move'; }}
+                onDragEnd={endDrag}
+                onDragOver={(e) => onRowDragOver(e, sIdx)}
+                className={`flex items-center gap-1 pl-0.5 pr-1 py-1 rounded group cursor-pointer min-h-[36px] ${isSelected ? '' : 'hover:bg-surface-raised'} ${dragFrom === sIdx ? 'opacity-40' : ''}`}
+                style={isSelected ? { background: 'hsl(var(--editor-section) / 0.1)', boxShadow: 'inset 2px 0 0 hsl(var(--editor-section))' } : undefined}
+                data-section-row={sIdx}
                 onClick={() => onSelectSection?.(sIdx)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectSection?.(sIdx); } }}
+                onDoubleClick={() => setRenaming(sIdx)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectSection?.(sIdx); }
+                  if (e.key === 'F2') { e.preventDefault(); setRenaming(sIdx); }
+                }}
                 tabIndex={0}
+                title="Click to select · double-click (or F2) to rename · drag to reorder"
               >
+                <GripVertical className="w-3.5 h-3.5 text-subtle shrink-0 cursor-grab" aria-hidden="true" />
                 <button
-                  onClick={(e) => { e.stopPropagation(); toggleSection(sIdx); }}
+                  onClick={(e) => { e.stopPropagation(); toggleSection(key); }}
                   className="p-1 hover:bg-surface rounded transition-colors flex-shrink-0"
                   aria-label={isExpanded ? 'Collapse section' : 'Expand section'}
                 >
                   {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
                 </button>
-                <span className="flex-1 text-sm text-text-base truncate">
-                  Section {sIdx + 1}{sectionBlocks.length > 0 ? ` · ${sectionBlocks.length} block${sectionBlocks.length !== 1 ? 's' : ''}` : ''}
-                </span>
-                {/* Section actions */}
-                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onMoveSection?.(sIdx, -1); }}
-                    disabled={sIdx === 0}
-                    className="p-1 hover:bg-surface rounded transition-colors disabled:opacity-30"
-                    aria-label="Move section up"
-                    title="Move up"
-                  >
+                {renaming === sIdx ? (
+                  <RenameInput
+                    initial={sectionName(section)}
+                    onDone={(v) => { setRenaming(null); if (v != null) onRenameSection?.(sIdx, v); }}
+                  />
+                ) : (
+                  <span className="flex-1 min-w-0 text-sm truncate" style={isSelected ? { color: 'hsl(var(--editor-section))', fontWeight: 600 } : undefined}>
+                    {/* Same name as the section rail and settings panel. */}
+                    <span className={isSelected ? '' : 'text-text-base'}>{label}</span>
+                    <span className="text-muted font-normal">{sectionBlocks.length > 0 ? ` · ${sectionBlocks.length} block${sectionBlocks.length !== 1 ? 's' : ''}` : ' · empty'}</span>
+                  </span>
+                )}
+                {/* Section actions: always shown on the selected row. */}
+                <div className={`flex items-center transition-opacity ${isSelected ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`} data-row-actions="">
+                  <button onClick={(e) => { e.stopPropagation(); onMoveSection?.(sIdx, -1); }} disabled={sIdx === 0} className={iconBtn} aria-label="Move section up" title="Move up">
                     <ArrowUp className="w-3.5 h-3.5 text-muted" />
                   </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onMoveSection?.(sIdx, 1); }}
-                    disabled={sIdx === sections.length - 1}
-                    className="p-1 hover:bg-surface rounded transition-colors disabled:opacity-30"
-                    aria-label="Move section down"
-                    title="Move down"
-                  >
+                  <button onClick={(e) => { e.stopPropagation(); onMoveSection?.(sIdx, 1); }} disabled={sIdx === sections.length - 1} className={iconBtn} aria-label="Move section down" title="Move down">
                     <ArrowDown className="w-3.5 h-3.5 text-muted" />
                   </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onDuplicateSection?.(sIdx); }}
-                    className="p-1 hover:bg-surface rounded transition-colors"
-                    aria-label="Duplicate section"
-                    title="Duplicate"
-                  >
+                  <button onClick={(e) => { e.stopPropagation(); onDuplicateSection?.(sIdx); }} className={iconBtn} aria-label="Duplicate section" title="Duplicate">
                     <Copy className="w-3.5 h-3.5 text-muted" />
                   </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onDeleteSection?.(sIdx); }}
-                    className="p-1 hover:bg-surface rounded transition-colors"
-                    aria-label="Delete section"
-                    title="Delete"
-                  >
+                  <button onClick={(e) => { e.stopPropagation(); onDeleteSection?.(sIdx); }} className={iconBtn} aria-label="Delete section" title="Delete">
                     <Trash2 className="w-3.5 h-3.5 text-danger" />
                   </button>
                 </div>
@@ -140,40 +193,29 @@ export default function LayersPanel({
 
               {/* Block rows */}
               {isExpanded && sectionBlocks.map((block, bIdx) => {
-                const isSelected = selectedBlockIds.has(block.id);
+                const blockSelected = selectedBlockIds.has(block.id);
                 return (
                   <div
                     key={block.id || bIdx}
-                    className={`flex items-center gap-1 px-2 py-1.5 ml-4 rounded hover:bg-surface-raised group cursor-pointer min-h-[36px] ${isSelected ? 'bg-primary-light font-semibold' : ''}`}
-                    style={{ marginLeft: 16 }}
+                    className={`flex items-center gap-1 px-2 py-1 rounded group cursor-pointer min-h-[34px] ${blockSelected ? '' : 'hover:bg-surface-raised'}`}
+                    style={{ marginLeft: 28, ...(blockSelected ? { background: 'hsl(var(--editor-block) / 0.1)', boxShadow: 'inset 2px 0 0 hsl(var(--editor-block))' } : {}) }}
                     onClick={() => onSelectBlock?.(sIdx, bIdx)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectBlock?.(sIdx, bIdx); } }}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelectBlock?.(sIdx, bIdx); } }}
                     tabIndex={0}
                     role="treeitem"
                     aria-level={2}
-                    aria-selected={isSelected}
+                    aria-selected={blockSelected}
                   >
-                    <span className="w-4 flex-shrink-0" />
-                    <span className={`flex-1 text-sm truncate text-text-base`}>
-                      {getBlockLabel(block, sIdx, bIdx)}
+                    <span className="flex-1 text-sm truncate" style={blockSelected ? { color: 'hsl(var(--editor-block))', fontWeight: 600 } : { color: 'hsl(var(--text-base))' }}>
+                      {getBlockLabel(block, bIdx)}
                     </span>
                     {/* No move up/down: block order is the grid position (drag on the
-                        canvas or the Layout tab), so reordering the list did nothing. */}
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onDuplicateBlock?.(sIdx, bIdx); }}
-                        className="p-1 hover:bg-surface rounded transition-colors"
-                        aria-label="Duplicate block"
-                        title="Duplicate"
-                      >
+                        canvas or the Position tab), so reordering the list did nothing. */}
+                    <div className={`flex items-center transition-opacity ${blockSelected ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`} data-row-actions="">
+                      <button onClick={(e) => { e.stopPropagation(); onDuplicateBlock?.(sIdx, bIdx); }} className={iconBtn} aria-label="Duplicate block" title="Duplicate">
                         <Copy className="w-3.5 h-3.5 text-muted" />
                       </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onDeleteBlock?.(sIdx, bIdx); }}
-                        className="p-1 hover:bg-surface rounded transition-colors"
-                        aria-label="Delete block"
-                        title="Delete"
-                      >
+                      <button onClick={(e) => { e.stopPropagation(); onDeleteBlock?.(sIdx, bIdx); }} className={iconBtn} aria-label="Delete block" title="Delete">
                         <Trash2 className="w-3.5 h-3.5 text-danger" />
                       </button>
                     </div>
@@ -181,11 +223,16 @@ export default function LayersPanel({
                 );
               })}
               {isExpanded && sectionBlocks.length === 0 && (
-                <p className="text-xs text-muted px-2 py-1 ml-4">No blocks in this section</p>
+                <p className="text-xs text-muted px-2 py-1" style={{ marginLeft: 28 }}>No blocks in this section</p>
               )}
             </div>
           );
         })}
+        {dropLine(sections.length)}
+        {/* Drop zone below the last section */}
+        {dragFrom != null && (
+          <div className="h-8" onDragOver={(e) => { e.preventDefault(); setDropAt(sections.length); }} aria-hidden="true" />
+        )}
       </div>
     </aside>
   );

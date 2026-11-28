@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { useParams, useNavigate, useBlocker } from 'react-router-dom';
-import { Plus, Edit3, Rows3, AlertCircle } from 'lucide-react';
+import { Plus, Rows3, AlertCircle } from 'lucide-react';
 import api from '../../../utils/api';
 import { useConfirm, usePrompt } from '../../../components/Dialog';
 import { useToast } from '../../../components/Toast';
@@ -9,19 +9,22 @@ import EditorDialogs from './EditorDialogs';
 import BlockPicker from './BlockPicker';
 import SectionPicker from './SectionPicker';
 import { sectionFromTemplate, sectionToSaved } from './sectionTemplates';
-import { sectionColumns, columnSpan, restack, restackSection, shortestColumn, fitColumns, columnOf, DEFAULT_COLUMNS } from './fluid/columnLayout';
+import { sectionColumns, columnSpan, restack, restackSection, fitColumns, columnOf, DEFAULT_COLUMNS, newBlockColumns, naturalSlot, shortestColumn } from './fluid/columnLayout';
 import LayersPanel from './LayersPanel';
 import EditorInspector from './EditorInspector';
+import InspectorPopover from './InspectorPopover';
+import EditorTooltips from './EditorTooltips';
+import LayoutsPopover from './LayoutsPopover';
 import CanvasFrame from './CanvasFrame';
 import EditorErrorBoundary from './EditorErrorBoundary';
 import WebVersionHistoryPanel from '../WebVersionHistoryPanel';
-import { DEFAULT_SECTION, makeDefaultBlockContent, createBlock, createSection, duplicateBlock as duplicateBlockEntity, duplicateSection as duplicateSectionEntity, autoStackFluid, blockCatalogEntry } from './editorUtils';
-import PublicHome from '../../public/Home';
+import { DEFAULT_SECTION, makeDefaultBlockContent, createBlock, createSection, duplicateBlock as duplicateBlockEntity, duplicateSection as duplicateSectionEntity, autoStackFluid, blockCatalogEntry, naturalCols, wantsFullSection, newSectionConfig, fullBleedPatch, sectionName, sectionLabel } from './editorUtils';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../../site/siteTheme';
-import { mobilePlacements, isMobileAuto, MOBILE_GRID_COLUMNS } from '../../../site/SiteSections';
+import SiteSections, { mobilePlacements, isMobileAuto, MOBILE_GRID_COLUMNS } from '../../../site/SiteSections';
 import { SiteHeader, SiteFooter } from '../../../site/SiteChrome';
 import FluidSection from './fluid/FluidSection.jsx';
 import SectionGap from './fluid/SectionGap.jsx';
+import SectionRail, { RAIL_WIDTH } from './fluid/SectionRail.jsx';
 import { copyBlocks, copyStyle as copyBlockStyle, pasteBlocks, BlockClipboardContext } from './blockClipboard';
 import { isTypingTarget, isTextEntryTarget } from './editorUtils';
 import { blockTypeLabel } from './BlockSettingsPanel';
@@ -115,6 +118,18 @@ export default function WebEditor() {
     historyTimerRef.current = null;
     pendingHistoryRef.current = null;
   };
+  // Fold an automatic follow-up (a block fitting its content after a layout
+  // change) into the latest step, so one Undo reverts the user's action and
+  // its consequences — it used to take two, the first undoing only the fit.
+  const amendHistory = (entry) => {
+    if (pendingHistoryRef.current) { pendingHistoryRef.current = entry; return; }
+    const h = historyRef.current;
+    if (!h.entries.length) { pushHistoryEntry(entry); return; }
+    const entries = h.entries.slice(0, h.index + 1);
+    entries[entries.length - 1] = entry;
+    historyRef.current = { entries, index: entries.length - 1 };
+    syncHistoryState();
+  };
   const resetHistory = (entry) => {
     cancelPendingHistory();
     historyRef.current = { entries: [entry], index: 0 };
@@ -129,10 +144,17 @@ export default function WebEditor() {
   const [lastChangeTime, setLastChangeTime] = useState(0);
   // Opening a page goes straight into editing; 'live' is the chrome-free preview.
   const [viewMode, setViewMode] = useState('edit'); // 'edit' | 'live'
+  const [canvasScale, setCanvasScale] = useState(1); // zoom readout (UX plan 2.6)
+  // Unchecked phone layout (Squarespace comparison P3-17): desktop edits that
+  // move, add, remove or resize blocks restack the phone layout; Mobile gets
+  // a dot until you look at it. The signature covers desktop placements only.
+  const [mobileSeenSig, setMobileSeenSig] = useState(null);
   const navigate = useNavigate();
   // Last state known to match the server — "Exit without saving" restores it.
   const savedSnapshotRef = useRef(null);
   const [hasPublishedSnapshot, setHasPublishedSnapshot] = useState(false);
+  // Draft differs from what visitors see (server-computed; UX plan 5.3).
+  const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState(false);
   const [publishSaving, setPublishSaving] = useState(false);
   const [viewport, setViewport] = useState('desktop'); // 'desktop' | 'mobile'
   const saveRef = useRef();
@@ -140,7 +162,36 @@ export default function WebEditor() {
   // Selected section (null when a block — or nothing — is selected). Block and
   // section selection are mutually exclusive; the inspector shows whichever.
   const [selectedSectionIndex, setSelectedSectionIndex] = useState(null);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  // Remembered per browser (a convenience — storage may be unavailable).
+  const [inspectorOpen, setInspectorOpenState] = useState(() => {
+    try { return localStorage.getItem('webEditor.inspectorOpen') !== '0'; } catch { return true; }
+  });
+  const setInspectorOpen = useCallback((open) => {
+    setInspectorOpenState(open);
+    try { localStorage.setItem('webEditor.inspectorOpen', open ? '1' : '0'); } catch { /* ignore */ }
+  }, []);
+  // Settings beside the selection (Squarespace comparison P1-1): by default
+  // the inspector is a popover opened by "Settings" / "Background & layout" /
+  // the page title; "Dock" pins it on the right (the old panel), remembered
+  // per browser. `popoverKey` says what the popover is for — "block:<id>",
+  // "section:<i>" or "page" — so it closes when the selection moves on.
+  const [inspectorPinned, setInspectorPinnedState] = useState(() => {
+    try { return localStorage.getItem('webEditor.inspectorPinned') === '1'; } catch { return false; }
+  });
+  const setInspectorPinned = useCallback((pinned) => {
+    setInspectorPinnedState(pinned);
+    try { localStorage.setItem('webEditor.inspectorPinned', pinned ? '1' : '0'); } catch { /* ignore */ }
+  }, []);
+  const [popoverKey, setPopoverKey] = useState(null);
+  // View Layouts (Squarespace comparison P3-18): { sIdx, anchor } while open.
+  const [layoutsFor, setLayoutsFor] = useState(null);
+  const closeLayouts = useCallback(() => setLayoutsFor(null), []);
+  const openSettings = (key) => {
+    if (inspectorPinned) setInspectorOpen(true);
+    else setPopoverKey(key);
+  };
+  // The docked column is showing (and taking room from the canvas).
+  const dockedInspector = inspectorPinned && inspectorOpen;
   // Desktop canvas lays out at the window's width (what a visitor with this
   // window sees) and scales down when side panels take room (U40).
   const [windowWidth, setWindowWidth] = useState(() => document.documentElement.clientWidth);
@@ -155,6 +206,12 @@ export default function WebEditor() {
   // Pointer position over the canvas, for the one-pill-per-gap "Add Section"
   // affordance (SectionGap) and for Ctrl+V's target section.
   const [hoveredSectionIndex, setHoveredSectionIndex] = useState(null);
+  // Hover from the section rail, kept apart from canvas hover: moving from a
+  // section onto its own rail bar fired "rail: on" then "canvas: off", and
+  // the late canvas event cleared the rail's hover.
+  const [railHoverIndex, setRailHoverIndex] = useState(null);
+  const onRailHover = useCallback((i, on) => setRailHoverIndex((cur) => (on ? i : cur === i ? null : cur)), []);
+  const isSectionHovered = (i) => hoveredSectionIndex === i || railHoverIndex === i;
   const [hoveredGap, setHoveredGap] = useState(null);
   const onSectionHover = useCallback((i, on) => setHoveredSectionIndex((cur) => (on ? i : cur === i ? null : cur)), []);
   const onGapHover = useCallback((g, on) => setHoveredGap((cur) => (on ? g : cur === g ? null : cur)), []);
@@ -254,6 +311,7 @@ export default function WebEditor() {
       setFooter(data.footer || { sections: [], copyright: '', styles: {} });
       setIsPublished(data.isPublished ?? true);
       setHasPublishedSnapshot(data.hasPublishedSnapshot ?? false);
+      setHasUnpublishedChanges(!!data.hasUnpublishedChanges);
 
       const initialState = { sections: loadedSections, header: data.header || {}, footer: data.footer || {} };
       savedSnapshotRef.current = {
@@ -317,6 +375,7 @@ export default function WebEditor() {
       });
       savedSeqRef.current = seq;
       savedSnapshotRef.current = { sections: secs, header: hdr, footer: ftr };
+      if (typeof data?.hasUnpublishedChanges === 'boolean') setHasUnpublishedChanges(data.hasUnpublishedChanges);
       // The save response has no siteStyle/nav — keep the ones we loaded.
       setPageData((prev) => keepSiteContext(prev, data));
       setLastSavedAt(new Date());
@@ -403,6 +462,7 @@ export default function WebEditor() {
       await api.post(`/web/${pageSlug}/publish`);
       setHasPublishedSnapshot(true);
       setIsPublished(true);
+      setHasUnpublishedChanges(false);
       toast('Page published', 'success');
     } catch (error) {
       console.error('Failed to publish page:', error);
@@ -414,9 +474,90 @@ export default function WebEditor() {
 
   // Mode switches are instant: the old View Transition + 320ms slide-in left
   // the canvas unclickable (and moving) for ~1s after pressing Edit.
+  //
+  // Preview renders in the same canvas iframe (UX plan 2.3), so the page
+  // stays where you were: in Edit the editor window scrolls a full-height
+  // iframe; in Preview the iframe is a viewport that scrolls itself. Carry
+  // the scroll offset across (in page px — the canvas may be scaled).
+  const editorScrollRef = useRef(null);
+  const carryScrollRef = useRef(null);
+  const canvasIframe = () => editorScrollRef.current?.querySelector('iframe[title="Page canvas"]');
+
+  // Add Block opens as a popover beside the control that was clicked (UX
+  // plan 5.1). Controls on the canvas live in the (scaled) iframe: map their
+  // box into the editor window. No control → the section's top-left.
+  const closeBlockPicker = useCallback(() => setBlockPaletteTarget(null), []);
+  const openBlockPicker = (sIdx, from) => {
+    let rect = null;
+    const iframe = canvasIframe();
+    const toWindow = (r) => {
+      const f = iframe.getBoundingClientRect();
+      const k = Number(iframe.dataset.canvasScale) || 1;
+      return { left: f.left + r.left * k, top: f.top + r.top * k, right: f.left + r.right * k, bottom: f.top + r.bottom * k };
+    };
+    if (from && typeof from.getBoundingClientRect === 'function') {
+      const r = from.getBoundingClientRect();
+      rect = from.ownerDocument === document ? r : (iframe ? toWindow(r) : null);
+    } else if (from && typeof from.left === 'number') rect = from;
+    if (!rect && iframe && canvasDoc) {
+      const el = canvasDoc.querySelector(`[data-section-index="${sIdx}"]`);
+      if (el) { const r = toWindow(el.getBoundingClientRect()); rect = { left: r.left + 16, right: r.left + 16, top: Math.max(r.top, 60), bottom: Math.max(r.top, 60) + 8 }; }
+    }
+    setBlockPaletteTarget({ sectionIndex: sIdx, anchor: rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : { left: 64, top: 60, right: 64, bottom: 68 } });
+  };
   const transitionToViewMode = useCallback((nextMode) => {
+    if (nextMode === viewMode) return;
+    const iframe = canvasIframe();
+    const scale = Number(iframe?.dataset.canvasScale) || 1;
+    carryScrollRef.current = nextMode === 'live'
+      ? (editorScrollRef.current?.scrollTop || 0) / scale
+      : (iframe?.contentWindow?.scrollY || 0);
+    // Tablet is preview-only (UX plan 2.4): back in Edit it's Desktop.
+    if (nextMode === 'edit' && previewDevice === 'tablet') setPreviewDevice('desktop');
     setViewMode(nextMode);
-  }, []);
+    // Announce the mode change (UX plan §8: "the Preview state is announced")
+    setAnnouncement(nextMode === 'live' ? 'Previewing the page. Press Escape to go back to editing.' : 'Editing the page.');
+  }, [viewMode, previewDevice]);
+  useEffect(() => {
+    const y = carryScrollRef.current;
+    if (y == null) return undefined;
+    carryScrollRef.current = null;
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
+        const iframe = canvasIframe();
+        if (viewMode === 'live') iframe?.contentWindow?.scrollTo(0, y);
+        else editorScrollRef.current?.scrollTo(0, y * (Number(iframe?.dataset.canvasScale) || 1));
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [viewMode]);
+  // Preview plays blocks' appear animations like the published site
+  // (Squarespace comparison P2-9): the same reveal-on-scroll observer, run in
+  // the preview frame (public/Home.jsx's observer only sees the top window).
+  useEffect(() => {
+    if (viewMode !== 'live' || !canvasDoc) return undefined;
+    const win = canvasDoc.defaultView;
+    if (!win?.IntersectionObserver) return undefined;
+    let io = null;
+    const raf = win.requestAnimationFrame(() => {
+      io = new win.IntersectionObserver((entries) => {
+        entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('is-visible'); io.unobserve(e.target); } });
+      }, { threshold: 0.12 });
+      canvasDoc.querySelectorAll('.site-preview .public-reveal').forEach((el) => io.observe(el));
+    });
+    return () => { win.cancelAnimationFrame(raf); io?.disconnect(); };
+  }, [viewMode, canvasDoc, previewDevice]);
+  // Desktop layout signature (see mobileSeenSig): the phone view is "seen"
+  // as of when it was loaded or last shown.
+  // Blocks, their columns and their reading order — not row numbers, which
+  // auto-fit nudges on every render without anyone changing the layout.
+  const layoutSig = JSON.stringify(sections.map((sec) => [...(sec.blocks || [])]
+    .sort((a, b) => (a.fluid?.rowStart ?? 0) - (b.fluid?.rowStart ?? 0) || (a.fluid?.colStart ?? 0) - (b.fluid?.colStart ?? 0))
+    .map((b) => [b.id, b.fluid?.colStart, b.fluid?.colEnd])));
+  useEffect(() => {
+    if (loading) return;
+    if (mobileSeenSig === null || viewport === 'mobile') setMobileSeenSig(layoutSig);
+  }, [loading, viewport, layoutSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Exit = make sure everything is saved, then back to the Pages list.
   // (No "discard" step: edits autosave as a draft; undo and version history
@@ -479,6 +620,23 @@ export default function WebEditor() {
       if (mod && key === 's') {
         e.preventDefault();
         saveRef.current();
+        return;
+      }
+
+      // Ctrl/Cmd + P: Edit ⇄ Preview — like Ctrl+S, from anywhere (otherwise
+      // the browser's print dialog opens).
+      if (mod && !e.shiftKey && !e.altKey && key === 'p') {
+        e.preventDefault();
+        transitionToViewMode(viewMode === 'live' ? 'edit' : 'live');
+        return;
+      }
+
+      // Preview is read-only: only the ways out (and help) work. Delete or
+      // an arrow key must never change a selection you can't see.
+      if (viewMode === 'live') {
+        if (e.target?.closest?.('[role="dialog"], [role="menu"]')) return;
+        if (e.key === 'Escape') { e.preventDefault(); transitionToViewMode('edit'); }
+        else if (e.key === '?' && !mod && !isTypingTarget(e.target)) { e.preventDefault(); setShowKeyboardHelp(true); }
         return;
       }
 
@@ -575,12 +733,6 @@ export default function WebEditor() {
         return;
       }
 
-      // Ctrl/Cmd + P: toggle in-editor Preview (matches the Preview toolbar button)
-      if (mod && key === 'p') {
-        e.preventDefault();
-        setViewMode((m) => (m === 'live' ? 'edit' : 'live'));
-      }
-
       // + : Add section
       if (e.key === '+' && !mod) {
         e.preventDefault();
@@ -600,7 +752,7 @@ export default function WebEditor() {
       document.removeEventListener('keydown', handleKeyDown);
       canvasDoc?.removeEventListener('keydown', handleKeyDown);
     };
-  }, [sections, selectedBlockIds, selectedSectionIndex, blockPaletteTarget, addSectionAfterIndex, header, footer, viewport, canvasDoc, blockClipboard, styleClipboard, hoveredSectionIndex, viewMode, previewDevice]);
+  }, [sections, selectedBlockIds, selectedSectionIndex, blockPaletteTarget, addSectionAfterIndex, header, footer, viewport, canvasDoc, blockClipboard, styleClipboard, hoveredSectionIndex, viewMode, previewDevice, transitionToViewMode]);
 
   const saveToHistory = (newSections, newHeader, newFooter) => {
     flushPendingHistory(); // keep typing entries ordered before this one
@@ -661,6 +813,25 @@ export default function WebEditor() {
     revealAfterRender(`[role="group"][aria-label^="Section ${insertAt + 1}"]`);
   };
 
+  // Rename a section (fluidConfig.name — shown in the rail, inspector and
+  // Layers; editor only). Empty = back to "Section N".
+  const renameSection = async (sIdx) => {
+    const sec = sections[sIdx];
+    if (!sec) return;
+    const name = await promptDialog({
+      title: 'Rename section',
+      message: 'The name is for you — it shows in the editor (section rail, settings and Layers), not on the site. Leave it empty to call it "Section ' + (sIdx + 1) + '".',
+      defaultValue: sectionName(sec),
+      placeholder: 'e.g. Welcome, Service times',
+      confirmLabel: 'Rename',
+    });
+    if (name == null) return;
+    const next = name.trim();
+    if (next === sectionName(sec)) return;
+    updateSection(sIdx, { fluidConfig: { ...(sec.fluidConfig || DEFAULT_SECTION.fluidConfig), name: next || undefined } });
+    setAnnouncement(next ? `Section ${sIdx + 1} renamed to ${next}` : `Section ${sIdx + 1} name cleared`);
+  };
+
   // Save a section for reuse (Add section → Saved). Stored as a { kind: 'section' }
   // template: content, layout and styles, no ids.
   const saveSection = async (sIdx) => {
@@ -695,6 +866,24 @@ export default function WebEditor() {
       console.error('Failed to save page details:', error);
       toast('Could not save the page details. Please try again.', 'error');
     }
+  };
+
+  // Removing a whole section asks first (Squarespace comparison P1-5) — it
+  // takes every block in it; the toast's Undo stays as a second net.
+  const confirmDeleteSection = async (sIdx) => {
+    const sec = sections[sIdx];
+    if (!sec) return false;
+    const n = (sec.blocks || []).length;
+    const ok = await confirmDialog({
+      title: `Remove ${sectionLabel(sec, sIdx)}?`,
+      message: n ? `Its ${n} block${n === 1 ? '' : 's'} will be removed too. You can undo this.` : 'This empty section will be removed. You can undo this.',
+      confirmLabel: 'Remove section',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return false;
+    deleteSection(sIdx);
+    return true;
   };
 
   const deleteSection = (sIdx) => {
@@ -746,10 +935,55 @@ export default function WebEditor() {
     saveToHistory(newSections, header, footer);
   };
 
-  const updateSection = (sIdx, updates) => {
-    const newSections = sections.map((s, i) => i === sIdx ? { ...s, ...updates } : s);
+  // Outline drag-to-reorder (UX plan 5.5): move section `from` so it ends up
+  // at index `to`; the moved section stays selected.
+  const moveSectionTo = (from, to) => {
+    if (from === to || from < 0 || from >= sections.length) return;
+    const newSections = [...sections];
+    const [moved] = newSections.splice(from, 1);
+    const at = Math.max(0, Math.min(newSections.length, to));
+    newSections.splice(at, 0, moved);
     setSections(newSections);
     saveToHistory(newSections, header, footer);
+    selectSection(at);
+    setAnnouncement(`${sectionLabel(moved, from)} moved to position ${at + 1}`);
+  };
+  // Inline rename from the outline (the rail / inspector use renameSection's dialog).
+  const setSectionName = (sIdx, name) => {
+    const sec = sections[sIdx];
+    if (!sec) return;
+    const next = String(name || '').trim();
+    if (next === sectionName(sec)) return;
+    updateSection(sIdx, { fluidConfig: { ...(sec.fluidConfig || DEFAULT_SECTION.fluidConfig), name: next || undefined } });
+  };
+
+  // Apply a generated arrangement. A column-mode section keeps a column
+  // count that fits the arrangement (Centred is freeform); a freeform one
+  // stays freeform. One history step — Undo brings the old layout back.
+  const LAYOUT_COLUMNS = { stack: 1, two: 2, three: 3, 'feature-left': 3 };
+  const applyLayout = (sIdx, layoutId, placements, name) => {
+    const sec = sections[sIdx];
+    if (!sec) return;
+    const cfg = sec.fluidConfig || DEFAULT_SECTION.fluidConfig;
+    let columns = cfg.columns;
+    if (columns) {
+      if (layoutId === 'feature-top') columns = Math.min(3, Math.max(1, (sec.blocks || []).length - 1));
+      else columns = LAYOUT_COLUMNS[layoutId];
+    }
+    const blocks = (sec.blocks || []).map((b, i) => ({ ...b, fluid: { ...(b.fluid || {}), ...placements[i] } }));
+    const newSections = sections.map((x, i) => (i === sIdx ? { ...x, blocks, fluidConfig: { ...cfg, columns } } : x));
+    setSections(newSections);
+    saveToHistory(newSections, header, footer);
+    setLayoutsFor(null);
+    toast(`Layout "${name}" applied`, { type: 'info', duration: 6000, action: { label: 'Undo', onClick: () => handleUndo() } });
+    setAnnouncement(`${sectionLabel(sec, sIdx)}: layout "${name}" applied`);
+  };
+
+  const updateSection = (sIdx, updates, opts) => {
+    const newSections = sections.map((s, i) => i === sIdx ? { ...s, ...updates } : s);
+    setSections(newSections);
+    if (opts?.auto) { amendHistory({ sections: newSections, header, footer }); markDirty(); }
+    else saveToHistory(newSections, header, footer);
   };
 
   // —— Block-level operations (within a section) ———————————————————————————————
@@ -764,15 +998,37 @@ export default function WebEditor() {
    * Add a block from the block picker. `row` null → bottom of the section;
    * otherwise (dropped on the page) it goes in at that row and blocks at or
    * below it move down to make room — never on top of another block.
+   *
+   * Width: a new block fills the section's content width (it used to come in
+   * one column wide — a third of a new section). Dropped next to other blocks
+   * in a column section, it fills the free columns of that row.
+   *
+   * Parallax hero and Slideshow are made to run edge to edge: into an empty
+   * section they turn it Full width with no padding; into a section that
+   * already has content they get a new Full-width section right after it.
    */
   const addBlockToSection = (sIdx, type, row = null, col = null) => {
     let targetIdx = sIdx;
     let workingSections = sections;
+    let ownSection = false;
     if (!sections[targetIdx]) {
       // No sections yet — create a blank one to hold the block.
-      const blank = createSection({ fluidConfig: { ...DEFAULT_SECTION.fluidConfig, columns: DEFAULT_COLUMNS } });
+      const blank = createSection({ fluidConfig: newSectionConfig({ columns: DEFAULT_COLUMNS }) });
       workingSections = [...sections, blank];
       targetIdx = workingSections.length - 1;
+    }
+    if (wantsFullSection(type)) {
+      const target = workingSections[targetIdx];
+      if ((target.blocks || []).length === 0) {
+        workingSections = workingSections.map((s, i) => (i === targetIdx ? { ...s, ...fullBleedPatch(s) } : s));
+      } else {
+        const own = createSection({ ...fullBleedPatch(null), fluidConfig: newSectionConfig({ width: 'full', columns: 1 }) });
+        workingSections = [...workingSections.slice(0, targetIdx + 1), own, ...workingSections.slice(targetIdx + 1)];
+        targetIdx += 1;
+        ownSection = true;
+        row = null;
+        col = null;
+      }
     }
     const sec = workingSections[targetIdx];
     const blocks = sec.blocks || [];
@@ -781,17 +1037,30 @@ export default function WebEditor() {
     let newBlocks;
     let newBlock;
     const n = sectionColumns(sec);
+    // Small blocks go in at their natural width (Squarespace comparison
+    // P1-2); composite blocks fill the width as before.
+    const natural = naturalCols(type, gridColumns);
+    const placedAll = blocks.map((b) => b.fluid || { colStart: 1, colEnd: gridColumns + 1, rowStart: 1, rowEnd: 3 });
     if (n) {
-      // Column mode: one column wide, stacked into its column at the drop row
-      // (or at the bottom); blocks below are pushed down.
+      // Column mode: across the free columns (all of them for a click),
+      // stacked at the drop row (or at the bottom); blocks below move down.
+      // A natural-size block takes one column — the dropped one, or the
+      // shortest — instead of spanning.
       const w = columnSpan(n, gridColumns);
-      const placed = blocks.map((b) => b.fluid || { colStart: 1, colEnd: gridColumns + 1, rowStart: 1, rowEnd: 3 });
-      const c = col ?? shortestColumn(placed, n, gridColumns).col;
+      const placed = placedAll;
+      const { col: c, span } = natural
+        ? { col: col ?? shortestColumn(placed, n, gridColumns).col, span: 1 }
+        : newBlockColumns(placed, n, gridColumns, { col, row });
       const at = row ?? 100000;
-      newBlock = createBlock(type, { fluid: { colStart: c * w + 1, colEnd: (c + 1) * w + 1, rowStart: at, rowEnd: at + rows, zIndex: 0 } });
+      newBlock = createBlock(type, { fluid: { colStart: c * w + 1, colEnd: (c + span) * w + 1, rowStart: at, rowEnd: at + rows, zIndex: 0 } });
       const next = restack([...placed, newBlock.fluid], n, gridColumns, { movedIndex: placed.length });
       newBlock = { ...newBlock, fluid: next[placed.length] };
       newBlocks = [...blocks.map((b, i) => ({ ...b, fluid: next[i] })), newBlock];
+    } else if (natural) {
+      // Freeform: beside the bottom row's blocks if there's room, else on a
+      // new row; a drop centres it under the pointer when that spot is free.
+      newBlock = createBlock(type, { fluid: naturalSlot(placedAll, natural, rows, gridColumns, row != null ? { row, col } : null) });
+      newBlocks = [...blocks, newBlock];
     } else if (row == null) {
       newBlock = createBlock(type, { fluid: autoStackFluid(blocks, gridColumns, rows) });
       newBlocks = [...blocks, newBlock];
@@ -816,9 +1085,14 @@ export default function WebEditor() {
     saveToHistory(newSections, header, footer);
     // Keep the Add block panel open (adding several blocks used to take a
     // round trip each); further clicks add to the section just used.
-    setBlockPaletteTarget((t) => (t ? { sectionIndex: targetIdx, lastAdded: blockCatalogEntry(type)?.name || type } : t));
+    setBlockPaletteTarget((t) => (t ? { ...t, sectionIndex: targetIdx, lastAdded: blockCatalogEntry(type)?.name || type } : t));
     handleSelectBlock(newBlock.id);
     revealAfterRender(`[data-block-id="${newBlock.id}"]`);
+    if (ownSection) {
+      const name = blockCatalogEntry(type)?.name || 'Block';
+      toast(`${name} added in its own full-width section`, { type: 'info', duration: 6000, action: { label: 'Undo', onClick: () => handleUndo() } });
+      setAnnouncement(`${name} added in a new full-width section (section ${targetIdx + 1})`);
+    }
   };
 
   const updateBlock = (sIdx, bIdx, updates) => {
@@ -954,7 +1228,7 @@ export default function WebEditor() {
     else sIdx = sections.length - 1;
     let working = sections;
     if (!working[sIdx]) {
-      working = [...sections, createSection({ fluidConfig: { ...DEFAULT_SECTION.fluidConfig, columns: DEFAULT_COLUMNS } })];
+      working = [...sections, createSection({ fluidConfig: newSectionConfig({ columns: DEFAULT_COLUMNS }) })];
       sIdx = working.length - 1;
     }
     const { blocks, ids } = pasteBlocks(working[sIdx], blockClipboard, { afterIndex });
@@ -1012,7 +1286,7 @@ export default function WebEditor() {
   // gap, so a selected section next to a hovered one can't show two.
   const sectionHasSelectedBlock = (i) => (sections[i]?.blocks || []).some((b) => selectedBlockIds.has(b.id));
   const sectionWantsGaps = (i) => i >= 0 && i < sections.length
-    && (hoveredSectionIndex === i || selectedSectionIndex === i) && !sectionHasSelectedBlock(i);
+    && (isSectionHovered(i) || selectedSectionIndex === i) && !sectionHasSelectedBlock(i);
   const gapActive = (g) => !sectionHasSelectedBlock(g) && !sectionHasSelectedBlock(g + 1)
     && (hoveredGap === g || sectionWantsGaps(g) || sectionWantsGaps(g + 1));
 
@@ -1155,91 +1429,6 @@ export default function WebEditor() {
   }
 
 
-  // ── Live view mode: renders the actual public site (read-only) ──────────
-  if (viewMode === 'live') {
-    // Build a preview payload from the editor's current state so the live
-    // view reflects unpublished draft edits, not just the saved DB row.
-    const previewData = {
-      ...pageData,
-      sections,
-      header,
-      footer,
-      // Keep siteStyle / title / template coming from the fetched page so the
-      // public renderer has the same tokens & chrome as the real site.
-      siteStyle: pageData?.siteStyle,
-      title: pageData?.title,
-      template: pageData?.template,
-    };
-
-    return (
-      <div className="fixed inset-0 z-[100] overflow-y-auto bg-surface">{/* full screen, like the editor — not inside the admin shell */}
-        {/* Minimal live view toolbar */}
-        <div className="bg-surface border-b border-border px-6 py-3 sticky top-0 z-40 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              {/* Edit button — top left */}
-              <button
-                onClick={() => transitionToViewMode('edit')}
-                className="px-5 py-2 min-h-[40px] bg-primary text-primary-foreground rounded-lg hover:bg-primary-hover flex items-center gap-2 transition-colors font-medium text-sm shadow-sm"
-              >
-                <Edit3 className="w-4 h-4" />
-                Back to editor
-              </button>
-              {/* Publish status badge */}
-              {hasPublishedSnapshot && isPublished && (
-                <span className="flex items-center gap-1.5 text-xs text-success bg-success/10 px-2 py-1 rounded-full">
-                  <div className="w-1.5 h-1.5 rounded-full bg-success" />
-                  Published
-                </span>
-              )}
-              {!hasPublishedSnapshot && (
-                <span className="flex items-center gap-1.5 text-xs text-muted bg-surface-raised px-2 py-1 rounded-full">
-                  <div className="w-1.5 h-1.5 rounded-full bg-muted" />
-                  Not yet published
-                </span>
-              )}
-              {hasPublishedSnapshot && !isPublished && (
-                <span className="flex items-center gap-1.5 text-xs text-warning bg-warning/10 px-2 py-1 rounded-full">
-                  <div className="w-1.5 h-1.5 rounded-full bg-warning" />
-                  Unpublished
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Live preview — render the actual public site. Links stay inert:
-            following one left the editor (U36). */}
-        <div
-          className="bg-surface"
-          onClickCapture={(e) => {
-            const a = e.target.closest?.('a[href]');
-            if (!a) return;
-            e.preventDefault();
-            e.stopPropagation();
-            toast(`Links are disabled in preview (${a.getAttribute('href')})`, 'info');
-          }}
-        >
-          {sections.length === 0 ? (
-            <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-              <p className="text-muted">This page has no content yet</p>
-              <button
-                onClick={() => transitionToViewMode('edit')}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-xl font-semibold"
-              >
-                <Edit3 className="w-5 h-5" />
-                Back to editor
-              </button>
-            </div>
-          ) : (
-            <PublicHome previewMode previewData={previewData} />
-          )}
-        </div>
-        {ToastMount}
-      </div>
-    );
-  }
-
   // What the inspector shows: the first selected block, else the selected section.
   const inspectorSelection = (() => {
     const isMobileView = viewport === 'mobile';
@@ -1265,28 +1454,66 @@ export default function WebEditor() {
     return null;
   })();
 
-  // ── Edit mode: full-screen overlay editor ──────────────────────────────
+  // What the settings popover is for (see popoverKey).
+  const selectionKey = inspectorSelection
+    ? (inspectorSelection.kind === 'block' ? `block:${inspectorSelection.block.id}` : `section:${inspectorSelection.sIdx}`)
+    : 'page';
+  // The popover sits beside the selected block / section (window coords;
+  // canvas boxes mapped out of the scaled iframe). Page settings: under the title.
+  const selectionAnchor = (() => {
+    if (!popoverKey || selectionKey !== popoverKey || selectionKey === 'page' || !canvasDoc) return null;
+    const iframe = canvasIframe();
+    const el = inspectorSelection.kind === 'block'
+      ? canvasDoc.querySelector(`[data-block-id="${inspectorSelection.block.id}"]`)
+      : canvasDoc.querySelector(`[data-section-index="${inspectorSelection.sIdx}"]`);
+    if (!el || !iframe) return null;
+    const fr = iframe.getBoundingClientRect();
+    const k = Number(iframe.dataset.canvasScale) || 1;
+    const r = el.getBoundingClientRect();
+    return { left: fr.left + r.left * k, right: fr.left + r.right * k, top: fr.top + r.top * k, bottom: fr.top + r.bottom * k };
+  })();
+
+  // ── Editor: full-screen overlay. Edit and Preview share the top bar and
+  // the canvas iframe; Preview swaps the editing tree for the public
+  // renderer and drops every editor layer (UX plan 2.3). ────────────────
+  const previewing = viewMode === 'live';
+  const mobileUnseen = mobileSeenSig != null && viewport !== 'mobile' && layoutSig !== mobileSeenSig;
+  const deviceFrame = viewport === 'mobile' || previewDevice === 'tablet';
   return (
-    <div className="fixed inset-0 z-[100] bg-surface-raised overflow-y-auto">
+    <div ref={editorScrollRef} className="fixed inset-0 z-[100] bg-surface-raised overflow-y-auto">
+      <EditorTooltips rootRef={editorScrollRef} canvasDoc={canvasDoc} />
       <EditorToolbar
         saveStatus={saveStatus}
         lastSavedAt={lastSavedAt}
         saveRef={saveRef}
         onExit={handleExitEdit}
-        onPreview={() => transitionToViewMode('live')}
+        mode={viewMode}
+        onModeChange={transitionToViewMode}
+        canvasScale={canvasScale}
+        onZoomFull={() => { setInspectorOpen(false); setShowLayersPanel(false); setBlockPaletteTarget(null); }}
         pageTitle={pageData?.title}
         pageSlug={pageSlug}
         hasPublishedSnapshot={hasPublishedSnapshot}
         isPublished={isPublished}
+        // Unsaved edits on a published page are unpublished changes too.
+        hasUnpublishedChanges={hasPublishedSnapshot && (hasUnpublishedChanges || isDirty)}
+        onOpenPageSettings={() => { clearSelection(); openSettings('page'); }}
         viewport={viewport}
         previewDevice={previewDevice}
+        mobileUnseen={mobileUnseen}
         onBreakpointChange={(bp) => {
           if (bp === 'mobile') {
             setViewport('mobile');
             setPreviewDevice('mobile');
           } else if (bp === 'tablet') {
+            // Tablet is preview-only (UX plan 2.4 / D4): choosing it while
+            // editing opens Preview, with a note saying so.
             setViewport('desktop');
             setPreviewDevice('tablet');
+            if (!previewing) {
+              transitionToViewMode('live');
+              toast('Tablet is preview-only — showing Preview. Choose Desktop or Mobile to edit.', 'info');
+            }
           } else {
             setViewport('desktop');
             setPreviewDevice('desktop');
@@ -1323,8 +1550,14 @@ export default function WebEditor() {
         onShowKeyboardHelp={() => setShowKeyboardHelp(true)}
         // One left panel at a time: Layers and Add block side by side left
         // the page a sliver (U40 review).
-        onToggleLayersPanel={() => { if (!showLayersPanel) setBlockPaletteTarget(null); setShowLayersPanel(!showLayersPanel); }}
+        onToggleLayersPanel={() => setShowLayersPanel(!showLayersPanel)}
         showLayersPanel={showLayersPanel}
+        // The top-bar toggle is the docked panel: on = pinned + open; off =
+        // back to settings-on-demand (popover).
+        onToggleInspector={() => {
+          if (dockedInspector) { setInspectorPinned(false); setInspectorOpen(false); } else { setInspectorPinned(true); setInspectorOpen(true); setPopoverKey(null); }
+        }}
+        showInspector={dockedInspector}
         toast={toast}
       />
 
@@ -1343,7 +1576,7 @@ export default function WebEditor() {
             <span className="flex-1 min-w-[240px]"><strong className="text-danger">Your changes {since} aren’t saved:</strong> {what}</span>
             <span className="flex gap-2">
               {blockExists && (
-                <button type="button" className={btn} onClick={() => { handleSelectBlock(saveError.blockId); setInspectorOpen(true); revealAfterRender(`[data-block-id="${saveError.blockId}"]`); }}>Show block</button>
+                <button type="button" className={btn} onClick={() => { handleSelectBlock(saveError.blockId); openSettings(`block:${saveError.blockId}`); revealAfterRender(`[data-block-id="${saveError.blockId}"]`); }}>Show block</button>
               )}
               <button type="button" className={btn} onClick={handleUndo} disabled={historyRef.current.index <= 0}>Undo last change</button>
               <button type="button" className={btn} onClick={() => saveRef.current()}>Retry</button>
@@ -1382,42 +1615,64 @@ export default function WebEditor() {
       {/* Main editor area — sections + optional layers panel */}
       <div className="flex min-h-screen">
         {/* Add-block panel (docked so blocks can be dragged onto the page) */}
-        {blockPaletteTarget !== null && (
+        {!previewing && blockPaletteTarget !== null && (
           <BlockPicker
             targetSectionIndex={blockPaletteTarget.sectionIndex}
             lastAdded={blockPaletteTarget.lastAdded}
             sectionCount={sections.length}
+            targetLabel={(() => { const i = blockPaletteTarget.sectionIndex ?? sections.length - 1; return sections[i] ? sectionLabel(sections[i], i) : null; })()}
             onAdd={(type, sIdx, row) => addBlockToSection(sIdx, type, row)}
-            onClose={() => setBlockPaletteTarget(null)}
+            onClose={closeBlockPicker}
+            anchor={blockPaletteTarget.anchor}
+            outsideDocs={[canvasDoc]}
           />
         )}
-        {showLayersPanel && (
+        {!previewing && showLayersPanel && (
           <LayersPanel
             sections={sections}
             selectedBlockIds={selectedBlockIds}
-            onSelectSection={(sIdx) => { selectSection(sIdx); setInspectorOpen(true); revealAfterRender(`[role="group"][aria-label^="Section ${sIdx + 1}"]`); }}
+            onSelectSection={(sIdx) => { selectSection(sIdx); if (inspectorPinned) setInspectorOpen(true); revealAfterRender(`[role="group"][aria-label^="Section ${sIdx + 1}"]`); }}
             onSelectBlock={(sIdx, bIdx) => {
               const block = sections[sIdx]?.blocks?.[bIdx];
               if (block) setSelectedBlockIds(new Set([block.id]));
             }}
             onMoveSection={moveSection}
+            onMoveSectionTo={moveSectionTo}
+            onRenameSection={setSectionName}
+            selectedSectionIndex={selectedSectionIndex}
             onDuplicateSection={duplicateSection}
-            onDeleteSection={deleteSection}
+            onDeleteSection={confirmDeleteSection}
             onDuplicateBlock={duplicateBlock}
             onDeleteBlock={deleteBlock}
             onClose={() => setShowLayersPanel(false)}
           />
         )}
-        <div className="flex-1 min-w-0">
-          <div className={`min-h-screen ${(previewDevice !== 'desktop' || viewport === 'mobile') ? 'py-8 bg-surface-raised' : ''}`}>
+        <div className="flex-1 min-w-0 relative">
+          {/* Left gutter: the section rail (SectionRail) — section numbers, names
+              and the selected section's toolbar live here, off the canvas. */}
+          {/* The desk (UX plan 2.1): in Edit the page sits on a neutral desk —
+              the rail gutter on the left, a hairline edge and soft shadow
+              around the page. Preview has no desk on Desktop: the page runs
+              edge to edge, as visitors see it. */}
+          <div
+            data-editor-desk={previewing ? undefined : ''}
+            className={`${deviceFrame ? 'py-8' : ''} ${previewing ? '' : 'min-h-[calc(100vh-52px)]'}`}
+            style={{
+              paddingLeft: previewing ? 0 : RAIL_WIDTH,
+              background: (!previewing || deviceFrame) ? 'hsl(var(--editor-desk))' : 'hsl(var(--editor-canvas))',
+            }}
+          >
             {/* The canvas is an iframe so Tablet/Mobile are real 768px/390px
                 viewports: blocks' responsive styles behave as on a device. */}
+            <div style={!previewing && !deviceFrame ? { boxShadow: '-1px 0 0 hsl(var(--editor-desk-edge)), -6px 0 16px -8px rgba(15,23,42,0.18)' } : undefined}>
             <CanvasFrame
               width={viewport === 'mobile' ? 375 : previewDevice === 'tablet' ? 768 : '100%'}
-              layoutWidth={viewport === 'mobile' || previewDevice === 'tablet' ? undefined : windowWidth}
+              layoutWidth={deviceFrame || previewing ? undefined : windowWidth - RAIL_WIDTH}
               minHeight="calc(100vh - 52px)"
+              viewportHeight={previewing ? (deviceFrame ? 'calc(100vh - 52px - 64px)' : 'calc(100vh - 52px)') : undefined}
               onDocument={setCanvasDoc}
-              className={(viewport === 'mobile' || previewDevice === 'tablet') ? 'rounded-xl shadow-dropdown bg-surface' : 'bg-surface'}
+              onScale={setCanvasScale}
+              className={deviceFrame ? 'rounded-xl shadow-dropdown bg-surface ring-1 ring-[color:hsl(var(--editor-desk-edge))]' : 'bg-surface'}
             >
 
               {/* ── Layout grid canvas ────────────────────────────────────────
@@ -1428,6 +1683,31 @@ export default function WebEditor() {
                   the grid overlay. Editor chrome opts back into admin styling
                   with .site-editor-chrome.
               */}
+              {previewing ? (
+                // Preview: the public renderer, read-only, with the site's
+                // sticky header. Links stay inert — following one left the
+                // editor (U36).
+                <div
+                  className="public-site site-preview min-h-screen bg-surface text-text-base"
+                  style={siteThemeStyle(siteTokens)}
+                  onClickCapture={(e) => {
+                    const a = e.target.closest?.('a[href]');
+                    if (!a) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toast(`Links are disabled in preview (${a.getAttribute('href')})`, 'info');
+                  }}
+                  onSubmitCapture={(e) => { e.preventDefault(); toast('Forms don’t send in preview', 'info'); }}
+                >
+                  <SiteHeader pageData={siteChromeData} currentPath={pageSlug === 'home' ? '/' : `/${pageSlug}`} />
+                  <main id="main-content">
+                    {sections.length === 0
+                      ? <p className="py-32 text-center text-muted">This page has no content yet.</p>
+                      : <SiteSections pageData={{ ...siteChromeData, sections }} />}
+                  </main>
+                  <SiteFooter pageData={siteChromeData} />
+                </div>
+              ) : (
               <EditorErrorBoundary>
               <div className="public-site site-editor bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
               <SiteFrame label="Header" note="Shared across all pages">
@@ -1469,7 +1749,7 @@ export default function WebEditor() {
                   sectionIndex={sIdx}
                   selected={selectedSectionIndex === sIdx}
                   onSelectSection={selectSection}
-                  onOpenInspector={() => setInspectorOpen(true)}
+                  onOpenInspector={() => openSettings(selectionKey)}
                   isLastSection={sIdx === sections.length - 1}
                   selectedBlockIds={selectedBlockIds}
                   onSelectBlock={handleSelectBlock}
@@ -1479,7 +1759,7 @@ export default function WebEditor() {
                   onUpdateSection={updateSection}
                   onDeleteBlock={deleteBlock}
                   onDuplicateBlock={duplicateBlock}
-                  onAddBlock={(sIdx) => { setShowLayersPanel(false); setBlockPaletteTarget({ sectionIndex: sIdx }); }}
+                  onAddBlock={(sIdx, el) => openBlockPicker(sIdx, el)}
                   onDropBlock={(sIdx, type, row, col) => addBlockToSection(sIdx, type, row, col)}
                   onMoveBlockToSection={moveBlockToSection}
                   isJustAdded={isJustAdded}
@@ -1488,7 +1768,8 @@ export default function WebEditor() {
                   onSaveSection={saveSection}
                   onMoveSectionUp={(i) => moveSection(i, -1)}
                   onMoveSectionDown={(i) => moveSection(i, 1)}
-                  hovered={hoveredSectionIndex === sIdx}
+                  hovered={isSectionHovered(sIdx)}
+                  targeted={blockPaletteTarget != null && (blockPaletteTarget.sectionIndex ?? sections.length - 1) === sIdx}
                   onHoverChange={onSectionHover}
                   onAddNestedBlock={(sIdx, bIdx, colIndex, type) => addNestedBlock(sIdx, bIdx, colIndex, type)}
                   readOnly={previewDevice === 'tablet'}
@@ -1504,12 +1785,15 @@ export default function WebEditor() {
               {/* Bottom add-section hint */}
               {sections.length > 0 && previewDevice !== 'tablet' && (
                 <div className="site-editor-chrome py-8 text-center">
+                  {/* Same look as the "+ Section" tabs between sections. */}
                   <button
                     onClick={() => setAddSectionAfterIndex(sections.length - 1)}
-                    className="inline-flex items-center gap-2 px-6 py-3 bg-surface-raised border border-border text-muted hover:text-primary hover:border-primary rounded-xl transition-colors"
+                    className="inline-flex items-center gap-2 h-10 px-5 rounded-[4px] text-sm font-semibold text-white shadow-sm hover:opacity-90 transition-opacity"
+                    style={{ background: 'hsl(var(--editor-section))' }}
+                    aria-label="Add Section"
                   >
-                    <Plus className="w-5 h-5" />
-                    Add Section
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    Section
                   </button>
                   <p className="text-xs text-muted mt-2">
                     or press <kbd className="px-2 py-0.5 bg-surface-tertiary rounded text-xs font-mono">+</kbd> to add a section
@@ -1522,12 +1806,40 @@ export default function WebEditor() {
               </SiteFrame>
               </div>
               </EditorErrorBoundary>
+              )}
             </CanvasFrame>
+            </div>
           </div>
+          {!previewing && canvasDoc && (
+            <SectionRail
+              canvasDoc={canvasDoc}
+              sections={sections}
+              selectedSectionIndex={selectedSectionIndex}
+              hoveredSectionIndex={hoveredSectionIndex}
+              blockSelectedIn={sectionHasSelectedBlock}
+              onSelect={(i) => selectSection(i)}
+              onHover={onRailHover}
+              onOpenSettings={(i) => { selectSection(i); openSettings(`section:${i}`); }}
+              onLayouts={(i, rect) => { selectSection(i); setLayoutsFor({ sIdx: i, anchor: rect }); }}
+              onAddBlock={(i, rect) => openBlockPicker(i, rect)}
+              onMove={(i, dir) => { moveSection(i, dir); selectSection(i + dir); }}
+              onDuplicate={(i) => { duplicateSection(i); selectSection(i + 1); }}
+              onDelete={async (i) => { if (await confirmDeleteSection(i)) clearSelection(); }}
+              onToggleHidden={(i) => updateSection(i, { fluidConfig: { ...(sections[i]?.fluidConfig || DEFAULT_SECTION.fluidConfig), hidden: !sections[i]?.fluidConfig?.hidden } })}
+              onRename={renameSection}
+              onSave={saveSection}
+              onPaste={(i) => clipboardActions.pasteIntoSection(i)}
+              canPaste={!!blockClipboard?.length}
+              layoutKey={`${viewport}|${previewDevice}|${dockedInspector}|${showLayersPanel}|${blockPaletteTarget ? 1 : 0}|${windowWidth}`}
+            />
+          )}
         </div>
         {/* Inspector — settings for the selected block or section */}
-        {inspectorOpen && previewDevice !== 'tablet' && (
+        {/* Settings: docked on the right (pinned), or a popover beside the
+            selection (default) — Squarespace comparison P1-1. */}
+        {!previewing && dockedInspector && (
           <EditorInspector
+            pin={{ pinned: true, onToggle: () => { setInspectorPinned(false); setInspectorOpen(false); setPopoverKey(selectionKey); } }}
             selection={inspectorSelection}
             isMobile={viewport === 'mobile'}
             onUpdateBlockContent={updateBlockContent}
@@ -1537,10 +1849,45 @@ export default function WebEditor() {
             page={pageData ? { id: pageData.id, title: pageData.title, slug: pageData.slug } : null}
             onUpdatePageMeta={updatePageMeta}
             onPlaceInColumns={placeInColumns}
+            onSelectSection={(i) => selectSection(i)}
+            onSelectPage={clearSelection}
+            onRenameSection={renameSection}
             siteTokens={pageData?.siteStyle?.tokens}
           />
         )}
+        {!previewing && !inspectorPinned && popoverKey && popoverKey === selectionKey && (
+          <InspectorPopover key={popoverKey} anchor={selectionAnchor}>
+          <EditorInspector
+            floating
+            pin={{ pinned: false, onToggle: () => { setInspectorPinned(true); setInspectorOpen(true); setPopoverKey(null); } }}
+            selection={inspectorSelection}
+            isMobile={viewport === 'mobile'}
+            onUpdateBlockContent={updateBlockContent}
+            onUpdateBlock={updateBlock}
+            onUpdateSection={updateSection}
+            onClose={() => setPopoverKey(null)}
+            page={pageData ? { id: pageData.id, title: pageData.title, slug: pageData.slug } : null}
+            onUpdatePageMeta={updatePageMeta}
+            onPlaceInColumns={placeInColumns}
+            onSelectSection={(i) => selectSection(i)}
+            onSelectPage={clearSelection}
+            onRenameSection={renameSection}
+            siteTokens={pageData?.siteStyle?.tokens}
+          />
+          </InspectorPopover>
+        )}
       </div>
+
+      {!previewing && layoutsFor && sections[layoutsFor.sIdx] && (
+        <LayoutsPopover
+          section={sections[layoutsFor.sIdx]}
+          sectionLabel={sectionLabel(sections[layoutsFor.sIdx], layoutsFor.sIdx)}
+          anchor={layoutsFor.anchor}
+          onApply={(placements, name, id) => applyLayout(layoutsFor.sIdx, id, placements, name)}
+          onClose={closeLayouts}
+          outsideDocs={[canvasDoc]}
+        />
+      )}
 
       {/* Add-section picker (ready-made sections) */}
       {addSectionAfterIndex !== null && (

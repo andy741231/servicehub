@@ -16,6 +16,7 @@ import FeatureCards from './FeatureCards';
 import ParallaxHero from './ParallaxHero';
 import DataTable from './DataTable';
 import { Spacer, Accordion, Embed, Audio, SocialLinks, FormBlock } from './NewBlocks';
+import { Shape, Marquee, Newsletter, EmbedUrl, SiteSearch, VideoPlayer } from './MoreBlocks';
 import { NavBlock, LogoBlock, LinkListBlock, ChromeTextBlock } from './ChromeBlocks';
 
 const IconMap = {
@@ -49,6 +50,12 @@ const GALLERY_ASPECT = { landscape: 'aspect-[4/3]', square: 'aspect-square', por
 const Arrow = () => <span aria-hidden="true">→</span>;
 const SpacedArrow = () => <> <span aria-hidden="true">→</span></>;
 
+const BLOCK_SHADOWS = {
+  soft: '0 2px 8px rgba(16, 20, 30, 0.08)',
+  medium: '0 8px 24px rgba(16, 20, 30, 0.14)',
+  strong: '0 18px 48px rgba(16, 20, 30, 0.24)',
+};
+
 /** Shared outer style from block.style + legacy grid placement hints. */
 function blockOuterStyle(block) {
   const cs = block.style || {};
@@ -62,9 +69,15 @@ function blockOuterStyle(block) {
     marginBottom:    cs.marginBottom != null ? `${cs.marginBottom}px` : undefined,
     textAlign:       cs.textAlign,
     borderWidth:     cs.borderWidth,
-    borderStyle:     cs.borderStyle,
-    borderColor:     cs.borderColor,
+    // Effects (Squarespace comparison P2-8): a border with a width but no
+    // style/colour picked is solid, in the theme's border colour.
+    borderStyle:     cs.borderWidth ? (cs.borderStyle || 'solid') : cs.borderStyle,
+    borderColor:     cs.borderColor || (cs.borderWidth ? 'hsl(var(--border-strong))' : undefined),
     borderRadius:    cs.borderRadius != null ? `${cs.borderRadius}px` : undefined,
+    // Rounded corners clip the block's own photos / backgrounds.
+    overflow:        cs.borderRadius ? 'hidden' : undefined,
+    opacity:         cs.opacity != null && cs.opacity < 100 ? Math.max(10, cs.opacity) / 100 : undefined,
+    boxShadow:       BLOCK_SHADOWS[cs.shadow],
     height:          bc._height != null ? `${bc._height}px` : undefined,
     gridColumn:      bc._colStart
       ? `${bc._colStart} / span ${bc._colSpan || 1}`
@@ -91,7 +104,9 @@ export default function SiteBlock({ block }) {
   const headingCls = [cs.headingFontSize && 'bh-size', cs.headingFontWeight && 'bh-weight', HEADING_FONTS[cs.headingFont] && 'bh-font'].filter(Boolean).join(' ');
   // site-block: each block is a size container, so its layout follows the
   // block's own width (a half-width block no longer shows 3 cards across).
-  const cc = `${cs.className || ''} public-reveal site-block ${headingCls}`;
+  // Animation presets (Squarespace comparison P2-9): classes read by index.css.
+  const animCls = [cs.appear && `anim-appear-${cs.appear}`, cs.hover && `anim-hover-${cs.hover}`].filter(Boolean).join(' ');
+  const cc = `${cs.className || ''} public-reveal site-block ${headingCls} ${animCls}`;
 
   switch (block.type) {
     case 'hero': return (
@@ -187,6 +202,12 @@ export default function SiteBlock({ block }) {
     case 'link-list':   return <LinkListBlock c={c} cc={cc} sStyle={sStyle} />;
     case 'footer-text': return <ChromeTextBlock c={c} cc={cc} sStyle={sStyle} />;
     case 'form': return <FormBlock c={c} cc={cc} sStyle={sStyle} edit={edit} />;
+    // Squarespace comparison P2-13
+    case 'shape': return <Shape c={c} cc={cc} sStyle={sStyle} />;
+    case 'marquee': return <Marquee c={c} cc={cc} sStyle={sStyle} edit={edit} />;
+    case 'newsletter': return <Newsletter c={c} cc={cc} sStyle={sStyle} edit={edit} />;
+    case 'embed-url': return <EmbedUrl c={c} cc={cc} sStyle={sStyle} edit={edit} />;
+    case 'search': return <SiteSearch c={c} cc={cc} sStyle={sStyle} edit={edit} />;
 
     case 'divider': {
       // A line (full or short, centred), dots, or nothing (spacer): the block's
@@ -302,19 +323,30 @@ export default function SiteBlock({ block }) {
       </section>
     );
 
-    case 'map': return (
-      <section className={`py-12 px-6 ${cc}`} style={sStyle}>
-        <div className="max-w-6xl mx-auto">
-          <div className="public-map">
-            {c.embedUrl
-              ? <iframe src={c.embedUrl} title={c.address || 'Location map'} loading="lazy" style={edit ? { pointerEvents: 'none' } : undefined} />
-              : edit
-                ? <Text as="span" plain path="address" value={c.address} placeholder="Add a location" />
-                : <span>{c.address || 'Add a location'}</span>}
+    case 'map': {
+      // Map styling (Squarespace comparison P3-19): an address alone now shows
+      // a Google map (no API key — the public embed). Zoom, Map / Satellite,
+      // black-and-white and a "Get directions" link; a pasted embed URL wins.
+      const q = String(c.address || '').trim();
+      const src = c.embedUrl || (q ? `https://www.google.com/maps?q=${encodeURIComponent(q)}&z=${Math.min(20, Math.max(3, Number(c.zoom) || 15))}&t=${c.mapType === 'satellite' ? 'k' : 'm'}&output=embed` : '');
+      const h = Number(c.height) || undefined;
+      return (
+        <section className={`py-12 px-6 ${cc}`} style={sStyle}>
+          <div className="max-w-6xl mx-auto">
+            <div className="public-map" style={h ? { minHeight: h } : undefined}>
+              {src
+                ? <iframe src={src} title={c.address || 'Location map'} loading="lazy" style={{ ...(edit ? { pointerEvents: 'none' } : {}), ...(c.grayscale ? { filter: 'grayscale(1)' } : {}), ...(h ? { minHeight: h } : {}) }} data-map-src="" />
+                : edit
+                  ? <Text as="span" plain path="address" value={c.address} placeholder="Add a location" />
+                  : <span>{c.address || 'Add a location'}</span>}
+            </div>
+            {c.directions && q && (
+              <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline" data-map-directions="">Get directions →</a>
+            )}
           </div>
-        </div>
-      </section>
-    );
+        </section>
+      );
+    }
 
     case 'intro': return (
       <section className={`bg-primary text-primary-foreground py-20 text-center ${cc}`} style={sStyle}>
@@ -508,12 +540,10 @@ export default function SiteBlock({ block }) {
           <div className="max-w-4xl mx-auto text-center">
             <Text optional as="h2" className="text-3xl font-bold text-text-base mb-4" path="title" value={c.title} placeholder="Title" />
             <Text optional as="p" className="text-xl text-muted mb-12" path="description" value={c.description} placeholder="Description" multiline />
-            {embedUrl ? (
-              <div className="aspect-video rounded-lg overflow-hidden shadow-lg">
-                <iframe src={embedUrl} title={c.title} className="w-full h-full" frameBorder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen style={edit ? { pointerEvents: 'none' } : undefined} />
-              </div>
+            {embedUrl || c.videoFile ? (
+              <VideoPlayer embedUrl={embedUrl} file={c.videoFile} poster={c.poster} title={c.title} edit={edit} />
             ) : (
-              <div className="bg-surface-tertiary rounded-lg p-12 text-subtle">Add a YouTube or Vimeo URL to display the video</div>
+              <div className="bg-surface-tertiary rounded-lg p-12 text-subtle">Add a YouTube or Vimeo link, or upload a video, in this block’s settings</div>
             )}
           </div>
         </section>

@@ -42,9 +42,20 @@ export async function sessionToken() {
   return cachedToken;
 }
 
-export async function authenticate(context) {
+/**
+ * Sign the browser in. The editor's settings default to a popover beside the
+ * selection (Squarespace comparison P1-1); most suites were written for the
+ * docked inspector, which stays a supported mode, so it's the default here.
+ * Pass { dockInspector: false } to test the popover.
+ */
+export async function authenticate(context, { dockInspector = true } = {}) {
   const { hostname } = new URL(BASE_URL);
   await context.addCookies([{ name: 'token', value: await sessionToken(), domain: hostname, path: '/' }]);
+  if (dockInspector) {
+    await context.addInitScript(() => {
+      try { localStorage.setItem('webEditor.inspectorPinned', '1'); localStorage.setItem('webEditor.inspectorOpen', '1'); } catch { /* ignore */ }
+    });
+  }
 }
 
 export async function api(method, url, body) {
@@ -136,7 +147,20 @@ export async function openEditor(page, slug) {
 
 export const block = (page, label) => canvas(page).locator(`[role="group"][aria-label^="${label} block"]`).first();
 export const section = (page, n) => canvas(page).locator(`[role="group"][aria-label^="Section ${n}"]`);
-export const inspectorTitle = (page) => page.getByRole('complementary', { name: 'Inspector' }).locator('h2').textContent().catch(() => null);
+/**
+ * What the inspector is showing, from its breadcrumb (Page › Section 2 ›
+ * Trust bar): "Trust bar block", "Section 2" or "Page" — the wording the
+ * tests have always matched.
+ */
+export const inspectorTitle = async (page) => {
+  const crumbs = page.getByRole('complementary', { name: 'Inspector' }).locator('nav[aria-label="Selection"] li');
+  const texts = (await crumbs.allTextContents().catch(() => [])).map((t) => t.trim());
+  if (texts.length === 3) return `${texts[2]} block`;
+  return texts[texts.length - 1] ?? null;
+};
+
+/** The selected section's toolbar — in the section rail, left of the canvas (editor window). */
+export const sectionTools = (page) => page.getByRole('toolbar', { name: 'Section tools' });
 
 /** Select a block by clicking near its bottom-right corner (clear of text and handles). */
 export async function selectBlock(page, label) {

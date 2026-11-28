@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
-import { getPageBySlug, updatePage, publishPage, unpublishPage, getAdminPage, publishHeaderFooter } from '../controllers/web.js';
+import { getPageBySlug, updatePage, publishPage, unpublishPage, getAdminPage, publishHeaderFooter, searchSite } from '../controllers/web.js';
 import { listPages, createPage, updatePageMeta, deletePage, reorderPages } from '../controllers/webPages.js';
 import { getSiteStyles, updateSiteStyles } from '../controllers/webStyles.js';
 import { getDraftTemplates, updateDraftTemplates } from '../controllers/webDraftTemplates.js';
@@ -72,6 +72,8 @@ router.post('/:slug([a-z0-9-]+)/unpublish', ...protect, unpublishPage);
 router.post('/:slug([a-z0-9-]+)/publish-header-footer', ...protect, publishHeaderFooter);
 
 // ── Page-by-slug (catch-all — must be LAST) ──
+// Public site search (Search block) — read-only, published content only.
+router.get('/search', searchSite);
 router.get('/page/:slug', getPageBySlug);
 router.put('/page/:slug', ...protect, updatePage);
 router.get('/:slug([a-z0-9-]+)', getPageBySlug);

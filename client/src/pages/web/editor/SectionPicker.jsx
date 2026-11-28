@@ -3,22 +3,37 @@
  *
  * Thumbnails are live: each template is rendered with the real site
  * components (src/site) in the site's theme, scaled down — so the preview is
- * exactly what gets inserted.
+ * exactly what gets inserted. Each thumbnail is as tall as its content
+ * (within limits), so a one-line quote isn't cropped like a tall hero is
+ * (UX plan 5.4); full-bleed templates carry a "Full width" badge.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Trash2 } from 'lucide-react';
 import api from '../../../utils/api';
 import { AccessibleModal } from '../../../components/Dialog';
 import SiteSections from '../../../site/SiteSections';
 import { siteThemeStyle } from '../../../site/siteTheme';
-import { SECTION_TEMPLATES, SECTION_CATEGORIES, previewSection, savedToTemplate } from './sectionTemplates';
+import { SECTION_TEMPLATES, SECTION_CATEGORIES, previewSection, savedToTemplate, templateIsFull } from './sectionTemplates';
 
 const THUMB_W = 260;
 const RENDER_W = 1280;
 const SCALE = THUMB_W / RENDER_W;
-const THUMB_H = 150;
+const THUMB_H = 150;      // blank section
+const THUMB_MIN_H = 72;
+const THUMB_MAX_H = 210;
 
 function Thumbnail({ template, themeStyle }) {
+  const innerRef = useRef(null);
+  const [h, setH] = useState(THUMB_H);
+  useLayoutEffect(() => {
+    const el = innerRef.current;
+    if (!el) return undefined;
+    const fit = () => setH(Math.round(Math.min(THUMB_MAX_H, Math.max(THUMB_MIN_H, el.scrollHeight * SCALE))));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   if (template.blocks.length === 0) {
     return (
       <div className="flex items-center justify-center border-2 border-dashed border-border rounded-md text-subtle" style={{ width: THUMB_W, height: THUMB_H }}>
@@ -27,8 +42,8 @@ function Thumbnail({ template, themeStyle }) {
     );
   }
   return (
-    <div className="overflow-hidden rounded-md border border-border bg-white" style={{ width: THUMB_W, height: THUMB_H }} aria-hidden="true" inert="">
-      <div style={{ width: RENDER_W, transform: `scale(${SCALE})`, transformOrigin: 'top left', pointerEvents: 'none' }}>
+    <div className="overflow-hidden rounded-md border border-border bg-white" style={{ width: THUMB_W, height: h }} aria-hidden="true" inert="" data-thumb-height={h}>
+      <div ref={innerRef} style={{ width: RENDER_W, transform: `scale(${SCALE})`, transformOrigin: 'top left', pointerEvents: 'none' }}>
         <div className="public-site site-editor bg-surface text-text-base" style={themeStyle}>
           <SiteSections pageData={{ sections: [previewSection(template)] }} />
         </div>
@@ -89,7 +104,7 @@ export default function SectionPicker({ siteTokens, onAdd, onClose, confirm }) {
         {category === 'Saved' && saved.length === 0 && !savedError && (
           <p className="text-sm text-muted">No saved sections yet. Select a section on the page and choose <strong>Save section</strong> in its toolbar to reuse it on other pages.</p>
         )}
-        <ul className="grid gap-5" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${THUMB_W}px, 1fr))` }}>
+        <ul className="grid gap-5 items-start" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${THUMB_W}px, 1fr))` }}>
           {shown.map((t) => (
             <li key={t.id} className="relative">
               {t.saved && (
@@ -109,8 +124,13 @@ export default function SectionPicker({ siteTokens, onAdd, onClose, confirm }) {
                 className="group w-full text-left rounded-lg p-2 -m-2 hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label={`Add ${t.name} section`}
               >
-                <div className="group-hover:ring-2 group-hover:ring-primary rounded-md transition-shadow">
+                <div className="relative group-hover:ring-2 group-hover:ring-primary rounded-md transition-shadow">
                   <Thumbnail template={t} themeStyle={themeStyle} />
+                  {templateIsFull(t) && (
+                    <span className="absolute left-1.5 top-1.5 inline-flex items-center h-5 px-1.5 rounded text-[10px] font-bold uppercase tracking-[0.06em] text-white" style={{ background: 'hsl(var(--editor-section))' }}>
+                      Full width
+                    </span>
+                  )}
                 </div>
                 <div className="mt-2 text-sm font-semibold text-text-base">{t.name}</div>
                 <div className="text-xs text-muted">{t.description}</div>

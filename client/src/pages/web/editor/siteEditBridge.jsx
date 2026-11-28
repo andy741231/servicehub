@@ -7,6 +7,7 @@
  * classes and theme stay identical to what visitors see.
  */
 import { useMemo, useState, useRef, useEffect } from 'react';
+import { PageSuggestions } from './LinkPicker';
 import { Plus, Link2, Check, X } from 'lucide-react';
 import { SiteEditContext, useSiteEdit } from '../../../site/fields';
 import { renderInlineRichText, renderRichText } from '../../../site/siteRichText';
@@ -53,9 +54,45 @@ export function htmlToPlain(html) {
 // a space — so keep it as a literal newline (not <br>) to look identical.
 const plainToHtml = (s) => escapeHtml(String(s || ''));
 
+// ── Empty optional fields (UX plan 2.5) ────────────────────────────────────
+// An optional field the site hides when empty used to show in the editor as
+// site-styled placeholder text ("Button (optional)" in a real gold button),
+// indistinguishable from content. Now it's a dashed teal editor chip —
+// "+ Button", "+ Subtitle" — and becomes the real field when clicked.
+export const isBlankField = (v) => !String(v ?? '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+export const optionalChipLabel = (placeholder, fallback) => {
+  const base = String(placeholder || fallback || '').replace(/\s*\(optional\)\s*$/i, '').trim() || fallback;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+};
+function OptionalChip({ label, onOpen }) {
+  return (
+    <button
+      type="button"
+      className="site-edit-optional site-editor-chrome"
+      data-optional-chip=""
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpen(); }}
+      title={`Add ${label.toLowerCase()} — hidden on the site while empty`}
+    >
+      <Plus className="w-3 h-3" aria-hidden="true" /> {label}
+    </button>
+  );
+}
+
 // ── Field implementations ──────────────────────────────────────────────────
-function EditText({ as: Tag, path, value, className, style, placeholder, multiline, plain, inline, prefix, suffix, toolbar }) {
-  const { update, startEditing, endEditing } = useSiteEdit();
+function EditText({ optional, ...props }) {
+  const { as: Tag, value, className, style, placeholder } = props;
+  const { endEditing } = useSiteEdit();
+  const [open, setOpen] = useState(false);
+  if (optional && !open && isBlankField(value)) {
+    return <Tag className={className} style={style}><OptionalChip label={optionalChipLabel(placeholder, 'Text')} onOpen={() => setOpen(true)} /></Tag>;
+  }
+  return <EditTextField {...props} autoFocus={open} onEnd={optional ? () => { setOpen(false); endEditing?.(); } : undefined} />;
+}
+
+function EditTextField({ as: Tag, path, value, className, style, placeholder, multiline, plain, inline, prefix, suffix, toolbar, autoFocus, onEnd }) {
+  const { update, startEditing, endEditing: ctxEnd } = useSiteEdit();
+  const endEditing = onEnd || ctxEnd;
   // Exactly the HTML the public site renders (src/site/fields.jsx), so the
   // field looks the same while editing as it does on the published page.
   // (trim: marked appends "\n" after </p>, which would become a stray text
@@ -79,6 +116,7 @@ function EditText({ as: Tag, path, value, className, style, placeholder, multili
       onEditingEnd={endEditing}
       placeholder={placeholder}
       multiline={multiline}
+      autoFocus={autoFocus}
       // plain → no formatting (it would be dropped on save); long-form text →
       // headings/lists; everything else → bold/italic/link.
       toolbar={plain ? 'none' : (toolbar || 'inline')}
@@ -119,10 +157,21 @@ function isSafeHref(raw) {
   return !url.includes(':');
 }
 
-function EditLink({ textPath, hrefPath, text, href, className, style, after, placeholder }) {
-  const { update, startEditing, endEditing } = useSiteEdit();
+function EditLink({ optional, ...props }) {
+  const { endEditing } = useSiteEdit();
+  const [open, setOpen] = useState(false);
+  if (optional && !open && isBlankField(props.text)) {
+    return <OptionalChip label={optionalChipLabel(props.placeholder, 'Button')} onOpen={() => setOpen(true)} />;
+  }
+  return <EditLinkField {...props} autoFocus={open} onEnd={optional ? () => { setOpen(false); endEditing?.(); } : undefined} />;
+}
+
+function EditLinkField({ textPath, hrefPath, text, href, className, style, after, placeholder, autoFocus, onEnd }) {
+  const { update, startEditing, endEditing: ctxEnd } = useSiteEdit();
+  const endEditing = onEnd || ctxEnd;
   const [editingHref, setEditingHref] = useState(false);
   const [draft, setDraft] = useState('');
+  const [draftTyped, setDraftTyped] = useState(false); // filter pages only once typing
   const [error, setError] = useState('');
   const popRef = useRef(null);
   const inputRef = useRef(null);
@@ -131,6 +180,7 @@ function EditLink({ textPath, hrefPath, text, href, className, style, after, pla
     e.preventDefault();
     e.stopPropagation();
     setDraft(href || '');
+    setDraftTyped(false);
     setError('');
     setEditingHref(true);
     startEditing?.();
@@ -181,6 +231,7 @@ function EditLink({ textPath, hrefPath, text, href, className, style, after, pla
           onEditingStart={startEditing}
           onEditingEnd={endEditing}
           placeholder={placeholder}
+          autoFocus={autoFocus}
           toolbar="none"
         />
         {after}
@@ -211,7 +262,7 @@ function EditLink({ textPath, hrefPath, text, href, className, style, after, pla
               ref={inputRef}
               type="text"
               value={draft}
-              onChange={(e) => { setDraft(e.target.value); setError(''); }}
+              onChange={(e) => { setDraft(e.target.value); setDraftTyped(true); setError(''); }}
               onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeHref(); } }}
               placeholder="https://…, /page, mailto:…"
               aria-label="Link URL"
@@ -225,6 +276,7 @@ function EditLink({ textPath, hrefPath, text, href, className, style, after, pla
             </button>
           </div>
           {error && <span className="text-[11px] text-red-400 px-1">{error}</span>}
+          <PageSuggestions tone="dark" query={draftTyped ? draft : ''} onPick={(next) => { update(hrefPath, next); closeHref(); }} />
         </form>
       )}
     </span>

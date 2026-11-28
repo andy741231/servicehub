@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { snapToColumns, restack, applyColumns, shortestColumn, fitColumns, isColumnMode } from './columnLayout';
+import { snapToColumns, restack, applyColumns, shortestColumn, fitColumns, isColumnMode, newBlockColumns } from './columnLayout';
 
 const f = (colStart, colEnd, rowStart, rowEnd) => ({ colStart, colEnd, rowStart, rowEnd, zIndex: 0 });
 
@@ -45,5 +45,54 @@ describe('columnLayout', () => {
     expect(fitColumns([f(1, 25, 1, 5)])).toBe(3);
     expect(fitColumns([f(1, 13, 1, 5), f(13, 25, 1, 5)])).toBe(2);
     expect(fitColumns([f(1, 11, 1, 5)])).toBeNull();
+  });
+
+  it('places a new block across the free columns (full width by default)', () => {
+    // Clicked Add: every column, whatever is there.
+    expect(newBlockColumns([f(1, 9, 1, 3)], 3)).toEqual({ col: 0, span: 3 });
+    // Dropped on an empty row: the whole row.
+    expect(newBlockColumns([f(1, 9, 1, 3)], 3, 24, { col: 1, row: 5 })).toEqual({ col: 0, span: 3 });
+    // Dropped beside a block in column 1: the rest of the row.
+    expect(newBlockColumns([f(1, 9, 1, 3)], 3, 24, { col: 2, row: 1 })).toEqual({ col: 1, span: 2 });
+    // Dropped onto a taken column: that column (restack pushes the stack down).
+    expect(newBlockColumns([f(9, 17, 1, 3)], 3, 24, { col: 1, row: 2 })).toEqual({ col: 1, span: 1 });
+    // Free columns on both sides of the drop column.
+    expect(newBlockColumns([f(1, 5, 1, 3)], 6, 24, { col: 3, row: 1 })).toEqual({ col: 1, span: 5 });
+  });
+});
+
+// ─── Natural-size insertion (Squarespace comparison P1-2) ──────────────
+import { naturalSlot } from './columnLayout.js';
+import { naturalCols } from '../editorUtils.js';
+
+describe('natural-size insertion', () => {
+  it('sizes only the small blocks', () => {
+    expect(naturalCols('button')).toBe(6);
+    expect(naturalCols('text')).toBe(14);
+    expect(naturalCols('hero')).toBeNull();
+    expect(naturalCols('button', 12)).toBe(3); // scaled to the grid
+  });
+  it('fills the empty section from the top-left, then sits beside the bottom row', () => {
+    const a = naturalSlot([], 6, 1);
+    expect(a).toMatchObject({ colStart: 1, colEnd: 7, rowStart: 1, rowEnd: 2 });
+    const b = naturalSlot([a], 6, 1);
+    expect(b).toMatchObject({ colStart: 7, colEnd: 13, rowStart: 1 });
+  });
+  it('goes on a new row when the bottom row is full, and never overlaps', () => {
+    const wide = { colStart: 1, colEnd: 25, rowStart: 1, rowEnd: 4 };
+    expect(naturalSlot([wide], 8, 2)).toMatchObject({ colStart: 1, rowStart: 4, rowEnd: 6 });
+    const left = { colStart: 1, colEnd: 20, rowStart: 4, rowEnd: 6 };
+    expect(naturalSlot([wide, left], 8, 2)).toMatchObject({ colStart: 1, rowStart: 6 }); // 5 free cols < 8
+  });
+  it('centres a drop on the pointer column when the spot is free', () => {
+    expect(naturalSlot([], 6, 1, 24, { row: 3, col: 12 })).toMatchObject({ colStart: 10, colEnd: 16, rowStart: 3 });
+    // Taken → falls back to the next free spot.
+    const taken = { colStart: 1, colEnd: 25, rowStart: 3, rowEnd: 5 };
+    expect(naturalSlot([taken], 6, 1, 24, { row: 3, col: 12 })).toMatchObject({ rowStart: 5 });
+  });
+  it('column mode picks the shortest column', () => {
+    const p = [{ colStart: 1, colEnd: 9, rowStart: 1, rowEnd: 6 }, { colStart: 9, colEnd: 17, rowStart: 1, rowEnd: 3 }];
+    expect(shortestColumn(p, 3, 24).col).toBe(2);
+    expect(shortestColumn([...p, { colStart: 17, colEnd: 25, rowStart: 1, rowEnd: 9 }], 3, 24).col).toBe(1);
   });
 });

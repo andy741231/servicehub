@@ -25,8 +25,21 @@ const BREAKPOINTS = [
   { id: 'mobile',  label: 'Mobile',  Icon: Smartphone, editable: true,  widthLabel: '375 px' },
 ];
 
-export default function BuilderBreakpointSelector({ value, onChange }) {
+/**
+ * `mode` (web editor, UX plan 2.4): 'edit' → Desktop and Mobile edit, Tablet
+ * opens Preview; 'live' → every device is a preview. Omitted → the original
+ * labels (Header & Footer screen).
+ */
+/**
+ * `unseen` (web editor, Squarespace comparison P3-17): device ids whose
+ * layout has changed since you last looked at them — a small dot on that
+ * device, and "has changes you haven't checked" in its name.
+ */
+export default function BuilderBreakpointSelector({ value, onChange, mode, unseen = [] }) {
   const active = BREAKPOINTS.find((b) => b.id === value) || BREAKPOINTS[0];
+  const state = (bp) => (mode === 'live' ? 'preview'
+    : mode === 'edit' && !bp.editable ? 'opens Preview'
+      : bp.editable ? 'editable' : 'preview only');
 
   const handleKeyDown = (e, idx) => {
     let nextIdx = null;
@@ -60,21 +73,22 @@ export default function BuilderBreakpointSelector({ value, onChange }) {
               type="button"
               role="radio"
               aria-checked={isActive}
-              aria-label={`${bp.label} — ${bp.editable ? 'editable' : 'preview only'}, ${bp.widthLabel}`}
+              aria-label={`${bp.label} — ${state(bp)}, ${bp.widthLabel}${unseen.includes(bp.id) ? ", has layout changes you haven't checked" : ""}`}
               data-idx={idx}
               onClick={() => onChange(bp.id)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
-              className={`flex items-center justify-center w-11 h-10 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`relative flex items-center justify-center w-11 h-10 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isActive ? 'bg-[color:hsl(var(--editor-chrome-active))] text-white shadow-sm' : 'text-[color:hsl(var(--editor-chrome-muted))] hover:text-white'
               }`}
-              title={`${bp.label} — ${bp.editable ? 'editable' : 'preview only'} (${bp.widthLabel})`}
+              title={`${bp.label} — ${state(bp)} (${bp.widthLabel})`}
             >
               <bp.Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+              {unseen.includes(bp.id) && <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-info ring-2 ring-[color:hsl(var(--editor-chrome-raised))]" data-unseen-dot="" aria-hidden="true" />}
             </button>
           );
         })}
       </div>
-      <span className="sr-only" aria-live="polite">{active.label}: {active.editable ? 'editable' : 'preview only'}, {active.widthLabel}</span>
+      <span className="sr-only" aria-live="polite">{active.label}: {state(active)}, {active.widthLabel}</span>
     </div>
   );
 }

@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api, FIXTURE_SECTIONS,
-  canvas, openEditor, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
+  canvas, sectionTools, openEditor, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
 } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
@@ -38,7 +38,7 @@ async function addBlock(page, n, name) {
   const s = section(page, n);
   await s.scrollIntoViewIfNeeded();
   await selectSection(page, s);
-  await s.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Add block' })).toBeVisible();
   await (await pickBlock(page, name)).click();
 }
@@ -98,14 +98,14 @@ test('U4: section actions are one compact row; clicking near a block edge select
   const s2 = section(page, 2);
   await s2.scrollIntoViewIfNeeded();
   await selectSection(page, s2);
-  const bar = s2.getByRole('toolbar', { name: 'Section actions' });
+  // UX plan Phase 1: the section's toolbar is in the rail, not on the canvas.
+  const bar = sectionTools(page);
   await expect(bar).toBeVisible();
   expect((await bar.boundingBox()).height).toBeLessThan(44);
-  await expect(s2.getByRole('button', { name: /Add Section Below/ })).toHaveCount(0);
-  // Where the old 170px menu sat (right edge, inside the trust bar) is now the block.
+  await expect(canvas(page).getByRole('toolbar')).toHaveCount(0);
+  // The trust bar's right edge (where the old 170px menu sat) is the block.
   const tb = await block(page, 'Trust bar').boundingBox();
-  const b = await bar.boundingBox();
-  await page.mouse.click(tb.x + tb.width - 60, Math.max(b.y + b.height + 12, tb.y + tb.height - 14));
+  await page.mouse.click(tb.x + tb.width - 60, tb.y + tb.height - 14);
   await expect.poll(() => inspectorTitle(page)).toMatch(/Trust bar block/);
   expect(await saved()).toHaveLength(5); // nothing removed
 });
@@ -176,9 +176,11 @@ test('U12/U13: Esc from the inspector walks the selection up; version history cl
 
 test('U14: preview is full screen (no admin navigation)', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  await page.getByRole('button', { name: 'Preview' }).click();
-  await expect(page.getByRole('button', { name: /Back to editor/ }).first()).toBeVisible();
-  const box = await page.locator('.public-site').first().boundingBox();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Close preview' })).toBeVisible();
+  // Preview renders in the canvas frame (UX plan 2.3), edge to edge.
+  await expect(canvas(page).locator('.public-site.site-preview')).toBeVisible();
+  const box = await page.locator('iframe[title="Page canvas"]').boundingBox();
   expect(box.x).toBe(0);
   expect(box.width).toBeGreaterThanOrEqual(1400);
 });
@@ -213,7 +215,10 @@ test('U28: the canvas shows the same shared header and footer as the published p
   expect(own.footer?.sections?.length ?? 0).toBe(0);
   // …and after that save the canvas still shows the shared ones (it used to
   // switch to the page's own empty header/footer after the first autosave).
-  expect(norm(await canvas(page).locator('.site-editor-frame header').innerText())).toBe(pubHeader);
+  // Close Add Block first: while it's open the canvas is squeezed into its
+  // tablet layout and the nav collapses into the menu button (UX plan X4/5.1).
+  await page.getByRole('complementary', { name: 'Add block' }).getByRole('button', { name: 'Close add block panel' }).click();
+  await expect.poll(async () => norm(await canvas(page).locator('.site-editor-frame header').innerText())).toBe(pubHeader);
   expect(norm(await canvas(page).locator('.site-editor-frame footer').innerText())).toBe(pubFooter);
 });
 
@@ -271,12 +276,12 @@ test('U40/V1: the canvas never shrinks below 80%, controls keep their size, sele
   const s3 = section(page, 3);
   await s3.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await selectSection(page, s3);
-  await s3.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
   await expect(picker).toBeVisible();
   expect(await scale()).toBeGreaterThanOrEqual(0.8);
-  await page.getByRole('button', { name: 'Toggle layers panel' }).click();
-  await expect(page.getByRole('complementary', { name: 'Layers panel' })).toBeVisible();
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Outline panel' })).toBeVisible();
   await expect(picker).toHaveCount(0);
   // Raw mouse coordinates (from the block's on-screen box) still hit the right block.
   await selectBlock(page, 'Hero');
@@ -326,8 +331,12 @@ test('U39: Header & Footer screen shows whether changes are live and publishes t
   await expect(publish).toBeDisabled();
   expect(calls).toEqual(['publish']); // nothing unsaved, so no save first
 
-  // An edit is saved first, then published.
-  await page.locator('input[value="E2E Church"]').fill('E2E Church 2');
+  // An edit is saved first, then published. (The screen edits the header in
+  // place on its canvas: type into the logo text.)
+  const logo = page.frameLocator('iframe[title="Header preview"]').locator('[contenteditable="true"]', { hasText: 'E2E Church' }).first();
+  await logo.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' 2');
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
   await publish.click();
   await expect(page.getByRole('status').filter({ hasText: /^\s*Live on the site\s*$/ })).toBeVisible();
@@ -341,7 +350,7 @@ test('U32: the Add block panel stays open to add several blocks; Done closes it'
   await addBlock(page, 2, 'Button');
   await save;
   await expect(picker).toBeVisible();
-  await expect(picker.getByRole('status')).toHaveText('Added Button to section 2.');
+  await expect(picker.getByRole('status')).toHaveText('Added Button to Section 2.');
   save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Text')).click();
   await save;
@@ -410,18 +419,21 @@ test('R1: the Design tab warns when text would be hard to read', async ({ page }
   await expect(warning).toHaveCount(0);
 });
 
-test('R2: one Arrange menu replaces the four layer buttons (mouse and keyboard)', async ({ page }) => {
+test('R2: the layer order lives in the block menu, not four look-alike buttons (mouse and keyboard)', async ({ page }) => {
   await openEditor(page, fixture.slug);
   await selectBlock(page, 'Trust bar');
   const toolbar = canvas(page).getByRole('toolbar', { name: 'Block actions' });
   await expect(toolbar.getByRole('button', { name: /Bring|Send/ })).toHaveCount(0);
-  const arrange = toolbar.getByRole('button', { name: 'Arrange' });
+  // UX plan 1.7: the block's name ("Trust bar ▾") opens its menu; the four
+  // layer commands close it (after clipboard and style).
+  const arrange = toolbar.getByRole('button', { name: 'More block actions' });
+  await expect(arrange).toHaveText(/Trust bar/);
   await arrange.click();
-  const menu = canvas(page).getByRole('menu', { name: 'Arrange' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Bring to front', 'Bring forward', 'Send backward', 'Send to back']);
+  const menu = canvas(page).getByRole('menu', { name: 'More block actions' });
+  await expect(menu.getByRole('menuitem', { name: /Bring|Send/ })).toHaveText(['Bring to front', 'Bring forward', 'Send backward', 'Send to back']);
   await expect(menu.getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem', { name: 'Bring forward' })).toBeFocused();
+  await expect(menu.getByRole('menuitem').nth(1)).toBeFocused(); // Cut → Copy
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(arrange).toBeFocused();
@@ -431,7 +443,7 @@ test('R2: one Arrange menu replaces the four layer buttons (mouse and keyboard)'
   await toolbar.getByRole('button', { name: 'Duplicate block' }).click();
   await save;
   expect((await saved())[1].blocks.map((b) => b.fluid.zIndex ?? 0)).toEqual([0, 0]);
-  await canvas(page).getByRole('toolbar', { name: 'Block actions' }).getByRole('button', { name: 'Arrange' }).click();
+  await canvas(page).getByRole('toolbar', { name: 'Block actions' }).getByRole('button', { name: 'More block actions' }).click();
   save = nextSave(page, fixture.slug);
   await menu.getByRole('menuitem', { name: 'Send to back' }).click();
   await save;
@@ -473,9 +485,10 @@ test('R3/R4/R5: Divider block, Quote button, Gallery layouts', async ({ page }) 
   await expect(block(page, 'Divider').locator('hr')).toHaveCount(0);
   expect((await added('divider')).content.style).toBe('space');
 
-  // Quote: an optional button, placeholder only until it has a label.
+  // Quote: an optional button — a "+ Button" editor chip until it has a
+  // label (UX plan 2.5; it used to be a site-styled placeholder).
   const quote = block(page, 'Quote');
-  await expect(quote.locator('a [contenteditable="true"]')).toHaveCount(1);
+  await expect(quote.locator('[data-optional-chip]')).toHaveText(/Button/);
   await selectBlock(page, 'Quote');
   await expect(inspector(page).getByLabel('Button style')).toHaveValue('outline');
 
@@ -573,8 +586,8 @@ test('R8: save a section and reuse it from Add section → Saved', async ({ page
   const s3 = section(page, 3);
   await s3.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await selectSection(page, s3);
-  await s3.getByRole('button', { name: /^Section menu/ }).click();
-  await canvas(page).getByRole('menuitem', { name: 'Save section' }).click();
+  await sectionTools(page).getByRole('button', { name: /^Section menu/ }).click();
+  await page.getByRole('menuitem', { name: /^Save section/ }).click();
   const dlg = page.getByRole('dialog');
   await dlg.getByRole('textbox').fill('E2E features band');
   await dlg.getByRole('button', { name: 'Save section' }).click();
@@ -653,10 +666,7 @@ test('R9: Slideshow block — arrows, dots and keyboard, in the editor and on th
 
 test('U42: a block with long content saves (needs migration 20261122_web_json_columns_nvarchar_max)', async () => {
   // WebBlock.content was NVARCHAR(1000): a few paragraphs of text could not be saved.
-  // KNOWN FAILING until the migration is applied to this database
-  // (`npx prisma migrate deploy`). Then this test passes, Playwright reports
-  // the expected failure as unexpected — delete the next line.
-  test.fail(true, 'database column still NVARCHAR(1000) — apply migration 20261122_web_json_columns_nvarchar_max');
+  // Needs migration 20261122_web_json_columns_nvarchar_max (applied here).
   const long = `<p>${'A welcoming community learning to follow Jesus. '.repeat(80)}</p>`; // ~4,000 chars
   const sections = FIXTURE_SECTIONS.map((s, i) => (i !== 0 ? s : {
     ...s, blocks: [...s.blocks, { type: 'text', fluid: { colStart: 1, colEnd: 25, rowStart: 6, rowEnd: 12, zIndex: 0 }, content: { html: long } }],
@@ -731,31 +741,44 @@ test('RS1: top bar — icon device switcher, solid Publish, rarer actions in the
   expect(bg).not.toBe('rgba(0, 0, 0, 0)'); // filled, not text + dot
   await page.getByRole('button', { name: 'More actions' }).click();
   const menu = page.getByRole('menu', { name: 'More actions' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Version history', 'Save as template', 'Keyboard shortcuts']);
+  // ⋯ More (UX plan 4.3): no gear, and Help is its own ? button.
+  await expect(menu.getByRole('menuitem')).toHaveText(['Version history', 'Save as template']);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'More actions' })).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Toggle layers panel' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Outline', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Keyboard Shortcuts');
+  await page.keyboard.press('Escape');
 });
 
-test('RS2: Add Block — category rail with tiles; search spans categories; Enter adds the first match', async ({ page }) => {
+test('RS2/4.2: Add Block — one labelled list grouped by intent; search spans groups; Enter adds the first match', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
   await selectSection(page, s1);
-  await s1.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
-  const rail = picker.getByRole('tablist', { name: 'Block categories' });
-  await expect(rail.getByRole('tab')).toHaveText(['Basics', 'Media', 'Lists & features', 'Community', 'Forms', 'Embed', 'Social']);
-  // Every category has blocks (no empty rail entries).
-  for (const tab of await rail.getByRole('tab').all()) {
-    await tab.click();
-    expect(await picker.getByRole('tabpanel').getByRole('button').count()).toBeGreaterThan(0);
-  }
-  await rail.getByRole('tab', { name: 'Media' }).click();
-  await expect(picker.getByRole('button', { name: 'Add Audio block' })).toBeVisible();
-  await expect(picker.getByRole('button', { name: 'Add Text block' })).toHaveCount(0);
+  // Headings in one scroll (no category rail), each with blocks.
+  await expect(picker.getByRole('tablist')).toHaveCount(0);
+  const groups = picker.getByRole('region', { name: 'Blocks' }).locator('section');
+  await expect(groups.locator('h3')).toHaveText(['Text & buttons', 'Heroes & banners', 'Media', 'Cards & lists', 'Forms & maps', 'Embed & social']);
+  for (const g of await groups.all()) expect(await g.getByRole('button').count()).toBeGreaterThan(0);
+  // Label first: each item shows its name beside a small glyph (no icon tiles).
+  const audio = picker.getByRole('button', { name: 'Add Audio block' });
+  await expect(audio).toHaveText('Audio');
+  expect(await audio.locator('svg').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(20);
+  await expect(groups.filter({ hasText: 'Media' }).getByRole('button', { name: 'Add Audio block' })).toBeVisible();
+  // Arrow keys move through the list; ↑ from the top returns to search.
+  await picker.getByRole('searchbox').press('ArrowDown');
+  await expect(picker.getByRole('button', { name: 'Add Text block' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(picker.getByRole('button', { name: 'Add Button block' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(picker.getByRole('searchbox')).toBeFocused();
+  // Search spans every group and shows each result's description.
   await picker.getByRole('searchbox').fill('faq');
   await expect(picker.getByRole('button', { name: 'Add Accordion block' })).toBeVisible();
+  await expect(picker.getByRole('button', { name: 'Add Accordion block' })).toContainText('Questions that open to show answers');
   const save = nextSave(page, fixture.slug);
   await picker.getByRole('searchbox').press('Enter');
   await save;
@@ -768,7 +791,8 @@ test('RS3: hide a section — dimmed in the editor, gone from the published page
   const s2 = section(page, 2);
   await selectSection(page, s2);
   let save = nextSave(page, fixture.slug);
-  await s2.getByRole('button', { name: 'Hide section on the site' }).click();
+  await sectionTools(page).getByRole('button', { name: /^Section menu/ }).click();
+  await page.getByRole('menuitem', { name: 'Hide on the site' }).click();
   await save;
   expect((await saved())[1].fluidConfig.hidden).toBe(true);
   await expect(s2.getByText('Hidden on the site')).toBeVisible();
@@ -778,20 +802,21 @@ test('RS3: hide a section — dimmed in the editor, gone from the published page
   });
   await selectSection(page, s2);
   save = nextSave(page, fixture.slug);
-  await s2.getByRole('button', { name: 'Show section on the site' }).click();
+  await sectionTools(page).getByRole('button', { name: /^Section menu/ }).click();
+  await page.getByRole('menuitem', { name: 'Show on the site' }).click();
   await save;
   expect((await saved())[1].fluidConfig.hidden).toBe(false);
 });
 
-test('RS4/RS5: section inspector — spacing, content width, overlay % (old values still read)', async ({ page, browser }) => {
-  // An older page: overlay stored as 'dark'.
-  const sections = FIXTURE_SECTIONS.map((s, i) => (i !== 0 ? s : { ...s, fluidConfig: { ...s.fluidConfig, backgroundImage: '/uploads/e2e-bg.png', backgroundOverlay: 'dark' } }));
+test('RS4/RS5: section inspector — spacing, width, overlay % (old values still read)', async ({ page, browser }) => {
+  // An older page: overlay stored as 'dark', width as the old 'medium'.
+  const sections = FIXTURE_SECTIONS.map((s, i) => (i !== 0 ? s : { ...s, fluidConfig: { ...s.fluidConfig, backgroundImage: '/uploads/e2e-bg.png', backgroundOverlay: 'dark', contentWidth: 'medium' } }));
   await api('PUT', `/${fixture.slug}`, { header: {}, footer: {}, sections });
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
   await selectSection(page, s1);
-  await s1.getByRole('button', { name: 'Section settings' }).click();
-  await expect(inspector(page).getByRole('tab', { name: 'Section' })).toHaveAttribute('aria-selected', 'true');
+  await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
+  await expect.poll(() => inspectorTitle(page)).toBe('Section 1');
   await expect(inspector(page).getByRole('radio', { name: 'Image' })).toHaveAttribute('aria-checked', 'true');
   await expect(inspector(page).getByRole('slider', { name: 'Overlay darkness' })).toHaveValue('65');
   await expect.poll(() => s1.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/rgba\(0, 0, 0, 0\.65\)/);
@@ -801,26 +826,34 @@ test('RS4/RS5: section inspector — spacing, content width, overlay % (old valu
   await left.fill('40');
   await left.press('Enter');
   await save;
+  // Width: the old 'medium' reads as Custom 1100; set Custom 760.
+  const width = inspector(page).getByRole('radiogroup', { name: 'Width' });
+  await expect(width.getByRole('radio', { name: 'Custom' })).toHaveAttribute('aria-checked', 'true');
+  const px = inspector(page).getByLabel('Custom width in pixels');
+  await expect(px).toHaveValue('1100');
   save = nextSave(page, fixture.slug);
-  await inspector(page).getByRole('radiogroup', { name: 'Content width' }).getByRole('radio', { name: 'Narrow' }).click();
+  await px.fill('760');
+  await px.press('Enter');
   await save;
   const s = (await saved())[0];
   expect(s.paddingLeft).toBe(40);
-  expect(s.fluidConfig.contentWidth).toBe('narrow');
+  expect(s.fluidConfig).toMatchObject({ width: 'custom', customWidth: 760 });
+  expect(s.fluidConfig.contentWidth).toBeUndefined();
   await expect.poll(() => s1.locator(':scope > div[style*="grid"]').first().evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(761);
   await asVisitor(browser, async (v) => {
-    const grid = v.locator('.fluid-grid-desktop').first();
-    expect(await grid.evaluate((el) => getComputedStyle(el).maxWidth)).toBe('760px');
+    const grid = v.locator('main .fluid-grid-desktop').first(); // the site header renders fluid sections too
+    expect(await grid.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(761);
     await expect.poll(() => v.locator('.public-site main > div').first().evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/rgba\(0, 0, 0, 0\.65\)/);
   });
 });
 
-test('RS6: Page tab — rename the page (the address stays on the Pages screen)', async ({ page }) => {
+test('RS6: Page settings — rename the page (the address stays on the Pages screen)', async ({ page }) => {
   await openEditor(page, fixture.slug);
+  // Nothing selected = the Page (UX plan 1.6); also reachable from the breadcrumb.
   const s1 = section(page, 1);
   await selectSection(page, s1);
-  await s1.getByRole('button', { name: 'Section settings' }).click();
-  await inspector(page).getByRole('tab', { name: 'Page' }).click();
+  await inspector(page).locator('nav[aria-label="Selection"]').getByRole('button', { name: 'Page' }).click();
+  await expect.poll(() => inspectorTitle(page)).toBe('Page');
   const title = inspector(page).getByRole('textbox', { name: /^Page title/ });
   const patched = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/web\/pages\//.test(r.url()) && r.ok());
   await title.fill('E2E renamed page');
@@ -837,7 +870,7 @@ test('RS7: new blocks — Accordion, Code, Audio, Social links, Spacer, Form —
   // Each one can be added from the panel.
   const s1 = section(page, 1);
   await selectSection(page, s1);
-  await s1.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   for (const name of ['Accordion', 'Code', 'Audio', 'Social links', 'Spacer', 'Form']) {
     const save = nextSave(page, fixture.slug);
     await (await pickBlock(page, name)).click();
@@ -864,7 +897,7 @@ test('RS7: new blocks — Accordion, Code, Audio, Social links, Spacer, Form —
   for (const width of [1440, 390]) {
     await asVisitor(browser, async (v) => {
       await v.setViewportSize({ width, height: 900 });
-      const site = v.locator(width > 700 ? '.fluid-grid-desktop' : '.fluid-grid-mobile').first();
+      const site = v.locator(width > 700 ? 'main .fluid-grid-desktop' : 'main .fluid-grid-mobile').first();
       // Accordion: native disclosure, first open
       await expect(site.locator('details')).toHaveCount(2);
       await expect(site.locator('details').first()).toHaveAttribute('open', '');
@@ -892,7 +925,7 @@ test('RS8: section video background — set in the inspector, plays on the site'
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
   await selectSection(page, s1);
-  await s1.getByRole('button', { name: 'Section settings' }).click();
+  await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
   await inspector(page).getByRole('radio', { name: 'Video' }).click();
   const save = nextSave(page, fixture.slug);
   const url = inspector(page).getByRole('textbox', { name: /URL$/ });
@@ -950,7 +983,7 @@ test('CM1: switch a section to columns and back — freeform stays exactly as it
   const before = (await saved())[2].blocks[0].fluid;
   const s3 = section(page, 3);
   await selectSection(page, s3);
-  await s3.getByRole('button', { name: 'Section settings' }).click();
+  await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
   const cols = inspector(page).getByRole('radiogroup', { name: 'Columns' });
   await expect(cols.getByRole('radio', { name: 'Free' })).toHaveAttribute('aria-checked', 'true'); // existing sections
   let save = nextSave(page, fixture.slug);
@@ -966,30 +999,41 @@ test('CM1: switch a section to columns and back — freeform stays exactly as it
   expect((await saved())[2].blocks[0].fluid).toMatchObject({ colStart: before.colStart, colEnd: before.colEnd });
 });
 
-test('CM2: new blocks are one column wide and go to the shortest column; no layer controls', async ({ page }) => {
+test('CM2: composite blocks fill the width below the content; small ones take one column; no layer controls', async ({ page }) => {
+  // UX plan Phase 3: a clicked-in composite block spans the content width.
+  // Squarespace comparison P1-2: small blocks (Image, Button, Text…) go in
+  // at natural size — in a column section, one column (the shortest).
   await columnFixture();
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
   await selectSection(page, s1);
-  await s1.getByRole('button', { name: 'Add Block', exact: true }).click();
+  await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   let save = nextSave(page, fixture.slug);
-  await (await pickBlock(page, 'Image')).click();
+  await (await pickBlock(page, 'Video')).click();
   await save;
   let list = await fluids();
-  expect(byType(list, 'image')).toMatchObject({ colStart: 17, colEnd: 25, rowStart: 1 }); // column 3 was empty
+  // Columns end at rows 5 / 4 / 1: a full-width block starts below the deepest.
+  expect(byType(list, 'video')).toMatchObject({ colStart: 1, colEnd: 25, rowStart: 5 });
   save = nextSave(page, fixture.slug);
-  await (await pickBlock(page, 'Divider')).click();
+  await (await pickBlock(page, 'Image')).click();
   await save;
   list = await fluids();
-  // Column heights now: 1 → row 5, 2 → row 4, 3 → below the image. Column 2 is shortest.
-  expect(byType(list, 'divider')).toMatchObject({ colStart: 9, colEnd: 17, rowStart: 4 });
+  const img = byType(list, 'image');
+  expect(img.colEnd - img.colStart).toBe(8); // one of three columns
+  expect(img.rowStart).toBeGreaterThanOrEqual(byType(list, 'video').rowEnd);
   expect(noOverlap(list)).toBeNull();
   await page.getByRole('complementary', { name: 'Add block' }).getByRole('button', { name: 'Close add block panel' }).click();
   // Layers don't apply in column mode; the freeform section still has them.
   await selectBlock(page, 'Quote');
-  await expect(canvas(page).getByRole('toolbar', { name: 'Block actions' }).getByRole('button', { name: 'Arrange' })).toHaveCount(0);
+  const layerItems = async () => {
+    await canvas(page).getByRole('toolbar', { name: 'Block actions' }).getByRole('button', { name: 'More block actions' }).click();
+    const n = await canvas(page).getByRole('menuitem', { name: /Bring|Send/ }).count();
+    await page.keyboard.press('Escape');
+    return n;
+  };
+  expect(await layerItems()).toBe(0);
   await selectBlock(page, 'Trust bar');
-  await expect(canvas(page).getByRole('toolbar', { name: 'Block actions' }).getByRole('button', { name: 'Arrange' })).toHaveCount(1);
+  expect(await layerItems()).toBe(4);
 });
 
 test('CM3: dragging a block into another column inserts it there and pushes the column down', async ({ page }) => {
@@ -1033,14 +1077,14 @@ test('CM5: Layout tab — column, width and position in the column', async ({ pa
   await columnFixture();
   await openEditor(page, fixture.slug);
   await selectBlock(page, 'Quote');
-  await inspector(page).getByRole('tab', { name: 'Layout' }).click();
+  await inspector(page).getByRole('tab', { name: 'Position' }).click();
   let save = nextSave(page, fixture.slug);
   await inspector(page).getByRole('combobox', { name: /^Column/ }).selectOption({ label: '3 of 3' });
   await save;
   expect(byType(await fluids(), 'quote')).toMatchObject({ colStart: 17, rowStart: 1 });
 
   await selectBlock(page, 'Button');
-  await inspector(page).getByRole('tab', { name: 'Layout' }).click();
+  await inspector(page).getByRole('tab', { name: 'Position' }).click();
   await expect(inspector(page).getByText('2 of 2')).toBeVisible();
   save = nextSave(page, fixture.slug);
   await inspector(page).getByRole('button', { name: 'Move up' }).click();
@@ -1154,6 +1198,39 @@ test('P1b: Styles — an older theme without a palette shows the default one (an
   await expect(section.getByRole('textbox', { name: 'Name of palette color 1' })).toHaveValue('White');
 });
 
+test('4.5: Styles — fonts are picked from specimens; a sample of the site redraws with every change', async ({ page }) => {
+  const puts = await fakeStyles(page);
+  await page.goto('/hub-admin/web/styles');
+  const sample = page.getByTestId('style-sample');
+  const heading = sample.locator('h3');
+  await expect.poll(() => heading.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/DM Sans/);
+  // The sample is the real site: its buttons are the site's own classes.
+  await expect(sample.locator('.public-slider-button--gold')).toHaveText('Plan a visit');
+  // No Border Radius slider: the site never read that token, so it did nothing.
+  await expect(page.getByText('Border Radius', { exact: true })).toHaveCount(0);
+
+  // Font field: a listbox whose options are drawn in their own font.
+  const field = page.getByRole('button', { name: /^Heading font/ });
+  await expect(field).toContainText('DM Sans');
+  await field.click();
+  const list = page.getByRole('listbox', { name: 'Heading font' });
+  const playfair = list.getByRole('option', { name: 'Playfair Display' });
+  expect(await playfair.locator('span').first().evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Playfair Display/);
+  await expect(list.getByRole('option', { name: 'DM Sans' })).toHaveAttribute('aria-selected', 'true');
+  await playfair.click();
+  await expect(list).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect.poll(() => heading.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Playfair Display/);
+  // Keyboard: open, End, Enter.
+  await page.getByRole('button', { name: /^Body font/ }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Body font/ })).toContainText('Libre Baskerville');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => puts.length).toBe(1);
+  expect(puts[0].fonts).toMatchObject({ heading: 'Playfair Display, sans-serif', body: 'Libre Baskerville, sans-serif' });
+});
+
 test('P2: inspector colors — site presets apply in one undo step; custom hex commits once on Done', async ({ page }) => {
   // The editor gets the theme with the page: swap in a known palette.
   await page.route(`**/api/web/admin/${fixture.slug}`, async (route) => {
@@ -1166,7 +1243,7 @@ test('P2: inspector colors — site presets apply in one undo step; custom hex c
   await selectBlock(page, 'Features');
   await inspector(page).getByRole('tab', { name: 'Design' }).click();
   const trigger = inspector(page).getByRole('button', { name: 'Pick Background color' });
-  await expect(trigger).toHaveAttribute('title', /theme default/);
+  await expect(trigger).toHaveAttribute('title', /^Background: default/); // unset = theme default
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Color picker' });
   await expect(dialog.getByRole('group', { name: 'Site colors' }).getByRole('button')).toHaveCount(8);
@@ -1210,7 +1287,12 @@ test('P3: Header & Footer color rows offer the site colors', async ({ page }) =>
   await page.route('**/api/web/**', (route) => (route.request().method() === 'GET' ? route.fallback() : route.abort()));
   await page.route('**/api/web/admin/home', (route) => route.fulfill({ json: { slug: 'home', header: { logo: { text: 'E2E' }, navigation: [], styles: {} }, footer: { sections: [], styles: {} }, headerFooterLive: true } }));
   await page.goto('/hub-admin/web/header-footer');
-  await page.getByRole('button', { name: /^Pick .* color$/ }).first().click();
+  // Colours open from the canvas: click the bar's empty space → its settings.
+  const frame = page.locator('iframe[title="Header preview"]');
+  await frame.waitFor();
+  const fb = await frame.boundingBox();
+  await page.mouse.click(fb.x + fb.width * 0.6, fb.y + 30);
+  await page.getByRole('button', { name: 'Pick Background color' }).click();
   const dialog = page.getByRole('dialog', { name: 'Color picker' });
   await expect(dialog.getByRole('button', { name: 'E2E Rose #d14d72' })).toBeVisible();
   await expect(dialog.getByRole('group', { name: 'Site colors' }).getByRole('button')).toHaveCount(8);
@@ -1230,8 +1312,8 @@ test('U37: visiting an unknown URL or editor link does not create a page', async
 
 test('U15/U16: layers panel selects sections, uses picker names, has no fake hide toggle', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  await page.getByRole('button', { name: 'Toggle layers panel' }).click();
-  const layers = page.getByRole('complementary', { name: 'Layers panel' });
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const layers = page.getByRole('complementary', { name: 'Outline panel' });
   await expect(layers.getByText('Service times 1')).toBeVisible();
   await expect(layers.getByRole('button', { name: /Hide block on canvas/ })).toHaveCount(0);
   await layers.getByText(/^Section 3/).click();
@@ -1320,11 +1402,13 @@ test('N1: Image block — upload fills the block; alt text and sizing are saved'
 
 test('N2: Button block and the optional hero button', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  // Hero: placeholder button in the editor only; label it to make it real.
-  const heroBtn = block(page, 'Hero').locator('a [contenteditable="true"]');
-  await expect(heroBtn).toHaveCount(1);
+  // Hero: a "+ Button" chip in the editor only (UX plan 2.5); open it and
+  // label it to make it real.
+  const chip = block(page, 'Hero').locator('[data-optional-chip]');
+  await expect(chip).toHaveCount(1);
   await selectBlock(page, 'Hero');
-  await heroBtn.click();
+  await chip.click();
+  await expect(block(page, 'Hero').locator('a [contenteditable="true"]')).toBeFocused();
   await page.keyboard.type('Plan a visit');
   let save = nextSave(page, fixture.slug);
   await page.keyboard.press('Escape');
@@ -1341,7 +1425,7 @@ test('N3: section background photo with overlay is saved and rendered', async ({
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
   await selectSection(page, s1);
-  await s1.getByRole('button', { name: 'Section settings' }).click();
+  await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
   await inspector(page).getByRole('radio', { name: 'Image' }).click();
   let save = nextSave(page, fixture.slug);
   await inspector(page).locator('input[type="file"]').setInputFiles({ name: 'bg.png', mimeType: 'image/png', buffer: png });
@@ -1365,9 +1449,9 @@ test('U34/U36/live link: selection cleared after editing; preview links inert; n
   const leftover = await page.locator('iframe[title="Page canvas"]').evaluate((f) => f.contentDocument.getSelection().toString());
   expect(leftover).toBe('');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Preview' }).click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
   const url = page.url();
-  await page.locator('.public-site a[href]').first().click();
+  await canvas(page).locator('.public-site.site-preview a[href]').first().click();
   await expect(page.getByText(/Links are disabled in preview/)).toBeVisible();
   expect(page.url()).toBe(url);
 });

@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback, useLayoutEffect, forwardRef } from 'react';
 import { createPortal } from 'react-dom';
+import { PageSuggestions } from './LinkPicker';
 import {
   List, ListOrdered, Quote, AlignLeft, AlignCenter, AlignRight,
-  Link2, Unlink, RemoveFormatting, Check,
+  Link2, Unlink, RemoveFormatting, Check, IndentIncrease, IndentDecrease, Baseline, ChevronDown,
 } from 'lucide-react';
 
 /**
@@ -43,6 +44,9 @@ export default function InlineTextEditor({
   // 'inline' — titles, subtitles: bold/italic/underline/strike, link, clear
   // 'none'   — plain fields (dates, numbers, labels): no formatting at all
   toolbar = multiline ? 'full' : 'inline',
+  // Focus (caret at the end) on mount — an optional field opened from its
+  // "+ Subtitle" chip starts in editing.
+  autoFocus = false,
 }) {
   const plainOnly = toolbar === 'none';
   const ref = useRef(null);
@@ -67,6 +71,14 @@ export default function InlineTextEditor({
     const html = content || '';
     if (el.innerHTML !== html) el.innerHTML = html;
   }, [content]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!autoFocus || !el) return;
+    el.focus();
+    const sel = el.ownerDocument.getSelection?.();
+    if (sel) { sel.selectAllChildren(el); sel.collapseToEnd(); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Editing lifecycle ───────────────────────────────────────────────────
   const handleFocus = useCallback(() => {
@@ -349,6 +361,7 @@ export default function InlineTextEditor({
   const exec = useCallback((cmd, value = null) => {
     ref.current?.focus();
     try {
+      if (cmd === 'foreColor' || cmd === 'hiliteColor') docOf().execCommand('styleWithCSS', false, true);
       docOf().execCommand(cmd, false, value);
     } catch {
       // ignore
@@ -405,8 +418,8 @@ export default function InlineTextEditor({
     linkOpenRef.current = true;
     setLink({ href: inThis ? existing.getAttribute('href') || '' : '', error: null, existing: inThis });
   }, []);
-  const applyLink = () => {
-    const safe = sanitizeUrl(link?.href || '');
+  const applyLink = (picked) => {
+    const safe = sanitizeUrl(typeof picked === 'string' ? picked : (link?.href || ''));
     if (!safe) {
       setLink((l) => ({ ...l, error: 'Use https://…, /page, mailto: or tel:' }));
       return;
@@ -428,6 +441,28 @@ export default function InlineTextEditor({
     setLink(null);
     restoreSelection();
     exec('unlink');
+  };
+
+  // ── Site colours for the colour menu (Squarespace comparison P1-3) ─────
+  // The theme's text / muted / primary / accent, read from the canvas's
+  // .public-site variables and resolved to rgb() by the canvas itself.
+  const siteColors = () => {
+    const root = ref.current?.closest?.('.public-site');
+    if (!root) return [];
+    const win = root.ownerDocument.defaultView;
+    const cs = win.getComputedStyle(root);
+    const probe = root.ownerDocument.createElement('span');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.display = 'none';
+    root.appendChild(probe);
+    const out = [['Text', '--text-base'], ['Muted', '--text-muted'], ['Primary', '--primary'], ['Accent', '--accent']].map(([name, v]) => {
+      const val = cs.getPropertyValue(v).trim();
+      if (!val) return null;
+      probe.style.color = /^(#|rgb|hsl\()/.test(val) ? val : `hsl(${val})`;
+      return { name, value: win.getComputedStyle(probe).color };
+    }).filter(Boolean);
+    probe.remove();
+    return out;
   };
 
   // ── Placeholder for empty content ───────────────────────────────────────
@@ -460,13 +495,15 @@ export default function InlineTextEditor({
         <Toolbar
           ref={toolbarRef}
           variant={toolbar}
+          colors={siteColors()}
           position={position}
           activeFormats={activeFormats}
           onCommand={exec}
           onLink={openLink}
           link={link}
-          onLinkChange={(href) => setLink((l) => ({ ...l, href, error: null }))}
+          onLinkChange={(href) => setLink((l) => ({ ...l, href, typed: true, error: null }))}
           onLinkApply={applyLink}
+          onLinkPick={(href) => applyLink(href)}
           onLinkRemove={removeLink}
           onLinkCancel={closeLink}
         />,
@@ -477,7 +514,7 @@ export default function InlineTextEditor({
 }
 
 // ── Toolbar (dark, floating, arrow pointer — matches mockup) ───────────────
-const Toolbar = forwardRef(({ variant, position, activeFormats, onCommand, onLink, link, onLinkChange, onLinkApply, onLinkRemove, onLinkCancel }, ref) => {
+const Toolbar = forwardRef(({ variant, colors = [], position, activeFormats, onCommand, onLink, link, onLinkChange, onLinkApply, onLinkPick, onLinkRemove, onLinkCancel }, ref) => {
   const { top, left, flip } = position;
   const full = variant === 'full';
   return (
@@ -500,7 +537,8 @@ const Toolbar = forwardRef(({ variant, position, activeFormats, onCommand, onLin
       onMouseDown={(e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); }}
     >
       {link ? (
-        <div className="flex items-center gap-1.5 px-1" role="group" aria-label="Edit link">
+        <div className="flex flex-col px-1" role="group" aria-label="Edit link">
+        <div className="flex items-center gap-1.5">
           <input
             autoFocus
             type="text"
@@ -519,13 +557,13 @@ const Toolbar = forwardRef(({ variant, position, activeFormats, onCommand, onLin
           {link.existing && <ToolbarButton title="Remove link" onClick={onLinkRemove}><Unlink className="w-[15px] h-[15px]" /></ToolbarButton>}
           {link.error && <span className="text-[11px] text-red-300 whitespace-nowrap" role="alert">{link.error}</span>}
         </div>
+        <PageSuggestions tone="dark" query={link.typed ? link.href : ''} onPick={onLinkPick} max={6} />
+        </div>
       ) : (
         <>
           {full && (
             <>
-              <ToolbarTextButton title="Paragraph" active={['p', '', 'div'].includes(activeFormats.formatBlock)} onClick={() => onCommand('formatBlock', 'P')}>P</ToolbarTextButton>
-              <ToolbarTextButton title="Heading" active={activeFormats.formatBlock === 'h2'} onClick={() => onCommand('formatBlock', 'H2')}>H2</ToolbarTextButton>
-              <ToolbarTextButton title="Subheading" active={activeFormats.formatBlock === 'h3'} onClick={() => onCommand('formatBlock', 'H3')}>H3</ToolbarTextButton>
+              <StyleMenu current={activeFormats.formatBlock} onPick={(tag) => onCommand('formatBlock', tag)} />
               <Divider />
             </>
           )}
@@ -539,6 +577,8 @@ const Toolbar = forwardRef(({ variant, position, activeFormats, onCommand, onLin
               <ToolbarButton title="Bullet list" active={activeFormats.insertUnorderedList} onClick={() => onCommand('insertUnorderedList')}><List className="w-[15px] h-[15px]" /></ToolbarButton>
               <ToolbarButton title="Numbered list" active={activeFormats.insertOrderedList} onClick={() => onCommand('insertOrderedList')}><ListOrdered className="w-[15px] h-[15px]" /></ToolbarButton>
               <ToolbarButton title="Quote" active={activeFormats.formatBlock === 'blockquote'} onClick={() => onCommand('formatBlock', 'BLOCKQUOTE')}><Quote className="w-[15px] h-[15px]" /></ToolbarButton>
+              <ToolbarButton title="Outdent" onClick={() => onCommand('outdent')}><IndentDecrease className="w-[15px] h-[15px]" /></ToolbarButton>
+              <ToolbarButton title="Indent" onClick={() => onCommand('indent')}><IndentIncrease className="w-[15px] h-[15px]" /></ToolbarButton>
               <Divider />
               <ToolbarButton title="Align left" active={activeFormats.justifyLeft && !activeFormats.justifyCenter && !activeFormats.justifyRight} onClick={() => onCommand('justifyLeft')}><AlignLeft className="w-[15px] h-[15px]" /></ToolbarButton>
               <ToolbarButton title="Align center" active={activeFormats.justifyCenter} onClick={() => onCommand('justifyCenter')}><AlignCenter className="w-[15px] h-[15px]" /></ToolbarButton>
@@ -546,6 +586,7 @@ const Toolbar = forwardRef(({ variant, position, activeFormats, onCommand, onLin
             </>
           )}
           <Divider />
+          {colors.length > 0 && <ColorMenu colors={colors} onCommand={onCommand} />}
           <ToolbarButton title="Link" onClick={onLink}><Link2 className="w-[15px] h-[15px]" /></ToolbarButton>
           <ToolbarButton title="Clear formatting" onClick={() => onCommand('removeFormat')}><RemoveFormatting className="w-[15px] h-[15px]" /></ToolbarButton>
         </>
@@ -585,3 +626,98 @@ const ToolbarTextButton = ({ title, active, onClick, style, children }) => (
 );
 
 const Divider = () => <span className="inline-text-toolbar-div" />;
+
+/** A toolbar button with a dropdown (keeps the text selection: mousedown is prevented). */
+function ToolbarDropdown({ label, title, children, wide = false }) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (!boxRef.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', onDown, true);
+    return () => document.removeEventListener('mousedown', onDown, true);
+  }, [open]);
+  return (
+    <span ref={boxRef} className="relative inline-flex">
+      <button
+        type="button"
+        title={title}
+        aria-label={title}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen((v) => !v)}
+        className="inline-text-toolbar-btn text"
+        style={{ fontWeight: 600, gap: 4 }}
+      >
+        {label}<ChevronDown className="w-3 h-3 opacity-70" aria-hidden="true" />
+      </button>
+      {open && (
+        <span
+          role="menu"
+          aria-label={title}
+          className={`absolute left-0 top-full mt-2 z-[1] flex flex-col p-1 rounded-lg ${wide ? 'min-w-[180px]' : 'min-w-[150px]'}`}
+          style={{ background: 'hsl(var(--editor-chrome))', boxShadow: 'var(--editor-elevation)' }}
+          onClick={() => setOpen(false)}
+        >
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+
+const STYLES = [
+  ['H1', 'Heading 1', 22], ['H2', 'Heading 2', 19], ['H3', 'Heading 3', 16], ['H4', 'Heading 4', 14], ['P', 'Paragraph', 13],
+];
+/** Text style (Squarespace comparison P1-3): Heading 1–4 and Paragraph, each shown at its size. */
+function StyleMenu({ current, onPick }) {
+  const cur = STYLES.find(([tag]) => tag.toLowerCase() === current) || STYLES[STYLES.length - 1];
+  return (
+    <ToolbarDropdown label={cur[1]} title="Text style" wide>
+      {STYLES.map(([tag, name, size]) => (
+        <button
+          key={tag}
+          type="button"
+          role="menuitemradio"
+          aria-checked={tag === cur[0]}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onPick(tag)}
+          className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-md text-left text-white hover:bg-white/10"
+          style={{ fontSize: size, fontWeight: tag === 'P' ? 400 : 700 }}
+        >
+          {name}
+          {tag === cur[0] && <Check className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />}
+        </button>
+      ))}
+    </ToolbarDropdown>
+  );
+}
+
+/** Text colour and highlight from the site's theme (Squarespace comparison P1-3). */
+function ColorMenu({ colors, onCommand }) {
+  const accent = colors.find((c) => c.name === 'Accent')?.value;
+  const tint = accent ? accent.replace(/^rgb\(([^)]+)\)$/, 'rgba($1, 0.3)') : null;
+  const swatch = 'w-6 h-6 rounded-full border border-white/30';
+  return (
+    <ToolbarDropdown label={<Baseline className="w-[15px] h-[15px]" />} title="Text color">
+      <span className="px-2 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-white/60">Text</span>
+      <span className="flex gap-1.5 px-2 pb-2">
+        {colors.map((c) => (
+          <button key={c.name} type="button" role="menuitem" title={`${c.name} text`} aria-label={`${c.name} text color`} onMouseDown={(e) => e.preventDefault()} onClick={() => onCommand('foreColor', c.value)} className={swatch} style={{ background: c.value }} />
+        ))}
+      </span>
+      {tint && (
+        <>
+          <span className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-white/60">Highlight</span>
+          <span className="flex gap-1.5 px-2 pb-1.5">
+            <button type="button" role="menuitem" title="Highlight" aria-label="Highlight" onMouseDown={(e) => e.preventDefault()} onClick={() => onCommand('hiliteColor', tint)} className={swatch} style={{ background: tint }} />
+            <button type="button" role="menuitem" title="No highlight" aria-label="No highlight" onMouseDown={(e) => e.preventDefault()} onClick={() => onCommand('hiliteColor', 'transparent')} className={`${swatch} relative overflow-hidden`} style={{ background: 'transparent' }}>
+              <span className="absolute left-1/2 top-0 h-full w-px bg-red-400 rotate-45" aria-hidden="true" />
+            </button>
+          </span>
+        </>
+      )}
+    </ToolbarDropdown>
+  );
+}

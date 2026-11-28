@@ -61,6 +61,77 @@ const buildSnapshot = (page) => ({
   sections: (page.sections || []).map(parseSection),
 });
 
+// Content-only view of a snapshot for comparing draft and published: every
+// save recreates the section / block rows, so ids, foreign keys, order and
+// timestamps always differ and say nothing about the content.
+const ROW_KEYS = new Set(['id', 'pageId', 'sectionId', 'createdAt', 'updatedAt', 'order']);
+const stripRowKeys = (value) => {
+  if (Array.isArray(value)) return value.map(stripRowKeys);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).filter(([k]) => !ROW_KEYS.has(k)).map(([k, v]) => [k, stripRowKeys(v)]));
+  }
+  return value;
+};
+const comparableSnapshot = (snap) => JSON.stringify(stripRowKeys({
+  template: snap?.template ?? null,
+  header: snap?.header ?? null,
+  footer: snap?.footer ?? null,
+  sections: (snap?.sections || []).map((s) => ({ ...s, blocks: s.blocks || [] })),
+}));
+
+/**
+ * Does the draft differ from what visitors see? (UX plan 5.3.) A page that
+ * was never published has nothing live to differ from: false. `page` needs
+ * its sections + blocks loaded.
+ */
+export const hasUnpublishedChanges = (page) => {
+  if (!page?.publishedSnapshot) return false;
+  return comparableSnapshot(buildSnapshot(page)) !== comparableSnapshot(parseSnapshot(page.publishedSnapshot));
+};
+
+// ── Site search (Search block, Squarespace comparison P2-13) ──────────────
+// GET /api/web/search?q= — public and read-only. Searches what visitors can
+// see: published pages' published snapshots (never drafts), skipping pages
+// hidden from navigation. Text comes from block content; URLs, images and
+// styling keys are ignored.
+const SKIP_KEY = /^(_|url$|href|link|image|src|icon|variant|style|theme|width|height|align|code$)/i;
+const stripTags = (h) => String(h || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = (v) => {
+  // Setting values (mode: 'parallax', align: 'center', variant: 'gold') are
+  // single lowercase tokens — not text a visitor reads.
+  if (typeof v === 'string') return /^[a-z0-9-]+$/.test(v) ? '' : stripTags(v);
+  if (Array.isArray(v)) return v.map(textOf).join(' ');
+  if (v && typeof v === 'object') return Object.entries(v).filter(([k]) => !SKIP_KEY.test(k)).map(([, x]) => textOf(x)).join(' ');
+  return '';
+};
+export const searchSite = async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    if (q.length < 2) return res.json({ results: [] });
+    const needle = q.toLowerCase();
+    const pages = await prisma.webPage.findMany({
+      where: { isPublished: true, hideFromNav: false },
+      select: { slug: true, title: true, publishedSnapshot: true },
+    });
+    const results = [];
+    for (const p of pages) {
+      if (!p.publishedSnapshot) continue;
+      const snap = parseSnapshot(p.publishedSnapshot);
+      const body = (snap.sections || []).flatMap((sec) => (sec.blocks || []).map((b) => textOf(b.content))).join(' ').replace(/\s+/g, ' ');
+      const inTitle = String(p.title || '').toLowerCase().includes(needle);
+      const at = body.toLowerCase().indexOf(needle);
+      if (!inTitle && at < 0) continue;
+      const snippet = at >= 0 ? `${at > 50 ? '…' : ''}${body.slice(Math.max(0, at - 50), at + needle.length + 90).trim()}${at + needle.length + 90 < body.length ? '…' : ''}` : body.slice(0, 140);
+      results.push({ title: p.title || p.slug, href: p.slug === 'home' ? '/' : `/${p.slug}`, snippet, rank: inTitle ? 0 : 1 });
+    }
+    results.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+    res.json({ results: results.slice(0, 8).map(({ rank, ...r }) => r) });
+  } catch (error) {
+    console.error('Error searching site:', error);
+    res.status(500).json({ error: 'Search failed' });
+  }
+};
+
 // Parse a stored publishedSnapshot back into usable shape
 const parseSnapshot = (raw) => {
   if (!raw) return null;
@@ -297,6 +368,7 @@ export const updatePage = async (req, res) => {
       footer:   parseJsonField(updatedPage.footer),
       sections: updatedPage.sections.map(parseSection),
       blocks:   updatedPage.blocks.map(parseBlock),
+      hasUnpublishedChanges: hasUnpublishedChanges(updatedPage),
     });
   } catch (error) {
     console.error('Error updating web page:', error);
@@ -351,6 +423,7 @@ export const publishPage = async (req, res) => {
       footer: parseJsonField(updated.footer),
       publishedSnapshot: snapshot,
       isPublished: true,
+      hasUnpublishedChanges: false,
     });
   } catch (error) {
     console.error('Error publishing web page:', error);
@@ -556,6 +629,7 @@ export const getAdminPage = async (req, res) => {
       sections: page.sections.map(parseSection),
       blocks: page.blocks.map(parseBlock),
       hasPublishedSnapshot,
+      hasUnpublishedChanges: hasUnpublishedChanges(page),
       siteStyle,
       nav,
     });

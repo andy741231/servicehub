@@ -15,10 +15,11 @@
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import ColorPicker from '../../../components/ColorPicker';
-import { siteColorPresets } from '../../../site/siteTheme';
-import { X, LayoutPanelTop, AlertTriangle, ChevronDown, ChevronRight, LayoutTemplate, ArrowUp, ArrowDown } from 'lucide-react';
+import { siteColorPresets, resolveSiteTokens, SECTION_THEMES, siteThemeStyle } from '../../../site/siteTheme';
+import { sectionWidth, CUSTOM_WIDTH_RANGE } from '../../../site/SiteSections';
+import { X, AlertTriangle, ChevronDown, ChevronRight, ArrowUp, ArrowDown } from 'lucide-react';
 import { BlockContentSettings, blockTypeLabel, ImageField } from './BlockSettingsPanel';
-import { isTextEntryTarget } from './editorUtils';
+import { isTextEntryTarget, paintsOwnPhoto, wantsFullSection, fullBleedPatch, sectionLabel } from './editorUtils';
 import { COLUMN_OPTIONS, sectionColumns, columnOf, applyColumns } from './fluid/columnLayout';
 
 const inputCls = 'w-full h-9 px-2.5 text-sm border border-border rounded-md bg-surface text-text-base focus:outline-none focus:ring-2 focus:ring-primary';
@@ -203,7 +204,7 @@ function BlockDesign({ block, onStyle }) {
     <div className="space-y-4">
       <ColorField label="Background" value={st.backgroundColor} onCommit={(v) => onStyle({ backgroundColor: v })} />
       <ColorField label="Text color" value={st.color} onCommit={(v) => onStyle({ color: v })} />
-      <ContrastCheck blockId={block.id} deps={`${st.color}|${st.backgroundColor}`} />
+      {!paintsOwnPhoto(block) && <ContrastCheck blockId={block.id} deps={`${st.color}|${st.backgroundColor}`} />}
       <div className="grid grid-cols-2 gap-3">
         <label className={labelCls}>Space above (px)
           <CommitInput type="number" min={0} max={400} value={st.paddingTop} placeholder="Default" onCommit={(v) => onStyle({ paddingTop: v })} />
@@ -211,6 +212,63 @@ function BlockDesign({ block, onStyle }) {
         <label className={labelCls}>Space below (px)
           <CommitInput type="number" min={0} max={400} value={st.paddingBottom} placeholder="Default" onCommit={(v) => onStyle({ paddingBottom: v })} />
         </label>
+      </div>
+      {/* Effects on every block (Squarespace comparison P2-8). */}
+      <div className="space-y-3 border-t border-border pt-4" role="group" aria-label="Effects">
+        <div className="text-xs font-semibold text-text-base">Effects</div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className={labelCls}>Corner radius (px)
+            <CommitInput type="number" min={0} max={64} value={st.borderRadius} placeholder="0" onCommit={(v) => onStyle({ borderRadius: v })} />
+          </label>
+          <label className={labelCls}>Opacity (%)
+            <CommitInput type="number" min={10} max={100} value={st.opacity} placeholder="100" onCommit={(v) => onStyle({ opacity: v })} />
+          </label>
+          <label className={labelCls}>Border (px)
+            <CommitInput type="number" min={0} max={12} value={st.borderWidth} placeholder="0" onCommit={(v) => onStyle({ borderWidth: v })} />
+          </label>
+          <label className={labelCls}>Border style
+            <select className="mt-1 w-full px-2 py-1.5 text-sm border border-border rounded-md bg-surface text-text-base" value={st.borderStyle || 'solid'} onChange={(e) => onStyle({ borderStyle: e.target.value })}>
+              <option value="solid">Solid</option>
+              <option value="dashed">Dashed</option>
+              <option value="dotted">Dotted</option>
+            </select>
+          </label>
+        </div>
+        {st.borderWidth > 0 && <ColorField label="Border color" value={st.borderColor} onCommit={(v) => onStyle({ borderColor: v })} />}
+        <label className={labelCls}>Shadow
+          <select className="mt-1 w-full px-2 py-1.5 text-sm border border-border rounded-md bg-surface text-text-base" value={st.shadow || ''} onChange={(e) => onStyle({ shadow: e.target.value || undefined })}>
+            <option value="">None</option>
+            <option value="soft">Soft</option>
+            <option value="medium">Medium</option>
+            <option value="strong">Strong</option>
+          </select>
+        </label>
+      </div>
+      {/* Animation (Squarespace comparison P2-9). Plays on the site and in
+          Preview — the canvas keeps blocks still while you edit. */}
+      <div className="space-y-3 border-t border-border pt-4" role="group" aria-label="Animation">
+        <div className="text-xs font-semibold text-text-base">Animation</div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className={labelCls}>On appear
+            <select className="mt-1 w-full px-2 py-1.5 text-sm border border-border rounded-md bg-surface text-text-base" value={st.appear || ''} onChange={(e) => onStyle({ appear: e.target.value || undefined })}>
+              <option value="">Fade up</option>
+              <option value="fade">Fade</option>
+              <option value="zoom">Zoom in</option>
+              <option value="slide">Slide in</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label className={labelCls}>On hover
+            <select className="mt-1 w-full px-2 py-1.5 text-sm border border-border rounded-md bg-surface text-text-base" value={st.hover || ''} onChange={(e) => onStyle({ hover: e.target.value || undefined })}>
+              <option value="">None</option>
+              <option value="grow">Grow</option>
+              <option value="lift">Lift</option>
+              <option value="glow">Glow</option>
+              <option value="dim">Dim</option>
+            </select>
+          </label>
+        </div>
+        <p className="text-[11px] text-subtle">Plays on the site and in Preview; blocks stay still while you edit.</p>
       </div>
       <Segmented
         label="Text alignment"
@@ -326,7 +384,7 @@ function BlockLayout({ placement, columns, mobileAuto, isMobile, onPlace }) {
     return (
       <div className="space-y-2 text-sm text-muted">
         <p><strong className="text-text-base">Auto layout on phones.</strong> Blocks in this section stack in reading order, full width, and grow with their content.</p>
-        <p>To position blocks yourself, hover the section and choose <em>Auto layout · Customize</em>.</p>
+        <p>To position blocks yourself, select the section (its number in the rail on the left) and choose <em>Auto layout · Customize</em>.</p>
       </div>
     );
   }
@@ -424,7 +482,102 @@ function OverlaySlider({ value, onCommit }) {
 }
 
 // ── Section ────────────────────────────────────────────────────────────────
-function SectionSettings({ section, onUpdate }) {
+/**
+ * Section width: Full (edge to edge) · Standard (the site's standard width,
+ * set in Styles) · Custom (px). Older sections' Narrow/Medium read as Custom
+ * 760/1100; choosing anything here writes the new fields and drops the old one.
+ */
+function SectionWidthField({ cfg, standardWidth, onChange }) {
+  const { mode, px } = sectionWidth(cfg);
+  const pick = (v) => {
+    if (v === mode && !cfg.contentWidth) return;
+    onChange({ width: v, contentWidth: undefined, ...(v === 'custom' ? { customWidth: px || cfg.customWidth || standardWidth } : {}) });
+  };
+  const [draft, setDraft] = useState(px || standardWidth);
+  useEffect(() => { setDraft(px || standardWidth); }, [px, standardWidth]);
+  const slider = useRef(null);
+  useEffect(() => {
+    const el = slider.current;
+    if (!el) return undefined;
+    const commit = () => onChange({ width: 'custom', contentWidth: undefined, customWidth: Number(el.value) });
+    el.addEventListener('change', commit); // on release: one undo step per drag
+    return () => el.removeEventListener('change', commit);
+  }, [onChange, mode]);
+  return (
+    <div className="space-y-2">
+      <Segmented label="Width" value={mode} options={[['full', 'Full'], ['standard', 'Standard'], ['custom', 'Custom']]} onChange={pick} />
+      {mode === 'custom' && (
+        <div className="flex items-center gap-3">
+          <input
+            ref={slider}
+            type="range"
+            min={CUSTOM_WIDTH_RANGE.min}
+            max={CUSTOM_WIDTH_RANGE.max}
+            step={10}
+            value={draft}
+            onChange={(e) => setDraft(Number(e.target.value))}
+            aria-label="Custom width"
+            aria-valuetext={`${draft} pixels`}
+            className="flex-1 h-2 accent-[hsl(var(--primary))] cursor-pointer"
+          />
+          <div className="w-24 -mt-1">
+            <CommitInput type="number" min={CUSTOM_WIDTH_RANGE.min} max={CUSTOM_WIDTH_RANGE.max} value={draft} suffix="px" ariaLabel="Custom width in pixels" onCommit={(v) => onChange({ width: 'custom', contentWidth: undefined, customWidth: v ?? standardWidth })} />
+          </div>
+        </div>
+      )}
+      <p className="text-xs text-subtle">
+        {mode === 'full' && 'Edge to edge — for photos, slideshows and colour bands.'}
+        {mode === 'standard' && <>Lines up with the rest of the site: {standardWidth} px, set in <a className="text-primary hover:underline" href="/hub-admin/web/styles" target="_blank" rel="noreferrer">Styles</a>.</>}
+        {mode === 'custom' && `Content is at most ${draft} px wide on large screens.`}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Section colour theme (Squarespace comparison P2-7): tiles showing "Aa" in
+ * each theme's own colours, computed from the site's tokens.
+ */
+function ThemePicker({ value, tokens, onChange, overridden, onClearOverride }) {
+  const st = useMemo(() => siteThemeStyle(tokens), [tokens]);
+  const tile = (id, name, bg, text, accent) => {
+    const on = (value || '') === id;
+    return (
+      <button
+        key={id || 'default'}
+        type="button"
+        role="radio"
+        aria-checked={on}
+        aria-label={`${name} theme`}
+        onClick={() => onChange(id || undefined)}
+        className={`flex flex-col items-stretch rounded-md border text-left overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${on ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-border-strong'}`}
+      >
+        <span className="h-10 flex items-center justify-between px-2" style={{ background: `hsl(${bg})`, color: `hsl(${text})` }}>
+          <span className="text-[15px] font-bold leading-none">Aa</span>
+          <span className="w-3 h-3 rounded-full" style={{ background: `hsl(${accent})` }} aria-hidden="true" />
+        </span>
+        <span className="px-2 py-1 text-[11px] font-medium text-text-base bg-surface">{name}</span>
+      </button>
+    );
+  };
+  return (
+    <div>
+      <div className="text-xs font-medium text-muted mb-1.5">Color theme</div>
+      <div role="radiogroup" aria-label="Color theme" className="grid grid-cols-3 gap-1.5">
+        {tile('', 'Default', st['--background'], st['--text-base'], st['--primary'])}
+        {SECTION_THEMES.map((t) => tile(t.id, t.name, st[`--th-${t.id}-background`], st[`--th-${t.id}-text-base`], st[`--th-${t.id}-primary`]))}
+      </div>
+      {overridden && (
+        <p className="mt-1.5 text-[11px] text-subtle">
+          This section's own background colour covers the theme's.{' '}
+          <button type="button" onClick={onClearOverride} className="font-semibold text-primary hover:underline">Use the theme's</button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SectionSettings({ section, onUpdate, standardWidth, tokens }) {
   const cfg = section.fluidConfig || {};
   const setCfg = (patch) => onUpdate({ fluidConfig: { ...cfg, ...patch } });
   const initialTab = cfg.backgroundVideo ? 'video' : cfg.backgroundImage ? 'image' : 'color';
@@ -434,6 +587,15 @@ function SectionSettings({ section, onUpdate }) {
   return (
     <div>
       <div className="pb-4 space-y-3">
+        {tokens && (
+          <ThemePicker
+            value={cfg.theme}
+            tokens={tokens}
+            onChange={(theme) => setCfg({ theme })}
+            overridden={!!cfg.theme && !!section.backgroundColor}
+            onClearOverride={() => onUpdate({ backgroundColor: null })}
+          />
+        )}
         <Segmented label="Background" value={bgTab} options={[['color', 'Color'], ['image', 'Image'], ['video', 'Video']]} onChange={setBgTab} />
         {bgTab === 'color' && (
           <ColorField label="Color" value={section.backgroundColor || undefined} onCommit={(v) => onUpdate({ backgroundColor: v || null })} />
@@ -453,7 +615,65 @@ function SectionSettings({ section, onUpdate }) {
         )}
       </div>
 
-      <Group title="Layout">
+      <div className="pb-4 space-y-3">
+        <SectionWidthField cfg={cfg} standardWidth={standardWidth} onChange={setCfg} />
+        {/* Height presets + vertical alignment (Squarespace comparison
+            P2-11) — they used to hide in a collapsed "Design" group. */}
+        <Segmented
+          label="Height"
+          value={cfg.height || (cfg.fillScreen ? 'custom' : 'auto')}
+          options={[['auto', 'Auto'], ['s', 'S'], ['m', 'M'], ['l', 'L'], ['screen', 'Screen'], ...(cfg.fillScreen && !cfg.height ? [['custom', 'Custom']] : [])]}
+          onChange={(v) => { if (v !== 'custom') setCfg({ height: v === 'auto' ? undefined : v, fillScreen: false }); }}
+        />
+        {cfg.fillScreen && !cfg.height && (
+          <label className={labelCls}>Minimum height
+            <CommitInput type="number" min={100} max={2000} suffix="px" value={cfg.minHeight ?? 320} onCommit={(v) => setCfg({ minHeight: v ?? 320 })} />
+          </label>
+        )}
+        <Segmented
+          label="Vertical alignment"
+          value={cfg.verticalAlignment || 'top'}
+          options={[['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']]}
+          onChange={(v) => setCfg({ verticalAlignment: v })}
+        />
+        {/* Section divider (Squarespace comparison P3-19) */}
+        <div className="grid grid-cols-2 gap-3">
+          <label className={labelCls}>Bottom edge
+            <select className="mt-1 w-full px-2 py-1.5 text-sm border border-border rounded-md bg-surface text-text-base" value={cfg.divider || ''} onChange={(e) => setCfg({ divider: e.target.value || undefined })}>
+              <option value="">Straight</option>
+              <option value="slant">Slant</option>
+              <option value="curve">Curve</option>
+              <option value="wave">Wave</option>
+              <option value="zigzag">Zigzag</option>
+            </select>
+          </label>
+          {cfg.divider && (
+            <label className={labelCls}>Edge height (px)
+              <CommitInput type="number" min={16} max={240} value={cfg.dividerHeight ?? 60} onCommit={(v) => setCfg({ dividerHeight: v ?? 60 })} />
+            </label>
+          )}
+        </div>
+        {(() => {
+          // A Parallax hero / Slideshow alone in a section that still has a
+          // width cap or padding (e.g. made before Full width existed): offer
+          // to make it run edge to edge in one step.
+          const only = (section.blocks || []).length === 1 ? section.blocks[0] : null;
+          if (!only || !wantsFullSection(only.type)) return null;
+          const edgeToEdge = sectionWidth(cfg).mode === 'full'
+            && !section.paddingTop && !section.paddingBottom && !section.paddingLeft && !section.paddingRight;
+          if (edgeToEdge) return null;
+          return (
+            <div className="rounded-md border border-border bg-surface-raised px-3 py-2.5 text-xs text-text-base space-y-2">
+              <p>This {blockTypeLabel(only.type)} is made to run edge to edge, but the section has a width limit or padding around it.</p>
+              <button type="button" onClick={() => onUpdate(fullBleedPatch(section))} className="inline-flex items-center h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary-hover">
+                Make edge-to-edge
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+
+      <Group title="Grid">
         <Segmented
           label="Columns"
           value={sectionColumns(section)}
@@ -482,32 +702,6 @@ function SectionSettings({ section, onUpdate }) {
             <CommitInput type="number" min={0} max={400} suffix="px" value={section.paddingRight ?? 0} onCommit={(v) => onUpdate({ paddingRight: v ?? 0 })} />
           </label>
         </div>
-        <Segmented
-          label="Content width"
-          value={cfg.contentWidth}
-          options={[['narrow', 'Narrow'], ['medium', 'Medium'], [undefined, 'Wide']]}
-          onChange={(v) => setCfg({ contentWidth: v })}
-        />
-      </Group>
-
-      <Group title="Design" defaultOpen={false}>
-        <Segmented
-          label="Height"
-          value={!!cfg.fillScreen}
-          options={[[false, 'Fit content'], [true, 'Tall']]}
-          onChange={(v) => setCfg({ fillScreen: v })}
-        />
-        {cfg.fillScreen && (
-          <label className={labelCls}>Minimum height
-            <CommitInput type="number" min={100} max={2000} suffix="px" value={cfg.minHeight ?? 320} onCommit={(v) => setCfg({ minHeight: v ?? 320 })} />
-          </label>
-        )}
-        <Segmented
-          label="Vertical alignment"
-          value={cfg.verticalAlignment || 'top'}
-          options={[['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']]}
-          onChange={(v) => setCfg({ verticalAlignment: v })}
-        />
       </Group>
 
       <Group title="Advanced" defaultOpen={false}>
@@ -549,6 +743,44 @@ function PageSettings({ page, onUpdatePageMeta }) {
   );
 }
 
+/**
+ * Where you are: Page › Section 2 · Welcome › Text. Each crumb selects its
+ * level — the visible way up from a block to its section (it used to be
+ * hidden behind Esc or the block's ⋯ menu). Section crumbs are indigo,
+ * block crumbs teal, matching their chrome on the canvas.
+ */
+function Breadcrumb({ crumbs, onClose, pin }) {
+  return (
+    <div className="flex items-center justify-between gap-2 pl-3 pr-2 h-12 border-b border-border sticky top-0 bg-surface z-10">
+      <nav aria-label="Selection" className="min-w-0">
+        <ol className="flex items-center gap-1 text-[13px] min-w-0">
+          {crumbs.map((c, i) => {
+            const last = i === crumbs.length - 1;
+            return (
+              <li key={c.key} className={`flex items-center gap-1 min-w-0 ${last ? '' : 'shrink-0'}`}>
+                {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-subtle shrink-0" aria-hidden="true" />}
+                {last ? (
+                  <h2 className="font-semibold truncate" style={c.colour ? { color: c.colour } : undefined} aria-current="location" title={c.label}>{c.label}</h2>
+                ) : (
+                  <button type="button" onClick={c.onSelect} className="font-medium text-muted hover:text-text-base hover:underline truncate max-w-[130px] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" title={`Select ${c.label}`}>
+                    {c.label}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+      {pin && (
+        <button type="button" onClick={pin.onToggle} className="shrink-0 h-8 px-2 rounded-md text-[12px] font-semibold text-muted hover:text-text-base hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={pin.pinned ? 'Float settings' : 'Dock settings'} title={pin.pinned ? 'Float: open settings beside what you select' : 'Dock: keep settings open on the right'}>
+          {pin.pinned ? 'Float' : 'Dock'}
+        </button>
+      )}
+      <button type="button" onClick={onClose} className="shrink-0 w-9 h-9 flex items-center justify-center rounded-md hover:bg-surface-raised text-muted" aria-label="Close inspector" title="Close (more room for the page)"><X className="w-4 h-4" /></button>
+    </div>
+  );
+}
+
 export default function EditorInspector({
   selection, // { kind: 'block', sIdx, bIdx, block, placement, columns, mobileAuto } | { kind: 'section', sIdx, section }
   isMobile,
@@ -560,71 +792,59 @@ export default function EditorInspector({
   onUpdatePageMeta,
   onPlaceInColumns,
   siteTokens, // the site theme (tokens) — its colors are offered as presets
+  onSelectSection, // (sIdx) — breadcrumb
+  onSelectPage, // () — breadcrumb: clear the selection (the Page)
+  onRenameSection, // (sIdx)
+  // Squarespace comparison P1-1: floating = inside InspectorPopover (fills
+  // it); otherwise the docked column. pin = { pinned, onToggle } (Dock/Float).
+  floating = false,
+  pin = null,
 }) {
   const [tab, setTab] = useState('content');
-  const [sectionTab, setSectionTab] = useState('section');
   const presets = useMemo(() => siteColorPresets(siteTokens), [siteTokens]);
   const blockId = selection?.kind === 'block' ? selection.block.id : null;
+  const shell = floating ? 'w-full h-full overflow-y-auto bg-surface' : 'w-80 shrink-0 border-l border-border bg-surface sticky top-[52px] self-start h-[calc(100vh-52px)] overflow-y-auto';
   useEffect(() => { setTab('content'); }, [blockId]);
 
-  // Nothing selected: keep the column (with a hint) instead of removing it —
-  // the canvas used to zoom in and out every time a block was selected or
-  // deselected, moving the block away from the cursor.
+  // Nothing selected → the Page (the top of the hierarchy): its settings and
+  // a hint. The column stays (the canvas used to zoom in and out every time a
+  // block was selected or deselected).
   if (!selection) {
     return (
-      <aside className="w-80 shrink-0 border-l border-border bg-surface sticky top-[52px] self-start h-[calc(100vh-52px)]" aria-label="Inspector">
-        <div className="flex items-center justify-between px-4 h-12 border-b border-border">
-          <h2 className="text-sm font-semibold text-text-base flex items-center gap-2"><LayoutPanelTop className="w-4 h-4 text-muted shrink-0" />Inspector</h2>
-          <button type="button" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-raised text-muted" aria-label="Close inspector" title="Close (more room for the page)"><X className="w-4 h-4" /></button>
-        </div>
-        <div className="p-5 text-sm text-muted space-y-2">
-          <p className="text-text-base font-medium">Nothing selected</p>
-          <p>Click a block to change its settings, design and layout. Click a section's background (or press Esc with a block selected) for its background and spacing.</p>
+      <aside className={shell} aria-label="Inspector">
+        <Breadcrumb crumbs={[{ key: 'page', label: 'Page' }]} onClose={onClose} pin={pin} />
+        <div className="p-4 space-y-5">
+          <PageSettings page={page} onUpdatePageMeta={onUpdatePageMeta} />
+          <p className="text-xs text-subtle border-t border-border pt-4">Click a block on the page for its content, design and position. Click a section's number in the rail on the left for its background, width and spacing.</p>
         </div>
       </aside>
     );
   }
 
-  const title = selection.kind === 'block'
-    ? `${blockTypeLabel(selection.block.type)} block`
-    : `Section ${selection.sIdx + 1}`;
-  const sectionType = selection.kind === 'section'
-    ? (selection.section.blocks?.length ? blockTypeLabel(selection.section.blocks[0].type) : 'Empty section')
-    : null;
+  const secLabel = sectionLabel(selection.section, selection.sIdx);
+  const crumbs = [
+    { key: 'page', label: 'Page', onSelect: () => onSelectPage?.() },
+    { key: 'section', label: secLabel, onSelect: () => onSelectSection?.(selection.sIdx), colour: 'hsl(var(--editor-section))' },
+    ...(selection.kind === 'block' ? [{ key: 'block', label: blockTypeLabel(selection.block.type), colour: 'hsl(var(--editor-block))' }] : []),
+  ];
   const underlineTab = (active) => `px-3 h-full min-h-[44px] text-[13px] font-semibold border-b-2 -mb-px focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${active ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-text-base'}`;
 
   return (
     <PresetsContext.Provider value={presets}>
     <aside
-      className="w-80 shrink-0 border-l border-border bg-surface sticky top-[52px] self-start h-[calc(100vh-52px)] overflow-y-auto"
+      className={shell}
       aria-label="Inspector"
       // Esc in a text field just leaves the field (so a half-typed value isn't
       // lost to a selection change); anywhere else it walks the selection up
       // like on the canvas — the panel used to swallow it entirely.
       onKeyDown={(e) => { if (e.key === 'Escape' && isTextEntryTarget(e.target)) { e.stopPropagation(); e.target.blur(); } }}
     >
-      {selection.kind === 'block' ? (
-        <div className="flex items-center justify-between px-4 h-12 border-b border-border sticky top-0 bg-surface z-10">
-          <h2 className="text-sm font-semibold text-text-base flex items-center gap-2 truncate">
-            <LayoutPanelTop className="w-4 h-4 text-muted shrink-0" />{title}
-          </h2>
-          <button type="button" onClick={onClose} className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-surface-raised text-muted" aria-label="Close inspector" title="Close"><X className="w-4 h-4" /></button>
-        </div>
-      ) : (
-        <div className="flex items-stretch justify-between pl-2 pr-3 h-12 border-b border-border sticky top-0 bg-surface z-10">
-          <div className="flex items-stretch" role="tablist" aria-label="Section or page settings">
-            {[['section', 'Section'], ['page', 'Page']].map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={sectionTab === id} onClick={() => setSectionTab(id)} className={underlineTab(sectionTab === id)}>{label}</button>
-            ))}
-          </div>
-          <button type="button" onClick={onClose} className="self-center w-9 h-9 flex items-center justify-center rounded-md hover:bg-surface-raised text-muted" aria-label="Close inspector" title="Close"><X className="w-4 h-4" /></button>
-        </div>
-      )}
+      <Breadcrumb crumbs={crumbs} onClose={onClose} pin={pin} />
 
       {selection.kind === 'block' ? (
         <>
           <div className="flex items-stretch border-b border-border px-2" role="tablist" aria-label="Block settings">
-            {[['content', 'Content'], ['design', 'Design'], ['layout', 'Layout']].map(([id, label]) => (
+            {[['content', 'Content'], ['design', 'Design'], ['layout', 'Position']].map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -673,18 +893,14 @@ export default function EditorInspector({
           </div>
         </>
       ) : (
-        <div className="p-4" role="tabpanel">
-          {sectionTab === 'section' ? (
-            <>
-              <div className="flex items-center gap-2.5 mb-4">
-                <span className="w-9 h-9 rounded-lg border border-border flex items-center justify-center text-muted"><LayoutTemplate className="w-4 h-4" aria-hidden="true" /></span>
-                <h2 className="text-sm font-semibold text-text-base"><span className="text-muted font-medium">Section {selection.sIdx + 1} · </span>{sectionType}</h2>
-              </div>
-              <SectionSettings section={selection.section} onUpdate={(u) => onUpdateSection(selection.sIdx, u)} />
-            </>
-          ) : (
-            <PageSettings page={page} onUpdatePageMeta={onUpdatePageMeta} />
-          )}
+        <div className="p-4">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <p className="text-xs text-muted">{(selection.section.blocks || []).length} block{(selection.section.blocks || []).length === 1 ? '' : 's'}{selection.section.fluidConfig?.hidden ? ' · hidden on the site' : ''}</p>
+            {onRenameSection && (
+              <button type="button" onClick={() => onRenameSection(selection.sIdx)} className="text-xs font-medium text-primary hover:underline">Rename</button>
+            )}
+          </div>
+          <SectionSettings section={selection.section} onUpdate={(u) => onUpdateSection(selection.sIdx, u)} standardWidth={resolveSiteTokens({ tokens: siteTokens }).layout.standardWidth} tokens={resolveSiteTokens({ tokens: siteTokens })} />
         </div>
       )}
     </aside>

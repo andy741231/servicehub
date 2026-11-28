@@ -28,7 +28,15 @@ import { createPortal } from 'react-dom';
 const MIN_SCALE = 0.8;
 const SRC_DOC = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body></body></html>';
 
-export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, onDocument, title = 'Page canvas', className = '', children }) {
+/*
+ * `viewportHeight` (Preview): the iframe is a fixed-height viewport that
+ * scrolls its own document, like a browser window — so the site's sticky
+ * header sticks and parallax reads real scroll, instead of the iframe growing
+ * to the page height for the editor to scroll.
+ *
+ * `onScale(scale)` reports the current fit-to-width scale (zoom readout).
+ */
+export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, viewportHeight, onDocument, onScale, title = 'Page canvas', className = '', children }) {
   const iframeRef = useRef(null);
   const boxRef = useRef(null);
   const [boxWidth, setBoxWidth] = useState(0);
@@ -55,16 +63,19 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, on
   // this variable, so toolbars, labels and handles keep their real size.
   useEffect(() => {
     mountNode?.ownerDocument.documentElement.style.setProperty('--ui-scale', String(1 / scale));
-  }, [mountNode, scale]);
+    onScale?.(scale);
+  }, [mountNode, scale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const docEl = mountNode?.ownerDocument.documentElement;
     if (!docEl) return undefined;
+    // As a viewport, the iframe's own vh is right (1vh = 1% of its height).
+    if (viewportHeight) { docEl.style.removeProperty('--canvas-vh'); return undefined; }
     const setCanvasVh = () => docEl.style.setProperty('--canvas-vh', `${window.innerHeight / 100}px`);
     setCanvasVh();
     window.addEventListener('resize', setCanvasVh);
     return () => window.removeEventListener('resize', setCanvasVh);
-  }, [mountNode]);
+  }, [mountNode, viewportHeight]);
 
   useEffect(() => {
     const iframe = iframeRef.current;
@@ -141,19 +152,21 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, on
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scaled = scale < 1;
+  const frameHeight = viewportHeight ? (scaled ? `calc((${viewportHeight}) / ${scale})` : viewportHeight) : (height || undefined);
   return (
     // With a layoutWidth the wrapper never takes the iframe's width (clip +
     // min-width 0), or a 1440px iframe would widen it and undo the scale.
-    <div ref={boxRef} style={layoutWidth ? { minWidth: 0, overflow: 'clip', height: scaled && height ? height * scale : undefined } : undefined}>
+    <div ref={boxRef} style={layoutWidth ? { minWidth: 0, overflow: 'clip', height: viewportHeight || (scaled && height ? height * scale : undefined) } : undefined}>
       <iframe
         ref={iframeRef}
         title={title}
         srcDoc={SRC_DOC}
         data-canvas-scale={scale}
+        data-canvas-viewport={viewportHeight ? '' : undefined}
         className={`block border-0 ${scaled ? '' : 'mx-auto'} ${className}`}
         style={scaled
-          ? { width: frameWidth, height: height || undefined, minHeight: minHeight ? `calc((${minHeight}) / ${scale})` : undefined, transform: `scale(${scale})`, transformOrigin: '0 0' }
-          : { width, height: height || undefined, minHeight }}
+          ? { width: frameWidth, height: frameHeight, minHeight: !viewportHeight && minHeight ? `calc((${minHeight}) / ${scale})` : undefined, transform: `scale(${scale})`, transformOrigin: '0 0' }
+          : { width, height: frameHeight, minHeight: viewportHeight ? undefined : minHeight }}
       />
       {mountNode && createPortal(children, mountNode)}
     </div>

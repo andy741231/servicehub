@@ -5,6 +5,7 @@ import PageHeader from '../../components/PageHeader';
 import ColorPicker from '../../components/ColorPicker';
 import { DEFAULT_SITE_TOKENS, siteColorPresets, normalizeHex } from '../../site/siteTheme';
 import { clearSiteColorPresets } from './useSiteColorPresets';
+import { FontField, SiteStyleSample, useFontSpecimens } from './StyleSamples';
 
 const GOOGLE_FONTS = [
   'Inter', 'Roboto', 'Open Sans', 'Lato', 'Poppins', 'Montserrat',
@@ -96,6 +97,7 @@ export default function Styles() {
   const [original, setOriginal] = useState(null);
   const [saveStatus, setSaveStatus] = useState('idle'); // idle | saving | saved | error
   const [loading, setLoading] = useState(true);
+  useFontSpecimens(GOOGLE_FONTS);
 
   useEffect(() => {
     api.get('/web/styles').then(({ data }) => {
@@ -106,6 +108,7 @@ export default function Styles() {
         fonts:        { ...DEFAULT_TOKENS.fonts,        ...(t.fonts  || {}) },
         spacing:      { ...DEFAULT_TOKENS.spacing,      ...(t.spacing || {}) },
         borderRadius: { ...DEFAULT_TOKENS.borderRadius, ...(t.borderRadius || {}) },
+        layout:       { ...DEFAULT_TOKENS.layout,       ...(t.layout || {}) },
         // Kept as stored (even emptied on purpose); default only when absent.
         palette:      Array.isArray(t.palette) ? t.palette : DEFAULT_TOKENS.palette,
       };
@@ -188,6 +191,9 @@ export default function Styles() {
           </button>
       </PageHeader>
 
+      {/* Settings on the left; on the right, a sample of the site drawn with
+          them (UX plan 4.5), so every change shows as the real thing. */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6 lg:items-start">
       <div className="space-y-6">
         {/* Colors */}
         <section className="bg-surface border border-border rounded-card overflow-hidden">
@@ -200,23 +206,30 @@ export default function Styles() {
             ))}
           </div>
 
-          {/* Live preview swatches */}
-          <div className="px-5 pb-4">
-            <p className="text-xs text-subtle mb-2">Preview</p>
-            <div className="flex gap-2 flex-wrap">
-              {Object.entries(tokens.colors).map(([key, val]) => (
-                <div key={key} className="flex flex-col items-center gap-1">
-                  <div className="w-8 h-8 rounded-full border border-border shadow-sm" style={{ backgroundColor: val }} title={val} />
-                  <span className="text-xs text-subtle">{colorLabels[key] || key}</span>
-                </div>
-              ))}
-              {palette.filter((e) => normalizeHex(e.value)).map((e, i) => (
-                <div key={`p-${i}`} className="flex flex-col items-center gap-1">
-                  <div className="w-8 h-8 rounded-full border border-border shadow-sm" style={{ backgroundColor: normalizeHex(e.value) }} title={normalizeHex(e.value)} />
-                  <span className="text-xs text-subtle">{e.name || '—'}</span>
-                </div>
-              ))}
-            </div>
+        </section>
+
+        {/* Typography */}
+        <section className="bg-surface border border-border rounded-card">{/* no overflow-hidden: the font lists open over the next card */}
+          <div className="px-5 py-3.5 border-b border-border-soft bg-surface-raised rounded-t-card">
+            <h2 className="text-sm font-semibold text-text-base uppercase tracking-wide">Typography</h2>
+          </div>
+          <div className="px-5 py-4 space-y-4">
+            {[
+              { key: 'heading', label: 'Heading font', sample: 'Come curious. Leave encouraged.' },
+              { key: 'body', label: 'Body font', sample: 'No dress code, no pressure — a seat saved for you.' },
+              { key: 'serif', label: 'Serif font', sample: '“We found a family here.”' },
+            ].map(({ key, label, sample }) => (
+              <FontField
+                key={key}
+                id={`font-${key}`}
+                label={label}
+                value={tokens.fonts[key]}
+                fonts={GOOGLE_FONTS}
+                sampleText={sample}
+                onChange={(f) => setFont(key, `${f}, ${key === 'serif' ? 'serif' : 'sans-serif'}`)}
+              />
+            ))}
+
           </div>
         </section>
 
@@ -251,43 +264,45 @@ export default function Styles() {
           </div>
         </section>
 
-        {/* Typography */}
-        <section className="bg-surface border border-border rounded-card overflow-hidden">
+        {/* Page layout: what "Standard" means for section widths */}
+        <section className="bg-surface border border-border rounded-card overflow-hidden" aria-labelledby="layout-heading">
           <div className="px-5 py-3.5 border-b border-border-soft bg-surface-raised">
-            <h2 className="text-sm font-semibold text-text-base uppercase tracking-wide">Typography</h2>
+            <h2 id="layout-heading" className="text-sm font-semibold text-text-base uppercase tracking-wide">Page layout</h2>
           </div>
           <div className="px-5 py-4 space-y-4">
-            {[{ key: 'heading', label: 'Heading Font' }, { key: 'body', label: 'Body Font' }, { key: 'serif', label: 'Serif Font' }].map(({ key, label }) => (
+            <p className="text-xs text-subtle">Sections set to <strong>Standard</strong> width line up at this width. Full sections run edge to edge; Custom sections use their own width.</p>
+            {[
+              { key: 'standardWidth', label: 'Standard width', min: 720, max: 1600, step: 8, hint: ['720px', '1600px'] },
+              { key: 'siteMargin', label: 'Site margin', min: 0, max: 96, step: 4, hint: ['0', '96px'], note: 'Space kept at the left and right of Standard and Custom sections. Shrinks to 16px on phones.' },
+            ].map(({ key, label, min, max, step, hint, note }) => (
               <div key={key}>
-                <label className="block text-sm font-medium text-text-base mb-1.5">{label}</label>
-                <select
-                  value={tokens.fonts[key]?.split(',')[0]?.trim() || 'Inter'}
-                  onChange={e => setFont(key, `${e.target.value}, sans-serif`)}
-                  className="w-full px-3 py-2 border border-border rounded-base text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  {GOOGLE_FONTS.map(f => <option key={f} value={f}>{f}</option>)}
-                </select>
-                <p className="text-xs text-subtle mt-1 font-mono">{tokens.fonts[key]}</p>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor={`layout-${key}`} className="text-sm font-medium text-text-base">{label}</label>
+                  <span className="text-sm font-mono text-muted">{tokens.layout?.[key]}px</span>
+                </div>
+                <input
+                  id={`layout-${key}`}
+                  type="range" min={min} max={max} step={step}
+                  value={tokens.layout?.[key] ?? DEFAULT_TOKENS.layout[key]}
+                  onChange={(e) => setTokens((t) => ({ ...t, layout: { ...DEFAULT_TOKENS.layout, ...t.layout, [key]: Number(e.target.value) } }))}
+                  className="w-full accent-primary"
+                />
+                <div className="flex justify-between text-xs text-subtle mt-0.5"><span>{hint[0]}</span><span>{hint[1]}</span></div>
+                {note && <p className="text-xs text-subtle mt-1">{note}</p>}
               </div>
             ))}
-
-            {/* Font preview */}
-            <div className="p-4 bg-surface-raised rounded-base space-y-2">
-              <p className="text-xs text-subtle mb-2">Preview</p>
-              <p className="text-2xl font-bold text-text-base" style={{ fontFamily: tokens.fonts.heading }}>
-                The quick brown fox
-              </p>
-              <p className="text-text-base text-muted" style={{ fontFamily: tokens.fonts.body }}>
-                Jumps over the lazy dog. 0123456789
-              </p>
+            {/* Preview: the page (grey) with a Standard section (primary) inside it */}
+            <div className="rounded-md border border-border-soft bg-surface-raised p-2" aria-hidden="true">
+              <div className="h-8 mx-auto rounded-sm bg-primary opacity-70" style={{ width: `${Math.min(100, ((tokens.layout?.standardWidth || 1152) / 1600) * 100)}%` }} />
+              <p className="mt-1 text-center text-[11px] text-subtle">Standard width on a 1600px screen</p>
             </div>
           </div>
         </section>
 
-        {/* Spacing & Radius */}
+        {/* Spacing */}
         <section className="bg-surface border border-border rounded-card overflow-hidden">
           <div className="px-5 py-3.5 border-b border-border-soft bg-surface-raised">
-            <h2 className="text-sm font-semibold text-text-base uppercase tracking-wide">Spacing & Shape</h2>
+            <h2 className="text-sm font-semibold text-text-base uppercase tracking-wide">Spacing</h2>
           </div>
           <div className="px-5 py-4 space-y-4">
             <div>
@@ -303,36 +318,15 @@ export default function Styles() {
               />
               <div className="flex justify-between text-xs text-subtle mt-0.5"><span>8px</span><span>32px</span></div>
             </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-sm font-medium text-text-base">Border Radius</label>
-                <span className="text-sm font-mono text-muted">{tokens.borderRadius.default}px</span>
-              </div>
-              <input
-                type="range" min={0} max={24} step={2}
-                value={tokens.borderRadius.default}
-                onChange={e => setTokens(t => ({ ...t, borderRadius: { ...t.borderRadius, default: Number(e.target.value) } }))}
-                className="w-full accent-primary"
-              />
-              <div className="flex justify-between text-xs text-subtle mt-0.5"><span>0 (square)</span><span>24px (pill)</span></div>
-
-              {/* Radius preview */}
-              <div className="mt-3 flex gap-3 items-center">
-                <div
-                  className="w-16 h-10 bg-primary"
-                  style={{ borderRadius: tokens.borderRadius.default }}
-                />
-                <div
-                  className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium"
-                  style={{ borderRadius: tokens.borderRadius.default }}
-                >
-                  Button
-                </div>
-              </div>
-            </div>
+            {/* No Border Radius control: the site's cards and buttons don't read
+                that token (see the UX plan, Phase 4 status), so the slider did
+                nothing. The stored value rides along untouched on save. */}
           </div>
         </section>
+      </div>
+      <aside className="mt-6 lg:mt-0">
+        <SiteStyleSample tokens={tokens} />
+      </aside>
       </div>
     </div>
   );

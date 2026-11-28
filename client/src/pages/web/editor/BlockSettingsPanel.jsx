@@ -6,6 +6,7 @@
  *
  */
 import { useEffect, useRef, useState } from 'react';
+import { LinkInput } from './LinkPicker';
 import { ArrowUp, ArrowDown, Trash2, Upload, Loader2, Images, Plus, ChevronDown, ChevronRight } from 'lucide-react';
 import api from '../../../utils/api';
 import { blockCatalogEntry } from './editorUtils';
@@ -14,7 +15,7 @@ import ColorPicker from '../../../components/ColorPicker';
 import IconPicker from './IconPicker';
 import FocalPointPicker from './FocalPointPicker';
 
-const BUTTON_VARIANTS = [['gold', 'Gold'], ['outline', 'Outline'], ['default', 'Navy']];
+export const BUTTON_VARIANTS = [['gold', 'Gold'], ['outline', 'Outline'], ['default', 'Navy']];
 const ALIGN_OPTIONS = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
 const CARD_EFFECTS = [['lily', 'Lily'], ['sadie', 'Sadie'], ['layla', 'Layla'], ['oscar', 'Oscar'], ['ruby', 'Ruby'], ['honey', 'Honey'], ['zoe', 'Zoe'], ['apollo', 'Apollo']];
 const IMAGE_RATIOS = [['16-9', 'Wide 16:9'], ['4-3', 'Landscape 4:3'], ['1-1', 'Square'], ['3-4', 'Portrait 3:4']];
@@ -117,30 +118,30 @@ export const BLOCK_SETTINGS = {
     { key: 'items', label: 'Cards', type: 'list', summary: (item, i) => stripTags(item.title) || `Card ${i + 1}`, itemFields: featureItemFields, make: () => ({ eyebrow: 'NEW', title: 'New card', text: 'Describe this card.', imageUrl: '', imageAlt: '', positionX: 50, positionY: 50, icon: 'star', url: '', buttonText: '', ctaStyle: 'text', cardBg: '', cardText: '', accentColor: '', iconColor: '', iconBg: '' }) },
   ],
   'parallax-hero': [
-    { key: 'mode', label: 'Mode', type: 'select', options: [['parallax', 'Parallax'], ['static', 'Static']] },
-    { key: 'parallaxMode', label: 'Motion source', type: 'select', options: [['scroll', 'Scroll'], ['mouse', 'Mouse']], showWhen: (c) => c.mode !== 'static' },
-    { key: 'height', label: 'Section height', type: 'range', min: 30, max: 100, step: 5, suffix: 'vh' },
-    { key: 'mobileIntensity', label: 'Mobile motion intensity', type: 'range', min: 0, max: 100, step: 5, suffix: '%' },
-    { key: 'contentAlign', label: 'Content alignment', type: 'select', options: ALIGN_OPTIONS },
-    { key: 'contentSpeed', label: 'Content speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static' },
-    { key: 'scrimStops', label: 'Scrim', type: 'gradient', typeKey: 'scrimType', angleKey: 'scrimAngle' },
-    { key: 'bgImageUrl', label: 'Background image', type: 'image' },
-    { key: 'bgScale', label: 'Background scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
-    { key: 'bgPositionX', label: 'Background focal point', type: 'focalPoint', xKey: 'bgPositionX', yKey: 'bgPositionY', imageKey: 'bgImageUrl' },
-    { key: 'bgSpeed', label: 'Background speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static' },
-    { key: 'bgMobileImageUrl', label: 'Mobile background image', type: 'image' },
-    { key: 'bgMobileScale', label: 'Mobile scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
-    { key: 'bgMobilePositionX', label: 'Mobile focal point', type: 'focalPoint', xKey: 'bgMobilePositionX', yKey: 'bgMobilePositionY', imageKey: 'bgMobileImageUrl' },
-    { key: 'midImageUrl', label: 'Middle layer image', type: 'image' },
-    { key: 'midScale', label: 'Middle scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
-    { key: 'midPositionX', label: 'Middle focal point', type: 'focalPoint', xKey: 'midPositionX', yKey: 'midPositionY', imageKey: 'midImageUrl' },
-    { key: 'midSpeed', label: 'Middle speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static' },
-    { key: 'fgImageUrl', label: 'Foreground image', type: 'image' },
-    { key: 'fgScale', label: 'Foreground scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%' },
-    { key: 'fgPositionX', label: 'Foreground focal point', type: 'focalPoint', xKey: 'fgPositionX', yKey: 'fgPositionY', imageKey: 'fgImageUrl' },
-    { key: 'fgSpeed', label: 'Foreground speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static' },
-    { key: 'buttonVariant', label: 'Button style', type: 'select', options: BUTTON_VARIANTS },
-    { key: 'button2Variant', label: 'Second button style', type: 'select', options: BUTTON_VARIANTS },
+    { key: 'mode', label: 'Mode', type: 'select', options: [['parallax', 'Parallax'], ['static', 'Static']], group: 'Layout & motion' },
+    { key: 'parallaxMode', label: 'Motion source', type: 'select', options: [['scroll', 'Scroll'], ['mouse', 'Mouse']], showWhen: (c) => c.mode !== 'static', group: 'Layout & motion' },
+    { key: 'height', label: 'Height', type: 'range', min: 30, max: 100, step: 5, suffix: 'vh', group: 'Layout & motion' },
+    { key: 'contentAlign', label: 'Content alignment', type: 'select', options: ALIGN_OPTIONS, group: 'Layout & motion' },
+    { key: 'contentSpeed', label: 'Content speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static', group: 'Layout & motion' },
+    { key: 'bgImageUrl', label: 'Background image', type: 'image', group: 'Background layer' },
+    { key: 'bgScale', label: 'Background scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%', group: 'Background layer' },
+    { key: 'bgPositionX', label: 'Background focal point', type: 'focalPoint', xKey: 'bgPositionX', yKey: 'bgPositionY', imageKey: 'bgImageUrl', group: 'Background layer' },
+    { key: 'bgSpeed', label: 'Background speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static', group: 'Background layer' },
+    { key: 'midImageUrl', label: 'Middle layer image', type: 'image', group: 'Middle layer (optional)' },
+    { key: 'midScale', label: 'Middle scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%', group: 'Middle layer (optional)' },
+    { key: 'midPositionX', label: 'Middle focal point', type: 'focalPoint', xKey: 'midPositionX', yKey: 'midPositionY', imageKey: 'midImageUrl', group: 'Middle layer (optional)' },
+    { key: 'midSpeed', label: 'Middle speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static', group: 'Middle layer (optional)' },
+    { key: 'fgImageUrl', label: 'Foreground image', type: 'image', group: 'Foreground layer (optional)' },
+    { key: 'fgScale', label: 'Foreground scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%', group: 'Foreground layer (optional)' },
+    { key: 'fgPositionX', label: 'Foreground focal point', type: 'focalPoint', xKey: 'fgPositionX', yKey: 'fgPositionY', imageKey: 'fgImageUrl', group: 'Foreground layer (optional)' },
+    { key: 'fgSpeed', label: 'Foreground speed', type: 'range', min: -2, max: 2, step: 0.1, suffix: '×', showWhen: (c) => c.mode !== 'static', group: 'Foreground layer (optional)' },
+    { key: 'mobileIntensity', label: 'Mobile motion intensity', type: 'range', min: 0, max: 100, step: 5, suffix: '%', group: 'Phones' },
+    { key: 'bgMobileImageUrl', label: 'Mobile background image', type: 'image', group: 'Phones' },
+    { key: 'bgMobileScale', label: 'Mobile scale', type: 'range', min: 100, max: 250, step: 5, suffix: '%', group: 'Phones' },
+    { key: 'bgMobilePositionX', label: 'Mobile focal point', type: 'focalPoint', xKey: 'bgMobilePositionX', yKey: 'bgMobilePositionY', imageKey: 'bgMobileImageUrl', group: 'Phones' },
+    { key: 'scrimStops', label: 'Scrim', type: 'gradient', typeKey: 'scrimType', angleKey: 'scrimAngle', group: 'Scrim (darkening)' },
+    { key: 'buttonVariant', label: 'Button style', type: 'select', options: BUTTON_VARIANTS, group: 'Buttons' },
+    { key: 'button2Variant', label: 'Second button style', type: 'select', options: BUTTON_VARIANTS, group: 'Buttons' },
   ],
   table: [
     { key: 'theme', label: 'Theme', type: 'select', options: [['minimal', 'Minimal'], ['primary', 'Primary'], ['accent', 'Accent'], ['secondary', 'Secondary'], ['dark', 'Dark'], ['sand', 'Sand']] },
@@ -163,6 +164,11 @@ export const BLOCK_SETTINGS = {
   ],
   accordion: [
     { key: 'openFirst', label: 'Show the first answer open', type: 'checkbox' },
+    { key: 'oneAtATime', label: 'Open one answer at a time', type: 'checkbox' },
+    { key: 'icon', label: 'Icon', type: 'select', options: [['chevron', 'Chevron'], ['plus', 'Plus'], ['arrow', 'Arrow'], ['none', 'None']] },
+    { key: 'iconSide', label: 'Icon side', type: 'select', options: [['right', 'Right'], ['left', 'Left']] },
+    { key: 'spacing', label: 'Row spacing', type: 'select', options: [['normal', 'Normal'], ['compact', 'Compact'], ['roomy', 'Roomy']] },
+    { key: 'dividers', label: 'Lines between questions', type: 'checkbox', default: true },
     { key: 'items', label: 'Questions', type: 'list', summary: (q, i) => stripTags(q.question) || `Question ${i + 1}` },
   ],
   embed: [
@@ -170,8 +176,32 @@ export const BLOCK_SETTINGS = {
     { key: 'height', label: 'Height (px)', type: 'number', min: 80, max: 2000, default: 360 },
     { key: 'label', label: 'Name for screen readers (e.g. "Sermon playlist")', type: 'text', placeholder: 'Embedded content' },
   ],
+  shape: [
+    { key: 'shape', label: 'Shape', type: 'select', options: [['rounded', 'Rounded rectangle'], ['rectangle', 'Rectangle'], ['circle', 'Circle'], ['pill', 'Pill'], ['triangle', 'Triangle'], ['diamond', 'Diamond'], ['blob', 'Blob']] },
+    { key: 'fill', label: 'Color', type: 'color' },
+  ],
+  marquee: [
+    { key: 'speed', label: 'Speed', type: 'select', options: [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']] },
+    { key: 'direction', label: 'Direction', type: 'select', options: [['left', 'Right to left'], ['right', 'Left to right']] },
+    { key: 'size', label: 'Text size', type: 'select', options: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] },
+    { key: 'separator', label: 'Separator', type: 'text', placeholder: '✦' },
+  ],
+  newsletter: [
+    { key: 'buttonText', label: 'Button text', type: 'text', placeholder: 'Sign up' },
+    { key: 'buttonVariant', label: 'Button style', type: 'select', options: BUTTON_VARIANTS },
+    { key: 'inputPlaceholder', label: 'Email field hint', type: 'text', placeholder: 'Email address' },
+  ],
+  'embed-url': [
+    { key: 'url', label: 'Link (YouTube, Vimeo, Spotify, SoundCloud, Loom, Google Calendar)', type: 'text', placeholder: 'https://open.spotify.com/…' },
+    { key: 'height', label: 'Height (px, optional)', type: 'number', min: 80, max: 2000 },
+    { key: 'label', label: 'Name for screen readers', type: 'text', placeholder: 'e.g. "Sunday playlist"' },
+  ],
+  search: [
+    { key: 'placeholder', label: 'Hint in the box', type: 'text', placeholder: 'Search this site' },
+  ],
   audio: [
     { key: 'url', label: 'Audio file (MP3, M4A, WAV or OGG)', type: 'media', kind: 'audio' },
+    { key: 'allowDownload', label: 'Offer a download link', type: 'checkbox' },
   ],
   social: [
     { key: 'align', label: 'Alignment', type: 'select', options: [['center', 'Center'], ['left', 'Left'], ['right', 'Right']] },
@@ -198,7 +228,12 @@ export const BLOCK_SETTINGS = {
   ],
   map: [
     { key: 'address', label: 'Address', type: 'text' },
-    { key: 'embedUrl', label: 'Map embed URL (optional)', type: 'text', placeholder: 'https://www.google.com/maps/embed?…' },
+    { key: 'embedUrl', label: 'Map embed URL (optional — overrides the address)', type: 'text', placeholder: 'https://www.google.com/maps/embed?…' },
+    { key: 'zoom', label: 'Zoom (3 = region, 15 = streets, 18 = buildings)', type: 'number', min: 3, max: 20, default: 15 },
+    { key: 'mapType', label: 'Map type', type: 'select', options: [['map', 'Map'], ['satellite', 'Satellite']] },
+    { key: 'height', label: 'Height (px)', type: 'number', min: 200, max: 900, default: 310 },
+    { key: 'grayscale', label: 'Black and white', type: 'checkbox' },
+    { key: 'directions', label: 'Show a "Get directions" link', type: 'checkbox' },
   ],
   intro: [
     { key: 'buttonLink', label: 'Button link', type: 'text', placeholder: '/about' },
@@ -230,7 +265,11 @@ export const BLOCK_SETTINGS = {
     { key: 'phoneLabel', label: 'Phone label', type: 'text', placeholder: 'Phone' },
     { key: 'addressLabel', label: 'Address label', type: 'text', placeholder: 'Address' },
   ],
-  video: [{ key: 'videoUrl', label: 'YouTube or Vimeo URL', type: 'text', placeholder: 'https://www.youtube.com/watch?v=…' }],
+  video: [
+    { key: 'videoUrl', label: 'YouTube or Vimeo URL', type: 'text', placeholder: 'https://www.youtube.com/watch?v=…' },
+    { key: 'videoFile', label: 'Or upload a video (MP4 or WebM, up to 50 MB)', type: 'media', kind: 'video' },
+    { key: 'poster', label: 'Thumbnail (shown before it plays)', type: 'image' },
+  ],
 };
 
 export const hasBlockSettings = (type) => (BLOCK_SETTINGS[type] || []).length > 0;
@@ -471,15 +510,25 @@ function GradientField({ field, content, onUpdateContent, presets }) {
         </label>
       </div>
       {stops.map((stop, i) => (
-        <div key={i} className="grid grid-cols-[auto_1fr_1fr_auto] items-end gap-2 border-t border-border-soft pt-2">
-          <SettingsColorField label={`Stop ${i + 1}`} value={stop.color} presets={presets} onCommit={(v) => updateStop(i, { color: v || '#000000' })} />
-          <label className="text-[11px] text-muted">Opacity %
-            <input className={`${inputCls} mt-0.5`} type="number" min="0" max="100" value={stop.opacity ?? 0} onChange={(e) => updateStop(i, { opacity: Number(e.target.value) })} />
-          </label>
-          <label className="text-[11px] text-muted">Position %
-            <input className={`${inputCls} mt-0.5`} type="number" min="0" max="100" value={stop.position ?? 0} onChange={(e) => updateStop(i, { position: Number(e.target.value) })} />
-          </label>
-          <button type="button" className="w-8 h-8 flex items-center justify-center rounded hover:bg-danger-light text-danger disabled:opacity-30" disabled={stops.length <= 2} onClick={() => updateStops(stops.filter((_, j) => j !== i))} aria-label="Remove stop"><Trash2 className="w-3.5 h-3.5" /></button>
+        // Two rows per stop: the colour gets the full width (a 4-column row
+        // truncated the hex to "#eadf"), then opacity / position with "%" as
+        // an input suffix so the labels don't wrap.
+        <div key={i} className="space-y-1.5 border-t border-border-soft pt-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-muted">Stop {i + 1}</span>
+            <button type="button" className="w-8 h-8 flex items-center justify-center rounded hover:bg-danger-light text-danger disabled:opacity-30" disabled={stops.length <= 2} onClick={() => updateStops(stops.filter((_, j) => j !== i))} aria-label={`Remove stop ${i + 1}`} title="Remove stop"><Trash2 className="w-3.5 h-3.5" /></button>
+          </div>
+          <SettingsColorField label={`Stop ${i + 1} colour`} value={stop.color} presets={presets} onCommit={(v) => updateStop(i, { color: v || '#000000' })} />
+          <div className="grid grid-cols-2 gap-2">
+            {[['opacity', 'Opacity'], ['position', 'Position']].map(([k, l]) => (
+              <label key={k} className="text-[11px] text-muted">{l}
+                <span className="relative block mt-0.5">
+                  <input className={`${inputCls} pr-7`} type="number" min="0" max="100" value={stop[k] ?? 0} onChange={(e) => updateStop(i, { [k]: Number(e.target.value) })} />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-subtle pointer-events-none" aria-hidden="true">%</span>
+                </span>
+              </label>
+            ))}
+          </div>
         </div>
       ))}
       {stops.length < 3 && <button type="button" className="text-xs text-primary hover:underline" onClick={() => updateStops([...stops, { color: '#000000', opacity: 50, position: 100 }])}>+ Add stop</button>}
@@ -510,7 +559,9 @@ function ItemFieldControl({ f, item, update, presets, rootContent }) {
   }
   return (
     <label key={f.key} className="block mt-1.5 text-xs text-muted">{f.label}
-      <input className={`${inputCls} mt-0.5`} value={item[f.key] || ''} placeholder={f.placeholder} onChange={(e) => update(f.key, e.target.value)} />
+      {(/link$/i.test(f.key) || (f.key === 'url' && /URL/.test(f.label || '')))
+        ? <LinkInput className={`${inputCls} mt-0.5`} value={item[f.key]} placeholder={f.placeholder} onChange={(v) => update(f.key, v)} />
+        : <input className={`${inputCls} mt-0.5`} value={item[f.key] || ''} placeholder={f.placeholder} onChange={(e) => update(f.key, e.target.value)} />}
     </label>
   );
 }
@@ -620,10 +671,7 @@ export function BlockContentSettings({ block, onUpdateContent, presets }) {
   if (fields.length === 0) {
     return <p className="text-sm text-muted">{NO_SETTINGS_NOTE[block.type] || 'Everything in this block is edited directly on the page — click its text to type.'}</p>;
   }
-  return (
-    <div className="space-y-3">
-      <p className="text-xs text-subtle">Text, images and button labels are edited directly on the block.</p>
-      {fields.map((f) => {
+  const renderField = (f) => {
         if (f.showWhen && !f.showWhen(c)) return null;
         if (f.type === 'color') return <div key={f.key}><div className="text-xs font-medium text-muted">{f.label}</div><SettingsColorField label={f.label} value={c[f.key]} presets={presets} onCommit={(v) => set(f.key, v)} /></div>;
         if (f.type === 'range') return <div key={f.key}><div className="text-xs font-medium text-muted">{f.label}</div><RangeField label={f.label} value={c[f.key] ?? f.default ?? f.min} min={f.min} max={f.max} step={f.step} suffix={f.suffix} onCommit={(v) => set(f.key, v)} /></div>;
@@ -674,12 +722,58 @@ export function BlockContentSettings({ block, onUpdateContent, presets }) {
             </label>
           );
         }
+        // Link fields list the site's pages (Squarespace comparison P1-4).
+        if (/link$/i.test(f.key)) {
+          return (
+            <label key={f.key} className="block text-xs font-medium text-muted">{f.label}
+              <LinkInput className={`${inputCls} mt-1`} value={c[f.key]} placeholder={f.placeholder} onChange={(v) => set(f.key, v)} />
+            </label>
+          );
+        }
         return (
           <label key={f.key} className="block text-xs font-medium text-muted">{f.label}
             <input className={`${inputCls} mt-1`} value={c[f.key] || ''} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />
           </label>
         );
-      })}
+  };
+
+  // Long settings lists (e.g. Parallax hero) declare `group` on their fields:
+  // ungrouped fields come first, then one collapsible group per name, in
+  // declaration order — the first open, the rest closed.
+  const ungrouped = fields.filter((f) => !f.group);
+  const groupNames = [...new Set(fields.filter((f) => f.group).map((f) => f.group))];
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-subtle">Text, images and button labels are edited directly on the block.</p>
+      {ungrouped.map(renderField)}
+      {groupNames.length > 0 && (
+        <div className="-mx-4">
+          {groupNames.map((name, i) => (
+            <SettingsGroup key={`${block.id}-${name}`} title={name} defaultOpen={i === 0}>
+              {fields.filter((f) => f.group === name).map(renderField)}
+            </SettingsGroup>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Collapsible group of block settings (same look as the section inspector's groups). */
+function SettingsGroup({ title, defaultOpen = false, children }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="border-t border-border px-4">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between py-3 min-h-[44px] text-[13px] font-semibold text-text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+      >
+        {title}
+        {open ? <ChevronDown className="w-4 h-4 text-muted" /> : <ChevronRight className="w-4 h-4 text-muted" />}
+      </button>
+      {open && <div className="pb-4 space-y-3">{children}</div>}
     </div>
   );
 }

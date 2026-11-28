@@ -12,9 +12,9 @@ import { createSection, createBlock, makeDefaultBlockContent, DEFAULT_SECTION } 
 const full = (rowStart, rows) => ({ colStart: 1, colEnd: 25, rowStart, rowEnd: rowStart + rows, zIndex: 0 });
 const cols = (colStart, colEnd, rowStart, rows) => ({ colStart, colEnd, rowStart, rowEnd: rowStart + rows, zIndex: 0 });
 
-export const SECTION_CATEGORIES = ['Start', 'Content', 'Community'];
+export const SECTION_CATEGORIES = ['Start', 'Content', 'Media', 'Community'];
 
-export const SECTION_TEMPLATES = [
+const BASE_TEMPLATES = [
   {
     id: 'blank', name: 'Blank', category: 'Start', description: 'An empty section to build yourself',
     section: { paddingTop: 48, paddingBottom: 48 }, blocks: [],
@@ -28,12 +28,51 @@ export const SECTION_TEMPLATES = [
     } }],
   },
   {
-    id: 'call-to-action', name: 'Call to action', category: 'Start', description: 'Colored band with a button',
+    id: 'call-to-action', name: 'Call to action', category: 'Start', description: 'Colored band with a button', width: 'full',
     section: { paddingTop: 0, paddingBottom: 0 },
     blocks: [{ type: 'intro', fluid: full(1, 5), content: {
       title: 'Plan your first visit', content: 'We would love to meet you. Here is everything you need to know before Sunday.',
       buttonText: 'Plan a visit', buttonLink: '/visit', buttonVariant: 'gold',
     } }],
+  },
+  // Full-bleed heroes are sections of their own (UX plan 3.5 / D3).
+  {
+    id: 'parallax-hero', name: 'Parallax hero', category: 'Start', description: 'Layered photo hero with depth', width: 'full',
+    section: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
+    blocks: [{ type: 'parallax-hero', fluid: full(1, 7) }],
+  },
+  {
+    id: 'slideshow', name: 'Slideshow', category: 'Media', description: 'Full-width photos, one at a time', width: 'full',
+    section: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
+    blocks: [{ type: 'carousel', fluid: full(1, 7) }],
+  },
+  {
+    id: 'image-text', name: 'Image and text', category: 'Media', description: 'A photo beside a short story', columns: 2,
+    section: { paddingTop: 48, paddingBottom: 48 },
+    blocks: [
+      { type: 'image', fluid: cols(1, 13, 1, 5) },
+      { type: 'text', fluid: cols(13, 25, 1, 5), content: { content: '<h2>Meet our team</h2><p>Introduce the people behind your community and what drives them.</p>' } },
+    ],
+  },
+  {
+    id: 'gallery', name: 'Gallery', category: 'Media', description: 'A grid of photos with captions',
+    section: { paddingTop: 0, paddingBottom: 0 },
+    blocks: [{ type: 'gallery', fluid: full(1, 6) }],
+  },
+  {
+    id: 'feature-cards', name: 'Feature cards', category: 'Content', description: 'Cards with an image, icon or hover text',
+    section: { paddingTop: 0, paddingBottom: 0 },
+    blocks: [{ type: 'feature-cards', fluid: full(1, 7) }],
+  },
+  {
+    id: 'faq', name: 'FAQ', category: 'Content', description: 'Questions that open to show answers',
+    section: { paddingTop: 48, paddingBottom: 48 },
+    blocks: [{ type: 'accordion', fluid: full(1, 5) }],
+  },
+  {
+    id: 'table', name: 'Table', category: 'Content', description: 'Schedules, comparisons and lists',
+    section: { paddingTop: 48, paddingBottom: 48 },
+    blocks: [{ type: 'table', fluid: full(1, 5) }],
   },
   {
     id: 'two-columns', name: 'Two columns of text', category: 'Content', description: 'Side-by-side paragraphs',
@@ -105,11 +144,35 @@ export const SECTION_TEMPLATES = [
     blocks: [{ type: 'map', fluid: full(1, 5) }],
   },
   {
-    id: 'video', name: 'Video', category: 'Content', description: 'A featured sermon or video',
+    id: 'video', name: 'Video', category: 'Media', description: 'A featured sermon or video',
     section: { paddingTop: 0, paddingBottom: 0 },
     blocks: [{ type: 'video', fluid: full(1, 7) }],
   },
 ];
+
+/**
+ * Colour variants (Squarespace comparison P2-12): the same layout in another
+ * section colour theme (P2-7), listed right after its base so each category
+ * offers a few looks. Thumbnails render live in the site's own colours.
+ */
+const VARIANTS = [
+  ['welcome', 'dark'], ['features', 'tint'], ['quote', 'accent'], ['testimonials', 'dark'],
+  ['image-text', 'dark'], ['events', 'tint'], ['faq', 'tint'], ['two-columns', 'lightest'],
+];
+const THEME_NAMES = { lightest: 'Lightest', tint: 'Tint', accent: 'Accent', dark: 'Dark', darkest: 'Darkest' };
+export const SECTION_TEMPLATES = BASE_TEMPLATES.flatMap((t) => [
+  t,
+  ...VARIANTS.filter(([id]) => id === t.id).map(([, theme]) => ({
+    ...t,
+    id: `${t.id}-${theme}`,
+    name: `${t.name} · ${THEME_NAMES[theme]}`,
+    sectionName: t.name,
+    theme,
+  })),
+]);
+
+/** Full-bleed template (or saved section)? The picker badges these. */
+export const templateIsFull = (t) => (t.saved ? t.section?.fluidConfig?.width === 'full' : t.width === 'full');
 
 /** Build a new section (fresh ids) from a template. */
 // ── Saved sections (the user's own, stored as { kind: 'section' } templates) ──
@@ -141,6 +204,8 @@ export function sectionFromTemplate(template) {
     // Keep the section's own grid, background and the blocks' styles/phone layout.
     return createSection({
       ...template.section,
+      // Named after the saved section, so the rail says what it is.
+      fluidConfig: { ...(template.section?.fluidConfig || DEFAULT_SECTION.fluidConfig), name: template.name },
       blocks: template.blocks.map((b) => ({
         ...createBlock(b.type, { fluid: { ...b.fluid } }),
         content: { ...(b.content || {}) },
@@ -151,7 +216,8 @@ export function sectionFromTemplate(template) {
   }
   return createSection({
     ...template.section,
-    fluidConfig: { ...DEFAULT_SECTION.fluidConfig },
+    // Section name = the template's ("Welcome", "Service times"); Blank has none.
+    fluidConfig: { ...DEFAULT_SECTION.fluidConfig, width: template.width || 'standard', ...(template.columns ? { columns: template.columns } : {}), ...(template.theme ? { theme: template.theme } : {}), ...(template.id !== 'blank' ? { name: template.sectionName || template.name } : {}) },
     backgroundColor: null,
     blocks: template.blocks.map((b) => {
       const block = createBlock(b.type, { fluid: { ...b.fluid } });
@@ -159,6 +225,16 @@ export function sectionFromTemplate(template) {
     }),
   });
 }
+
+// Thumbnails only: an empty photo renders nothing on the site, which made
+// "Image and text" and "Gallery" look blank. Show a neutral placeholder in the
+// preview (inserted sections still start empty, with "Add image").
+const PHOTO_PLACEHOLDER = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><rect width="400" height="260" fill="#d9dde3"/><path d="M0 210 120 120l80 70 50-40 150 110H0z" fill="#b9c0ca"/><circle cx="300" cy="80" r="26" fill="#c6ccd5"/></svg>')}`;
+const withPreviewPhotos = (type, content) => {
+  if (type === 'image' && !content.url) return { ...content, url: PHOTO_PLACEHOLDER };
+  if (type === 'gallery') return { ...content, images: (content.images || []).map((im) => (im.url ? im : { ...im, url: PHOTO_PLACEHOLDER })) };
+  return content;
+};
 
 /** Section object for the live preview thumbnail (no ids needed). */
 export function previewSection(template) {
@@ -172,13 +248,13 @@ export function previewSection(template) {
   return {
     ...DEFAULT_SECTION,
     ...template.section,
-    fluidConfig: { ...DEFAULT_SECTION.fluidConfig },
+    fluidConfig: { ...DEFAULT_SECTION.fluidConfig, width: template.width || 'standard', ...(template.columns ? { columns: template.columns } : {}), ...(template.theme ? { theme: template.theme } : {}) },
     backgroundColor: null,
     blocks: template.blocks.map((b, i) => ({
       id: `preview-${template.id}-${i}`,
       type: b.type,
       fluid: b.fluid,
-      content: { ...makeDefaultBlockContent(b.type), ...(b.content || {}) },
+      content: withPreviewPhotos(b.type, { ...makeDefaultBlockContent(b.type), ...(b.content || {}) }),
     })),
   };
 }

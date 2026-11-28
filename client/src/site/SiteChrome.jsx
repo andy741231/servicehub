@@ -20,7 +20,7 @@
  * the editor canvas; the Header & Footer stage supplies the editable
  * implementations through SiteEditContext.
  */
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { resolveUrl } from './siteRichText';
 import { Text, Link, ListAdd } from './fields';
 import { ChromeDataContext, NavBlock } from './ChromeBlocks';
@@ -34,11 +34,14 @@ import SiteSections from './SiteSections';
  */
 export function SiteHeader({ pageData, currentPath = window.location.pathname, sticky = true }) {
   const [scrolled, setScrolled] = useState(false);
+  const headerRef = useRef(null);
 
+  // The header's own window: in the editor's Preview it lives in an iframe.
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    const win = headerRef.current?.ownerDocument?.defaultView || window;
+    const onScroll = () => setScrolled(win.scrollY > 8);
+    win.addEventListener('scroll', onScroll, { passive: true });
+    return () => win.removeEventListener('scroll', onScroll);
   }, []);
 
   const header      = pageData.header || {};
@@ -51,6 +54,7 @@ export function SiteHeader({ pageData, currentPath = window.location.pathname, s
 
   return (
     <header
+      ref={headerRef}
       className={`${sticky ? 'sticky top-0 z-50' : 'relative'} transition-all duration-200 ${
         hasBg ? '' : scrolled
           ? 'bg-surface/90 backdrop-blur-md shadow-sm border-b border-border-soft'
@@ -99,7 +103,7 @@ export function SiteFooter({ pageData }) {
           <SiteSections pageData={{ ...pageData, sections }} />
         </ChromeDataContext.Provider>
       ) : (
-        <div className="max-w-6xl mx-auto">
+        <div className="public-container mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10 pb-10">
             <div>
               <a href="/" className="public-brand flex items-center gap-3 font-bold text-sm">

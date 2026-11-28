@@ -20,25 +20,35 @@ import { Plus } from 'lucide-react';
  */
 export default function SectionGap({ index, active, onAdd, onHoverChange }) {
   const first = index < 0;
+  // Section-level, so section colours (UX plan Phase 1): an indigo hairline
+  // across the page at the boundary with a square-cornered "+ Section" tab —
+  // never the teal "+ Block" look, which belongs to blocks.
+  const top = first ? 0 : -1;
   return (
     <div className="site-editor-chrome relative h-0" style={{ zIndex: 10 }} data-section-gap={index}>
       <div
+        className="absolute left-0 right-0 pointer-events-none transition-opacity duration-100"
+        style={{ top, height: 2, background: 'hsl(var(--editor-section))', opacity: active ? 1 : 0 }}
+        aria-hidden="true"
+      />
+      <div
         className="site-editor-ui absolute left-1/2 -translate-x-1/2 transition-opacity duration-100"
-        // Above the first section the pill sits just inside it (the shared
+        // Above the first section the tab hangs just inside it (the shared
         // header is directly above); elsewhere it's centred on the boundary.
-        style={{ top: first ? 8 : -16, transformOrigin: first ? 'top center' : 'center', opacity: active ? 1 : 0, pointerEvents: active ? 'auto' : 'none' }}
+        style={{ top: first ? 0 : -14, transformOrigin: first ? 'top center' : 'center', opacity: active ? 1 : 0, pointerEvents: active ? 'auto' : 'none', visibility: active ? 'visible' : 'hidden' }}
         onMouseEnter={() => onHoverChange(index, true)}
         onMouseLeave={() => onHoverChange(index, false)}
       >
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onAdd(index); }}
-          className="inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-white text-[12px] font-semibold border shadow-[0_2px_8px_rgba(16,20,30,0.15),0_1px_2px_rgba(16,20,30,0.08)]"
-          style={{ color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary))' }}
-          title={first ? 'Add section above' : 'Add section here'}
+          className="inline-flex items-center gap-1.5 h-7 px-3 rounded-[4px] text-[12px] font-semibold text-white shadow-[0_2px_8px_rgba(16,20,30,0.18)]"
+          style={{ background: 'hsl(var(--editor-section))' }}
+          title={first ? 'Add a section above' : 'Add a section here'}
+          aria-label="Add Section"
           tabIndex={active ? 0 : -1}
         >
-          <Plus className="w-3 h-3" /> Add Section
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Section
         </button>
       </div>
     </div>

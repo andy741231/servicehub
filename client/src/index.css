@@ -167,6 +167,16 @@
     --editor-guide:          340 82% 52%;     /* pink — grid/drag guides */
     --editor-handle:         175 84% 32%;     /* teal-600 — resize handles */
     --editor-success:        141 69% 58%;     /* #7ee08a — publish indicator */
+    /* Canvas chrome levels (UX plan Phase 1): sections and blocks never share
+       a colour. Fixed in both admin themes — the canvas is always light.
+       Section = indigo-600 (6.3:1 on white; the G grid overlay's hue),
+       block = teal-600 (the selection colour blocks always had). */
+    --editor-section:        243 75% 59%;     /* #4F46E5 */
+    --editor-block:          175 84% 32%;     /* #0D9488 */
+    /* The desk the page sits on while editing (UX plan 2.1). Preview has no
+       desk: the page runs edge to edge. */
+    --editor-desk:           220 14% 91%;     /* #E5E7EB-ish neutral */
+    --editor-desk-edge:      220 13% 80%;     /* page border on the desk */
     --editor-chrome-raised:  225 16% 18%;     /* segmented track / hover on the dark bar */
     --editor-chrome-active:  225 14% 28%;     /* selected segment on the dark bar */
     --editor-toolbar-radius: 8px;
@@ -192,7 +202,10 @@
    site theme set inline on .public-site never reached token classes such as
    bg-primary-light or bg-surface-raised. Resolve them again here — and again
    on editor chrome, which switches the raw variables back to the admin set. */
+/* Re-declared on a themed section (P2-7) so Tailwind's colour utilities
+   (text-subtle, bg-surface…) pick up the theme's values, not the page's. */
 .public-site,
+.public-site [data-section-theme],
 .public-site .site-editor-chrome {
   --color-primary:            hsl(var(--primary));
   --color-primary-hover:      hsl(var(--primary-hover));
@@ -231,9 +244,43 @@
 .public-site h6 {
   font-family: var(--font-heading, var(--font-body, sans-serif));
 }
+/* Section colour themes (Squarespace comparison P2-7). The palettes are
+   computed per site in siteThemeStyle (--th-<theme>-<var>); a section with
+   data-section-theme swaps onto its set, so every block inside recolours
+   through the variables it already uses. An explicit section background
+   (inline colour / image) still wins over the theme's. */
+.public-site [data-section-theme] { background-color: hsl(var(--background)); color: hsl(var(--text-base)); }
+.public-site [data-section-theme="lightest"] { --background: var(--th-lightest-background); --surface: var(--th-lightest-surface); --surface-raised: var(--th-lightest-surface-raised); --surface-tertiary: var(--th-lightest-surface-tertiary); --text-base: var(--th-lightest-text-base); --text-muted: var(--th-lightest-text-muted); --text-subtle: var(--th-lightest-text-subtle); --primary: var(--th-lightest-primary); --primary-hover: var(--th-lightest-primary-hover); --primary-foreground: var(--th-lightest-primary-foreground); --primary-light: var(--th-lightest-primary-light); --accent: var(--th-lightest-accent); --border: var(--th-lightest-border); --border-soft: var(--th-lightest-border-soft); --border-strong: var(--th-lightest-border-strong); }
+.public-site [data-section-theme="tint"] { --background: var(--th-tint-background); --surface: var(--th-tint-surface); --surface-raised: var(--th-tint-surface-raised); --surface-tertiary: var(--th-tint-surface-tertiary); --text-base: var(--th-tint-text-base); --text-muted: var(--th-tint-text-muted); --text-subtle: var(--th-tint-text-subtle); --primary: var(--th-tint-primary); --primary-hover: var(--th-tint-primary-hover); --primary-foreground: var(--th-tint-primary-foreground); --primary-light: var(--th-tint-primary-light); --accent: var(--th-tint-accent); --border: var(--th-tint-border); --border-soft: var(--th-tint-border-soft); --border-strong: var(--th-tint-border-strong); }
+.public-site [data-section-theme="accent"] { --background: var(--th-accent-background); --surface: var(--th-accent-surface); --surface-raised: var(--th-accent-surface-raised); --surface-tertiary: var(--th-accent-surface-tertiary); --text-base: var(--th-accent-text-base); --text-muted: var(--th-accent-text-muted); --text-subtle: var(--th-accent-text-subtle); --primary: var(--th-accent-primary); --primary-hover: var(--th-accent-primary-hover); --primary-foreground: var(--th-accent-primary-foreground); --primary-light: var(--th-accent-primary-light); --accent: var(--th-accent-accent); --border: var(--th-accent-border); --border-soft: var(--th-accent-border-soft); --border-strong: var(--th-accent-border-strong); }
+.public-site [data-section-theme="dark"] { --background: var(--th-dark-background); --surface: var(--th-dark-surface); --surface-raised: var(--th-dark-surface-raised); --surface-tertiary: var(--th-dark-surface-tertiary); --text-base: var(--th-dark-text-base); --text-muted: var(--th-dark-text-muted); --text-subtle: var(--th-dark-text-subtle); --primary: var(--th-dark-primary); --primary-hover: var(--th-dark-primary-hover); --primary-foreground: var(--th-dark-primary-foreground); --primary-light: var(--th-dark-primary-light); --accent: var(--th-dark-accent); --border: var(--th-dark-border); --border-soft: var(--th-dark-border-soft); --border-strong: var(--th-dark-border-strong); }
+.public-site [data-section-theme="darkest"] { --background: var(--th-darkest-background); --surface: var(--th-darkest-surface); --surface-raised: var(--th-darkest-surface-raised); --surface-tertiary: var(--th-darkest-surface-tertiary); --text-base: var(--th-darkest-text-base); --text-muted: var(--th-darkest-text-muted); --text-subtle: var(--th-darkest-text-subtle); --primary: var(--th-darkest-primary); --primary-hover: var(--th-darkest-primary-hover); --primary-foreground: var(--th-darkest-primary-foreground); --primary-light: var(--th-darkest-primary-light); --accent: var(--th-darkest-accent); --border: var(--th-darkest-border); --border-soft: var(--th-darkest-border-soft); --border-strong: var(--th-darkest-border-strong); }
+/* Scrolling text block (Squarespace comparison P2-13): two identical runs
+   slide by half the track for a seamless loop; pauses on hover; still with
+   reduced motion. */
+.public-site .rcmi-marquee-track { display: flex; width: max-content; animation: rcmi-marquee var(--marquee-duration, 24s) linear infinite; }
+.public-site .rcmi-marquee-track.is-reverse { animation-direction: reverse; }
+.public-site .rcmi-marquee:hover .rcmi-marquee-track { animation-play-state: paused; }
+.public-site .rcmi-marquee-run { display: flex; flex-shrink: 0; }
+@keyframes rcmi-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .public-site .rcmi-marquee-track { animation: none; } }
+/* Header / footer inner row: the site's Standard width and margin
+   (UX plan 3.7 / D2), so the bars line up with Standard sections. */
 .public-site .public-container {
-  width: min(1160px, calc(100% - 48px));
+  width: min(var(--site-standard-width, 1152px), calc(100% - 2 * var(--site-margin, 24px)));
 }
+/* UX plan 3.6 — inside a Standard / Custom section the section sets the
+   width: blocks fill their grid cell instead of applying their own caps
+   (max-w-3xl … 7xl). Narrow text measures (max-w-2xl and below) stay.
+   Full and legacy-width sections carry no marker, so nothing published
+   before this moves. */
+.public-site [data-section-width] :is(.max-w-3xl, .max-w-4xl, .max-w-5xl, .max-w-6xl, .max-w-7xl) { max-width: none; }
+.public-site [data-section-width] .public-container { width: 100%; }
+/* Running text keeps a reading measure in a wide cell; centred / right
+   aligned paragraphs keep their alignment within it. */
+.public-site [data-section-width] .site-block .prose :is(p, ul, ol, blockquote) { max-width: 72ch; }
+.public-site [data-section-width] .site-block .prose :is(p, ul, ol, blockquote)[style*="text-align: center"] { margin-left: auto; margin-right: auto; }
+.public-site [data-section-width] .site-block .prose :is(p, ul, ol, blockquote)[style*="text-align: right"] { margin-left: auto; }
 .public-site .public-brand-mark {
   width: 38px;
   height: 38px;
@@ -363,8 +410,22 @@
   opacity: 1;
   transform: translateY(0);
 }
+/* Block animation (Squarespace comparison P2-9). Appear: the reveal's
+   starting state per preset (default = fade up, above). Hover: a short
+   transform / shadow. Never on the editor canvas (blocks stay still while
+   you edit); off with reduced motion. */
+.public-site:not(.site-editor) .public-reveal.anim-appear-fade:not(.is-visible) { transform: none; }
+.public-site:not(.site-editor) .public-reveal.anim-appear-zoom:not(.is-visible) { transform: scale(.94); }
+.public-site:not(.site-editor) .public-reveal.anim-appear-slide:not(.is-visible) { transform: translateX(-32px); }
+.public-site:not(.site-editor) .public-reveal.anim-appear-none { opacity: 1; transform: none; transition: none; }
+.public-site:not(.site-editor) .site-block[class*="anim-hover-"].is-visible { transition: transform .25s ease, box-shadow .25s ease, opacity .25s ease; }
+.public-site:not(.site-editor) .site-block.anim-hover-grow:hover { transform: scale(1.03); }
+.public-site:not(.site-editor) .site-block.anim-hover-lift:hover { transform: translateY(-6px); box-shadow: 0 16px 32px rgba(16, 20, 30, .16); }
+.public-site:not(.site-editor) .site-block.anim-hover-glow:hover { box-shadow: 0 0 0 3px hsl(var(--accent) / .45), 0 12px 32px hsl(var(--accent) / .25); }
+.public-site:not(.site-editor) .site-block.anim-hover-dim:hover { opacity: .82; }
 @media (prefers-reduced-motion: reduce) {
   .public-site .public-reveal { opacity: 1; transform: none; transition: none; }
+  .public-site .site-block[class*="anim-hover-"]:hover { transform: none; }
 }
 .public-site .public-slider-button { display: inline-flex; align-items: center; gap: 9px; min-height: 45px; padding: 0 20px; border: 1px solid transparent; border-radius: 4px; font-size: 12px; font-weight: 600; letter-spacing: .03em; }
 .public-site .public-slider-button--gold { background: hsl(var(--accent, 38 43% 49%)); color: #fffefa; }
@@ -709,6 +770,8 @@
        The editor chrome stays dark in both themes, but the canvas and
        selection colors adapt to the dark violet palette. */
     --editor-chrome:         225 24% 8%;      /* even darker chrome in dark mode */
+    --editor-desk:           225 16% 14%;     /* dark desk; the page stays light */
+    --editor-desk-edge:      225 14% 24%;
     --editor-chrome-text:    220 13% 91%;     /* #E5E7EB */
     --editor-chrome-muted:   220 9% 55%;      /* #8a90a0 */
     --editor-chrome-raised:  225 18% 15%;
@@ -1202,9 +1265,30 @@
 .site-editor-frame > .site-editor-frame-cta { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .12s ease; background: hsl(var(--admin-primary) / .06); outline: 2px dashed hsl(var(--admin-primary) / .5); outline-offset: -2px; z-index: 5; }
 .site-editor-frame:hover > .site-editor-frame-cta,
 .site-editor-frame > .site-editor-frame-cta:focus-within { opacity: 1; }
+/* Editor Preview (UX plan 2.3) renders the public site inside the canvas
+   iframe, which scrolls like a browser window — so the reveal observer
+   (written for the top window) never sees it. Show content as it lands. */
+/* (Preview no longer forces content visible: WebEditor runs the same
+   reveal observer inside the preview frame, so appear animations play.) */
+/* Keyboard focus on a canvas block (V6): a double ring (white + primary), so
+   it reads on any background and never looks like the faint hover outline or
+   the solid selection outline (both are inline `outline` styles). */
+.public-site.site-editor [data-block-id]:focus-visible {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px hsl(var(--admin-primary));
+}
 /* "+ Add item" and link-URL controls rendered by editable site fields. */
 .site-edit-add { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px dashed hsl(var(--border-strong)); border-radius: 999px; background: hsl(var(--surface) / .9); color: hsl(var(--text-muted)); font-size: 12px; font-weight: 600; line-height: 1.2; min-height: 32px; }
 .site-edit-add:hover { border-color: hsl(var(--primary)); color: hsl(var(--primary)); }
 .site-edit-link { display: inline-flex; align-items: center; gap: 6px; }
 .site-edit-link-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px; background: hsl(var(--surface)); color: hsl(var(--text-muted)); box-shadow: 0 1px 3px rgba(16,20,30,.18); }
 .site-edit-link-btn:hover { color: hsl(var(--primary)); }
+/* UX plan 2.5: the link bubble shows only while its button is hovered or
+   focused — at rest a page full of buttons no longer wears editor badges. */
+.site-edit-link > .site-edit-link-btn { opacity: 0; transition: opacity .12s ease; }
+.site-edit-link:hover > .site-edit-link-btn,
+.site-edit-link:focus-within > .site-edit-link-btn { opacity: 1; }
+@media (hover: none) { .site-edit-link > .site-edit-link-btn { opacity: 1; } }
+/* Empty optional field: an editor chip, never site-styled content. */
+.site-edit-optional { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; min-height: 26px; border: 1px dashed hsl(var(--editor-block) / .7); border-radius: 999px; background: hsl(var(--editor-block) / .06); color: hsl(var(--editor-block)); font: 600 12px/1.2 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; vertical-align: middle; cursor: pointer; }
+.site-edit-optional:hover, .site-edit-optional:focus-visible { border-style: solid; background: hsl(var(--editor-block) / .12); outline: none; }
+.site-edit-optional:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px hsl(var(--editor-block)); }

@@ -23,13 +23,62 @@ export function sectionOverlayAlpha(cfg = {}) {
 }
 
 /**
- * Content width (inspector → Content width): caps the section's layout grid
- * and centres it. Unset = full width, as every section was before.
+ * Section width (inspector → Width): Full | Standard | Custom.
+ *
+ *   fluidConfig.width        'full' | 'standard' | 'custom'
+ *   fluidConfig.customWidth  px (custom only)
+ *
+ * Standard is the site's standard width (Styles → Layout, --site-standard-width).
+ * Standard and Custom keep a side gutter (--site-margin) so content never
+ * touches the screen edge.
+ *
+ * Older sections stored `contentWidth` instead ('narrow' 760 / 'medium' 1100 /
+ * unset = full). They read as Full or Custom and keep their exact old style
+ * (no gutter), so published pages don't move.
  */
-export const SECTION_CONTENT_WIDTHS = { narrow: 760, medium: 1100 };
+export const SECTION_CONTENT_WIDTHS = { narrow: 760, medium: 1100 }; // legacy contentWidth
+export const SECTION_WIDTHS = ['full', 'standard', 'custom'];
+export const CUSTOM_WIDTH_RANGE = { min: 480, max: 1920, fallback: 1100 };
+
+const clampCustom = (px) => {
+  const n = Math.round(Number(px));
+  if (!Number.isFinite(n)) return CUSTOM_WIDTH_RANGE.fallback;
+  return Math.min(CUSTOM_WIDTH_RANGE.max, Math.max(CUSTOM_WIDTH_RANGE.min, n));
+};
+
+/** { mode: 'full'|'standard'|'custom', px: number|null, legacy: boolean } */
+export function sectionWidth(cfg = {}) {
+  const c = cfg || {};
+  if (SECTION_WIDTHS.includes(c.width)) {
+    return { mode: c.width, px: c.width === 'custom' ? clampCustom(c.customWidth) : null, legacy: false };
+  }
+  const legacyPx = SECTION_CONTENT_WIDTHS[c.contentWidth];
+  if (legacyPx) return { mode: 'custom', px: legacyPx, legacy: true };
+  return { mode: 'full', px: null, legacy: !c.width };
+}
+
+/**
+ * Marker for the section's grid (UX plan 3.6): Standard and Custom sections
+ * (new model) carry `data-section-width`, inside which blocks fill their
+ * cell instead of applying their own max-width caps (index.css). Full and
+ * legacy-width sections keep the caps, so published pages don't move.
+ */
+export function sectionWidthAttr(cfg) {
+  const { mode, legacy } = sectionWidth(cfg);
+  return mode !== 'full' && !legacy ? mode : undefined;
+}
+
 export function sectionContentWidthStyle(cfg = {}) {
-  const w = SECTION_CONTENT_WIDTHS[cfg.contentWidth];
-  return w ? { maxWidth: w, marginLeft: 'auto', marginRight: 'auto' } : {};
+  const { mode, px, legacy } = sectionWidth(cfg);
+  if (mode === 'full') return {};
+  if (legacy) return { maxWidth: px, marginLeft: 'auto', marginRight: 'auto' };
+  const cap = mode === 'standard' ? 'var(--site-standard-width, 1152px)' : `${px}px`;
+  return {
+    // The cap, but never closer than the site margin to either screen edge.
+    maxWidth: `min(${cap}, calc(100% - 2 * var(--site-margin, 24px)))`,
+    marginLeft: 'auto',
+    marginRight: 'auto',
+  };
 }
 
 /**
@@ -88,9 +137,47 @@ export function sectionBoxStyle(section) {
   };
 }
 
-/** min-height of a fluid section (only when "fill screen" is on). */
+/**
+ * Section height presets (Squarespace comparison P2-11), as a share of the
+ * window: S / M / L / Screen. --canvas-vh keeps them right on the editor
+ * canvas (an iframe that grows to its content); 1vh on the site.
+ */
+export const SECTION_HEIGHTS = { s: 40, m: 60, l: 80, screen: 100 };
+
+/**
+ * Section divider (Squarespace comparison P3-19): the section's bottom edge
+ * cut to a shape — slant, curve, wave or zigzag — with a CSS mask. On the
+ * site the section tucks over the next one by the divider's height, so the
+ * cut shows the next section's background (`overlap`); on the editor
+ * canvas it doesn't, so the next section's controls stay reachable.
+ */
+const zigzag = (() => { let d = 'M0 0H100'; for (let x = 100, up = false; x > 0; x -= 5, up = !up) d += `L${x - 2.5} ${up ? 0 : 10}`; return `${d}L0 0Z`; })();
+export const SECTION_DIVIDERS = {
+  slant: 'M0 0H100V0L0 10Z',
+  curve: 'M0 0H100V0C70 14 30 14 0 0Z',
+  wave: 'M0 0H100V5C83 10 67 0 50 5S17 10 0 5Z',
+  zigzag,
+};
+export function sectionDividerStyle(section, { overlap = true } = {}) {
+  const cfg = section?.fluidConfig || {};
+  const d = SECTION_DIVIDERS[cfg.divider];
+  if (!d) return {};
+  const H = Math.max(16, Math.min(240, Number(cfg.dividerHeight) || 60));
+  const svg = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'><path d='${d}' fill='black'/></svg>`)}")`;
+  const mask = `linear-gradient(#000, #000) top / 100% calc(100% - ${H}px) no-repeat, ${svg} bottom / 100% ${H}px no-repeat`;
+  return {
+    WebkitMask: mask, // Safari still needs the prefix
+    mask,
+    paddingBottom: (section.paddingBottom ?? 0) + H,
+    ...(overlap ? { marginBottom: -H + (section.marginBottom ?? 0), position: 'relative', zIndex: 1 } : {}),
+  };
+}
+
+/** min-height of a fluid section: a height preset, the older "Tall" px value, or none. */
 export function fluidSectionMinHeight(cfg) {
-  return cfg.fillScreen ? (cfg.minHeight || 320) : undefined;
+  const vh = SECTION_HEIGHTS[cfg?.height];
+  if (vh) return `calc(${vh} * var(--canvas-vh, 1vh))`;
+  return cfg?.fillScreen ? (cfg.minHeight || 320) : undefined;
 }
 
 /**
@@ -208,11 +295,12 @@ function FluidSectionView({ section }) {
   const hasVideo = !!cfg?.backgroundVideo;
   // Only sections that use these settings get extra styles.
   const layer = { ...sectionContentWidthStyle(cfg), ...(hasVideo ? { position: 'relative', zIndex: 1 } : {}) };
+  const widthAttr = sectionWidthAttr(cfg);
   return (
-    <div style={{ ...sectionBoxStyle(section), minHeight: fluidSectionMinHeight(cfg), ...(hasVideo ? { position: 'relative' } : {}) }}>
+    <div data-section-theme={cfg?.theme || undefined} data-section-divider={cfg?.divider || undefined} style={{ ...sectionBoxStyle(section), minHeight: fluidSectionMinHeight(cfg), ...(hasVideo ? { position: 'relative' } : {}), ...sectionDividerStyle(section) }}>
       <SectionVideo cfg={cfg} />
       {/* Desktop / tablet layout (>= 768px) */}
-      <div className="fluid-grid-desktop" style={{ ...desktop.gridStyle, ...layer }}>
+      <div className="fluid-grid-desktop" data-section-width={widthAttr} style={{ ...desktop.gridStyle, ...layer }}>
         {blocks.map((block, bIdx) => (
           <div key={block.id || bIdx} style={gridItemStyle(block.fluid || {}, desktop.columns)}>
             <SiteBlock block={block} />
@@ -224,7 +312,7 @@ function FluidSectionView({ section }) {
       {isMobileAuto(blocks) ? (() => {
         const flow = mobileAutoFlow(section);
         return (
-          <div className="fluid-grid-mobile" style={{ ...flow.containerStyle, ...layer }}>
+          <div className="fluid-grid-mobile" data-section-width={widthAttr} style={{ ...flow.containerStyle, ...layer }}>
             {flow.order.map((bIdx) => (
               <div key={blocks[bIdx].id || bIdx} style={flow.itemStyle(bIdx)}>
                 <SiteBlock block={blocks[bIdx]} />
@@ -233,7 +321,7 @@ function FluidSectionView({ section }) {
           </div>
         );
       })() : (
-        <div className="fluid-grid-mobile" style={{ ...mobile.gridStyle, ...layer }}>
+        <div className="fluid-grid-mobile" data-section-width={widthAttr} style={{ ...mobile.gridStyle, ...layer }}>
           {blocks.map((block, bIdx) => (
             <div key={block.id || bIdx} style={gridItemStyle(mobile.placements[bIdx], mobile.columns)}>
               <SiteBlock block={block} />

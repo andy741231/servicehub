@@ -1,71 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
-import {
-  Plus, Copy, Trash2, MoveUp, MoveDown,
-  SlidersHorizontal, Smartphone, RotateCcw, BookmarkPlus, ChevronDown, Eye, EyeOff, ClipboardPaste,
-} from 'lucide-react';
-import { blockTypeLabel } from '../BlockSettingsPanel.jsx';
-import { useBlockClipboard } from '../blockClipboard.js';
+import { Plus, Smartphone, RotateCcw, EyeOff } from 'lucide-react';
+import { sectionLabel } from '../editorUtils.js';
 
-/**
- * Section menu (the "Hero ▾" chip): less frequent section actions. Lives in
- * the canvas iframe, so it listens on its own document for outside clicks.
- */
-function SectionMenu({ label, items }) {
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const box = boxRef.current;
-    box?.querySelector('[role="menuitem"]:not([disabled])')?.focus();
-    const doc = box?.ownerDocument;
-    const onDown = (e) => { if (!box?.contains(e.target)) setOpen(false); };
-    doc?.addEventListener('mousedown', onDown, true);
-    return () => doc?.removeEventListener('mousedown', onDown, true);
-  }, [open]);
-  const onKeyDown = (e) => {
-    const list = [...(boxRef.current?.querySelectorAll('[role="menuitem"]:not([disabled])') || [])];
-    const i = list.indexOf(e.target.ownerDocument.activeElement);
-    if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); boxRef.current?.querySelector('[aria-haspopup]')?.focus(); }
-    else if (e.key === 'ArrowDown' && open) { e.preventDefault(); list[(i + 1) % list.length]?.focus(); }
-    else if (e.key === 'ArrowUp' && open) { e.preventDefault(); list[(i - 1 + list.length) % list.length]?.focus(); }
-  };
-  return (
-    <div className="relative" ref={boxRef} onKeyDown={onKeyDown}>
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Section menu: ${label}`}
-        title="More section actions"
-        className={`inline-flex items-center gap-1 h-9 px-2.5 rounded-full text-[12px] font-semibold text-text-base hover:bg-surface-raised ${open ? 'bg-surface-raised' : ''}`}
-      >
-        {label} <ChevronDown className="w-3.5 h-3.5 text-muted" />
-      </button>
-      {open && (
-        <div role="menu" aria-label="Section menu" className="absolute left-0 top-full mt-1 min-w-[190px] rounded-lg bg-white p-1 shadow-[0_4px_16px_rgba(16,20,30,0.18)]">
-          {items.map(({ label: l, Icon, onSelect, disabled }) => (
-            <button
-              key={l}
-              type="button"
-              role="menuitem"
-              disabled={disabled}
-              onClick={(e) => { e.stopPropagation(); setOpen(false); onSelect(); }}
-              className="w-full flex items-center gap-2 px-2.5 min-h-[32px] rounded-md text-xs font-medium text-text-base text-left hover:bg-surface-raised focus:bg-surface-raised focus:outline-none disabled:opacity-40"
-            >
-              <Icon className="w-4 h-4 text-muted" aria-hidden="true" /> {l}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 import FluidBlock from './FluidBlock.jsx';
 import { sectionColumns, restack, columnSpan } from './columnLayout.js';
 import {
   fluidGridMetrics, sectionBoxStyle, fluidSectionMinHeight, isMobileAuto, mobileAutoFlow,
-  sectionContentWidthStyle, SectionVideo,
+  sectionContentWidthStyle, sectionWidthAttr, sectionDividerStyle, SectionVideo,
 } from '../../../../site/SiteSections.jsx';
 
 const DEFAULT_CFG = {
@@ -110,7 +51,8 @@ export default function FluidSection({
   onSaveSection,
   onMoveSectionUp,
   onMoveSectionDown,
-  hovered = false, // pointer is over this section (tracked by WebEditor)
+  hovered = false, // the section itself is hovered (tracked by WebEditor)
+  targeted = false, // the Add Block panel is adding to this section
   onHoverChange,
   onUpdateBlockContent,
   onAddNestedBlock,
@@ -145,7 +87,6 @@ export default function FluidSection({
   // block owns the hover preview, so the section doesn't show its own.
   const [hoveredBlockId, setHoveredBlockId] = useState(null);
   const onBlockHover = (id, on) => setHoveredBlockId((cur) => (on ? id : cur === id ? null : cur));
-  const clipboard = useBlockClipboard();
   const [guides, setGuides] = useState({ vertical: [], horizontal: [] });
   const gridRef = useRef(null);
   const [colWidth, setColWidth] = useState(40);
@@ -189,10 +130,12 @@ export default function FluidSection({
 
   // ── Layout updates ──────────────────────────────────────────────────────
   /** Write placements for every block at once (one undo step). */
-  const writePlacements = (next) => {
+  // opts.auto: an automatic consequence (a block fitting its content), not
+  // a user action — the editor folds it into the last history step.
+  const writePlacements = (next, opts) => {
     onUpdateSection(sectionIndex, {
       blocks: blocks.map((b, i) => ({ ...b, [layoutKey]: next[i] })),
-    });
+    }, opts);
   };
 
   /** Move/resize one block. On mobile this also freezes the other blocks'
@@ -232,7 +175,7 @@ export default function FluidSection({
           const end = t.rowStart + (wanted - placements[i].rowStart);
           if (end > t.rowEnd || (shrink && end < t.rowEnd)) { t.rowEnd = Math.max(t.rowStart + 1, end); changedCols = true; }
         }
-        if (changedCols) writePlacements(restack(next, columns, gridColumns));
+        if (changedCols) writePlacements(restack(next, columns, gridColumns), { auto: true });
         return;
       }
       // Top-most first, so pushes cascade downwards correctly.
@@ -259,7 +202,7 @@ export default function FluidSection({
         });
         changed = true;
       }
-      if (changed) writePlacements(next);
+      if (changed) writePlacements(next, { auto: true });
     });
   };
 
@@ -303,7 +246,8 @@ export default function FluidSection({
   };
 
   // ── Rendering ───────────────────────────────────────────────────────────
-  const sectionStyle = { ...sectionBoxStyle(section), minHeight: fluidSectionMinHeight(cfg) };
+  // The divider shape shows on the canvas too, without tucking under the next section.
+  const sectionStyle = { ...sectionBoxStyle(section), minHeight: fluidSectionMinHeight(cfg), ...sectionDividerStyle(section, { overlap: false }) };
   const flow = mobileAuto ? mobileAutoFlow(section) : null;
   // isolation: own stacking context, so blocks with a negative layer (older
   // data) still render above the section and stay clickable.
@@ -311,38 +255,40 @@ export default function FluidSection({
     ? { ...flow.containerStyle, position: 'relative', isolation: 'isolate' }
     : { ...metrics.gridStyle, position: 'relative', isolation: 'isolate' };
 
-  // ── Chrome model: hover = preview, selection = actions ──────────────────
-  // Precedence, highest first (one owner of each kind at a time):
-  //   1. hovered block   — soft outline + name chip (preview only, never clickable)
-  //   2. selected block  — solid outline, toolbar, drag/resize handles
-  //   3. hovered section — soft outline + name chip (preview only)
-  //   4. selected section — solid outline, section toolbars; its boundary
-  //      "Add Section" pills come from WebEditor (SectionGap), one per gap.
-  // Why: hovering never adds a second set of buttons, so toolbars can't stack
-  // or collide; what you can click is always what you selected. Details:
-  //   - A selected block owns the chrome: its section shows nothing (and the
-  //     pills at that section's edges step aside — WebEditor).
-  //   - Previews go to the innermost hovered thing: a hovered block hides
-  //     its section's preview. Nothing already selected shows a preview.
-  //   - A selected section yields to a hovered block inside it: it keeps its
-  //     outline but its toolbars fade back (still clickable — hovering them
-  //     ends the block hover and they return to full strength), and row-1
-  //     blocks move their name chip to their bottom-left, clear of them.
+  // ── Chrome model (UX plan Phase 1): two levels, two places ──────────────
+  // Page sections have NO toolbars on the canvas any more: their controls,
+  // name and number live in the section rail left of the canvas
+  // (SectionRail.jsx), indigo and worded. The canvas only shows a section's
+  // extent: a 2px indigo outline when selected, a faint one when the section
+  // itself (rail, padding, empty grid — never a block inside it) is hovered,
+  // a dashed one while the Add Block panel targets it. Blocks keep their own
+  // teal chrome, so the two levels never share a colour, shape or spot.
+  // Header & Footer sections (`bare`) keep their in-canvas "Add Block" pill.
   const blockHovered = hoveredBlockId != null;
   const actionsVisible = selected && !hasSelectedBlock;
-  const actionsDimmed = actionsVisible && blockHovered;
-  const previewVisible = hovered && !selected && !hasSelectedBlock && !blockHovered;
-  // Section chrome is z-[2000]: above every block's drag overlay (z 100 + the
-  // block's layer, up to 1100 for "bring to front"), otherwise clicking
-  // "Add Block" / "Edit Section" over a block selected the block instead.
-  const chromeStyle = { opacity: actionsVisible ? (actionsDimmed ? 0.3 : 1) : 0, pointerEvents: actionsVisible ? 'auto' : 'none' };
+  const previewVisible = hovered && !selected && !hasSelectedBlock;
+  // visibility (not just opacity): hidden controls must also leave the Tab
+  // order — keyboard users tabbed through invisible buttons before a
+  // section's first block.
+  const chromeStyle = { opacity: actionsVisible ? 1 : 0, pointerEvents: actionsVisible ? 'auto' : 'none', visibility: actionsVisible ? 'visible' : 'hidden' };
+  const bareChrome = actionsVisible || (hovered && !hasSelectedBlock);
   const pillShadow = 'shadow-[0_2px_8px_rgba(16,20,30,0.15),0_1px_2px_rgba(16,20,30,0.08)]';
-  // Chip label: what the section is, from its first block ("Hero", "Gallery").
-  const sectionTypeLabel = blocks.length ? blockTypeLabel(blocks[0].type) : 'Empty section';
   // Hidden on the public site (fluidConfig.hidden; SiteSections skips it).
   const hidden = !!cfg?.hidden;
 
-  const sectionAccessibleName = (label || `Section ${sectionIndex + 1}`) + (blocks.length > 0 ? `, ${blocks.length} block${blocks.length !== 1 ? 's' : ''}` : '');
+  const sectionAccessibleName = (label || sectionLabel(section, sectionIndex)) + (blocks.length > 0 ? `, ${blocks.length} block${blocks.length !== 1 ? 's' : ''}` : '');
+
+  // Hover isolation: the section counts as hovered only while the pointer is
+  // on the section itself, not on one of its blocks (pointing at a block used
+  // to bring up the section's "Add Section" pills).
+  const [pointerIn, setPointerIn] = useState(false);
+  // Header & Footer bars (`bare`) are mostly blocks: there the pointer
+  // anywhere in the bar counts, or their Add Block pill would rarely show.
+  const selfHovered = pointerIn && (bare || !blockHovered);
+  const hoverRef = useRef(onHoverChange);
+  hoverRef.current = onHoverChange;
+  useEffect(() => { hoverRef.current?.(sectionIndex, selfHovered); }, [selfHovered, sectionIndex]);
+  useEffect(() => () => hoverRef.current?.(sectionIndex, false), [sectionIndex]);
 
   const renderBlock = (block, bIdx) => (
     <FluidBlock
@@ -358,7 +304,6 @@ export default function FluidSection({
       gapV={gapV}
       colWidth={colWidth}
       selected={selectedBlockIds?.has(block.id) ?? false}
-      sectionActive={actionsVisible}
       onHoverChange={(on) => onBlockHover(block.id, on)}
       readOnly={readOnly}
       onSelect={(additive) => onSelectBlock(block.id, { additive })}
@@ -396,10 +341,12 @@ export default function FluidSection({
   };
   // Column mode: which column (0-based) the pointer is over.
   const [dropCol, setDropCol] = useState(null);
+  // Column mode: the column index (0…columns-1). Freeform: the grid column
+  // under the pointer (0…gridColumns-1), where a natural-size block centres.
   const colFromEvent = (e) => {
-    if (!columns) return null;
+    const n = columns || gridColumns;
     const rect = gridRef.current.getBoundingClientRect();
-    return Math.min(columns - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * columns)));
+    return Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * n)));
   };
   const dropHandlers = onDropBlock && !readOnly ? {
     onDragOver: (e) => {
@@ -432,12 +379,13 @@ export default function FluidSection({
       className="relative group"
       style={{
         ...sectionStyle,
-        // Selected: solid 2px (actions). Hover preview: a thin, faint line —
-        // never the solid outline that means "this is active".
+        // Section colour (indigo), never the block teal. Selected: solid 2px.
+        // Targeted by the Add Block panel: dashed. Hover: a thin, faint line.
         outline: actionsVisible
-          ? '2px solid hsl(var(--admin-primary))'
-          : previewVisible ? '1px solid hsl(var(--admin-primary) / 0.45)' : '2px solid transparent',
-        outlineOffset: actionsVisible ? -2 : -1,
+          ? '2px solid hsl(var(--editor-section))'
+          : targeted ? '2px dashed hsl(var(--editor-section))'
+            : previewVisible ? '1px solid hsl(var(--editor-section) / 0.5)' : '2px solid transparent',
+        outlineOffset: (actionsVisible || targeted) ? -2 : -1,
         transition: 'outline-color .08s ease',
         // Each section is its own stacking context (z-index 0+), so its blocks'
         // transparent drag overlays (z 100+) can't cover toolbars/panels that
@@ -445,8 +393,8 @@ export default function FluidSection({
         // so its overflowing chrome stays on top.
         zIndex: (selected || hasSelectedBlock) ? 6 : hovered ? 5 : 0,
       }}
-      onMouseEnter={() => onHoverChange?.(sectionIndex, true)}
-      onMouseLeave={() => { onHoverChange?.(sectionIndex, false); setHoveredBlockId(null); }}
+      onMouseEnter={() => setPointerIn(true)}
+      onMouseLeave={() => { setPointerIn(false); setHoveredBlockId(null); }}
       onMouseDown={(e) => {
         // Click on the section's own background (not a block or chrome) selects it.
         if (e.target === e.currentTarget) onSelectSection(sectionIndex);
@@ -461,104 +409,32 @@ export default function FluidSection({
       tabIndex={0}
       role="group"
       data-section-index={sectionIndex}
+      data-section-theme={cfg.theme || undefined}
       aria-label={sectionAccessibleName}
       aria-current={selected ? 'true' : undefined}
     >
       {/* "Add Section" pills are not here: WebEditor renders one per gap
           between sections (SectionGap), so two neighbours never stack two. */}
 
-      {/* ── Hover preview: the section's name (not clickable) ───────────── */}
-      {!readOnly && !bare && (
-        <div
-          className="site-editor-chrome site-editor-ui absolute left-2 top-2 z-[1999] inline-flex items-center h-6 px-2 rounded-md bg-white text-[11px] font-semibold border pointer-events-none transition-opacity duration-100"
-          style={{ transformOrigin: 'top left', opacity: previewVisible ? 1 : 0, color: 'hsl(var(--admin-primary))', borderColor: 'hsl(var(--admin-primary) / 0.35)' }}
-          aria-hidden="true"
-          data-section-preview=""
-        >
-          {blocks.length ? `${label || sectionTypeLabel} section` : sectionTypeLabel}
-        </div>
-      )}
-
-      {/* ── Top-left: section settings + Add Block ─────────────────────── */}
-      {/* bare: no settings/menu — the section is the chrome itself, so the
-          only section-level affordance left is "Add Block". (Empty bare
-          sections show the big centred button instead of an empty pill.) */}
-      {!readOnly && !(bare && blocks.length === 0) && (
+      {/* Page sections have no toolbars here: name, settings and actions are
+          in the section rail (SectionRail.jsx). Header & Footer sections
+          (`bare`) ARE the chrome bar, so they keep one in-canvas control:
+          "Add Block". (Empty bare sections show the big centred button.) */}
+      {!readOnly && bare && blocks.length > 0 && (
         <div
           className="site-editor-chrome site-editor-ui absolute left-4 flex items-center gap-2 z-[2000] transition-opacity duration-100"
-          // First section: its "Add Section" pill sits inside at the top, so
-          // start this cluster below it (they collide on narrow canvases).
-          // bare: the pill also appears on section hover, not only on select.
-          style={{
-            top: bare ? 16 : sectionIndex === 0 ? 56 : 16,
-            transformOrigin: 'top left',
-            ...(bare ? { opacity: (actionsVisible || previewVisible) ? 1 : 0, pointerEvents: (actionsVisible || previewVisible) ? 'auto' : 'none' } : chromeStyle),
-          }}
+          style={{ top: 16, transformOrigin: 'top left', opacity: bareChrome ? 1 : 0, pointerEvents: bareChrome ? 'auto' : 'none', visibility: bareChrome ? 'visible' : 'hidden' }}
         >
           <div className={`bg-white rounded-lg ${pillShadow} flex items-center gap-0.5 p-0.5`} role="toolbar" aria-label="Section tools">
-            {!bare && <>
-              <button
-                onClick={(e) => { e.stopPropagation(); onSelectSection(sectionIndex); onOpenInspector?.(); }}
-                title="Section settings: background, spacing, width"
-                aria-label="Section settings"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-text-base hover:bg-surface-raised"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-              </button>
-              <SectionMenu
-                label={label || sectionTypeLabel}
-                items={[
-                  ...(clipboard ? [{ label: 'Paste block here', Icon: ClipboardPaste, onSelect: () => clipboard.pasteIntoSection(sectionIndex), disabled: !clipboard.canPasteBlock }] : []),
-                  ...(onSaveSection ? [{ label: 'Save section', Icon: BookmarkPlus, onSelect: () => onSaveSection(sectionIndex) }] : []),
-                  { label: 'Move section up', Icon: MoveUp, onSelect: () => onMoveSectionUp(sectionIndex), disabled: sectionIndex === 0 },
-                  { label: 'Move section down', Icon: MoveDown, onSelect: () => onMoveSectionDown(sectionIndex), disabled: isLastSection },
-                ]}
-              />
-            </>}
-            {/* An empty section shows its own big "Add Block" button. */}
-            {blocks.length > 0 && <button
-              onClick={(e) => { e.stopPropagation(); onAddBlock(sectionIndex); }}
+            <button
+              onClick={(e) => { e.stopPropagation(); onAddBlock(sectionIndex, e.currentTarget); }}
               className="inline-flex items-center gap-1 h-9 px-2.5 rounded-full text-[12px] font-semibold hover:bg-surface-raised"
-              style={{ color: 'hsl(var(--admin-primary))' }}
+              style={{ color: 'hsl(var(--editor-block))' }}
               title="Add block to this section"
             >
               <Plus className="w-3.5 h-3.5" /> Add Block
-            </button>}
+            </button>
           </div>
-        </div>
-      )}
-
-      {/* ── Top-right: section actions — one compact row on every device. (The
-          old tall desktop menu covered ~170px of the blocks underneath, so a
-          click meant for a block could land on Remove.) Section settings and
-          height live in the inspector; "add below" is the bottom pill. */}
-      {!readOnly && !bare && (
-        <div className="site-editor-chrome site-editor-ui absolute right-4 flex gap-2 z-[2000] transition-opacity duration-100" style={{ top: sectionIndex === 0 ? 56 : 16, transformOrigin: 'top right', ...chromeStyle }}>
-            <div className={`bg-white rounded-lg ${pillShadow} flex items-center p-0.5`} role="toolbar" aria-label="Section actions">
-              {cfg && (
-                <button
-                  onClick={(e) => { e.stopPropagation(); onUpdateSection(sectionIndex, { fluidConfig: { ...cfg, hidden: !hidden } }); }}
-                  title={hidden ? 'Hidden on the site — click to show it again' : 'Hide this section on the site (keeps it in the editor)'}
-                  aria-label={hidden ? 'Show section on the site' : 'Hide section on the site'}
-                  aria-pressed={hidden}
-                  className={`w-9 h-9 flex items-center justify-center rounded-full hover:bg-surface-raised ${hidden ? 'text-warning' : 'text-text-base'}`}
-                >
-                  {hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              )}
-              <button onClick={(e) => { e.stopPropagation(); onDuplicateSection(sectionIndex); }} title="Duplicate section" aria-label="Duplicate section" className="w-9 h-9 flex items-center justify-center rounded-full text-text-base hover:bg-surface-raised">
-                <Copy className="w-4 h-4" />
-              </button>
-              <button
-                onClick={(e) => { e.stopPropagation(); onDeleteSection(sectionIndex); }}
-                title="Remove section"
-                aria-label="Remove section"
-                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-surface-raised"
-                style={{ color: 'hsl(var(--danger, 0 84% 60%))' }}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
         </div>
       )}
 
@@ -600,6 +476,7 @@ export default function FluidSection({
         data-row-step={rowHeight + gapV}
         data-grid-columns={gridColumns}
         data-columns={columns || ''}
+        data-section-width={sectionWidthAttr(cfg)}
         // Content width, the video layer and the hidden look apply only when set.
         style={{ ...gridStyle, ...sectionContentWidthStyle(cfg), ...(cfg.backgroundVideo ? { zIndex: 1 } : {}), ...(hidden ? { opacity: 0.45 } : {}) }}
         {...dropHandlers}
@@ -655,8 +532,9 @@ export default function FluidSection({
         {blocks.length === 0 && !readOnly && (
           <div className="site-editor-chrome col-span-full flex flex-col items-center justify-center py-16 gap-3 border-2 border-dashed border-border rounded-lg">
             <p className="text-muted text-sm">Empty section — add a block to begin</p>
-            <button onClick={() => onAddBlock(sectionIndex)} className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary-hover">
-              <Plus className="w-4 h-4" /> Add Block
+            {/* Block-level action: block teal (sections are indigo). */}
+            <button onClick={(e) => onAddBlock(sectionIndex, e.currentTarget)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white hover:opacity-90" style={{ background: 'hsl(var(--editor-block))' }} aria-label="Add Block">
+              <Plus className="w-4 h-4" aria-hidden="true" /> Block
             </button>
           </div>
         )}
