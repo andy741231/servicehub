@@ -69,7 +69,9 @@ describe('natural-size insertion', () => {
   it('sizes only the small blocks', () => {
     expect(naturalCols('button')).toBe(6);
     expect(naturalCols('text')).toBe(14);
-    expect(naturalCols('hero')).toBeNull();
+    expect(naturalCols('hero')).toBe(16);
+    expect(naturalCols('parallax-hero')).toBeNull(); // runs edge to edge
+    expect(naturalCols('carousel')).toBeNull();
     expect(naturalCols('button', 12)).toBe(3); // scaled to the grid
   });
   it('fills the empty section from the top-left, then sits beside the bottom row', () => {

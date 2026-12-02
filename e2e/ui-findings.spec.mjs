@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api, FIXTURE_SECTIONS,
-  canvas, sectionTools, openEditor, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
+  canvas, sectionTools, openEditor, openEditorMoreMenu, clickEditorMoreMenuItem, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
 } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
@@ -98,11 +98,11 @@ test('U4: section actions are one compact row; clicking near a block edge select
   const s2 = section(page, 2);
   await s2.scrollIntoViewIfNeeded();
   await selectSection(page, s2);
-  // UX plan Phase 1: the section's toolbar is in the rail, not on the canvas.
+  // The section's controls: one compact row on the section, the only toolbar.
   const bar = sectionTools(page);
   await expect(bar).toBeVisible();
-  expect((await bar.boundingBox()).height).toBeLessThan(44);
-  await expect(canvas(page).getByRole('toolbar')).toHaveCount(0);
+  expect((await bar.boundingBox()).height).toBeLessThan(60);
+  await expect(canvas(page).getByRole('toolbar')).toHaveCount(1);
   // The trust bar's right edge (where the old 170px menu sat) is the block.
   const tb = await block(page, 'Trust bar').boundingBox();
   await page.mouse.click(tb.x + tb.width - 60, tb.y + tb.height - 14);
@@ -280,7 +280,7 @@ test('U40/V1: the canvas never shrinks below 80%, controls keep their size, sele
   const picker = page.getByRole('complementary', { name: 'Add block' });
   await expect(picker).toBeVisible();
   expect(await scale()).toBeGreaterThanOrEqual(0.8);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await clickEditorMoreMenuItem(page, 'Outline');
   await expect(page.getByRole('complementary', { name: 'Outline panel' })).toBeVisible();
   await expect(picker).toHaveCount(0);
   // Raw mouse coordinates (from the block's on-screen box) still hit the right block.
@@ -340,7 +340,9 @@ test('U39: Header & Footer screen shows whether changes are live and publishes t
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
   await publish.click();
   await expect(page.getByRole('status').filter({ hasText: /^\s*Live on the site\s*$/ })).toBeVisible();
-  expect(calls).toEqual(['publish', 'PUT', 'publish']);
+  // "Live" reappears as soon as the draft save clears the dirty flag, before
+  // the publish POST necessarily lands — wait for the call itself.
+  await expect.poll(() => calls).toEqual(['publish', 'PUT', 'publish']);
 });
 
 test('U32: the Add block panel stays open to add several blocks; Done closes it', async ({ page }) => {
@@ -587,7 +589,7 @@ test('R8: save a section and reuse it from Add section → Saved', async ({ page
   await s3.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await selectSection(page, s3);
   await sectionTools(page).getByRole('button', { name: /^Section menu/ }).click();
-  await page.getByRole('menuitem', { name: /^Save section/ }).click();
+  await sectionTools(page).getByRole('menuitem', { name: /^Save section/ }).click();
   const dlg = page.getByRole('dialog');
   await dlg.getByRole('textbox').fill('E2E features band');
   await dlg.getByRole('button', { name: 'Save section' }).click();
@@ -739,15 +741,24 @@ test('RS1: top bar — icon device switcher, solid Publish, rarer actions in the
   const publish = page.getByRole('button', { name: 'Publish' });
   const bg = await publish.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(bg).not.toBe('rgba(0, 0, 0, 0)'); // filled, not text + dot
-  await page.getByRole('button', { name: 'More actions' }).click();
-  const menu = page.getByRole('menu', { name: 'More actions' });
-  // ⋯ More (UX plan 4.3): no gear, and Help is its own ? button.
-  await expect(menu.getByRole('menuitem')).toHaveText(['Version history', 'Save as template']);
+  // The zoom recovery item is conditional; wait until the docked inspector has scaled the canvas.
+  await expect.poll(async () => Number(await page.locator('iframe[title="Page canvas"]').getAttribute('data-canvas-scale'))).toBeLessThan(0.995);
+  const menu = await openEditorMoreMenu(page);
+  // ⋯ More carries the secondary controls; the bar keeps only the primary ones.
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Outline',
+    'Settings panel',
+    'View at 100 % (hide panels)',
+    'Keyboard shortcuts',
+    'Version history',
+    'Save as template',
+  ]);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'More actions' })).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Outline', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  await expect(page.getByRole('button', { name: 'Outline', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+  await clickEditorMoreMenuItem(page, 'Keyboard shortcuts');
   await expect(page.getByRole('dialog')).toContainText('Keyboard Shortcuts');
   await page.keyboard.press('Escape');
 });
@@ -792,7 +803,7 @@ test('RS3: hide a section — dimmed in the editor, gone from the published page
   await selectSection(page, s2);
   let save = nextSave(page, fixture.slug);
   await sectionTools(page).getByRole('button', { name: /^Section menu/ }).click();
-  await page.getByRole('menuitem', { name: 'Hide on the site' }).click();
+  await sectionTools(page).getByRole('menuitem', { name: 'Hide on the site' }).click();
   await save;
   expect((await saved())[1].fluidConfig.hidden).toBe(true);
   await expect(s2.getByText('Hidden on the site')).toBeVisible();
@@ -803,7 +814,7 @@ test('RS3: hide a section — dimmed in the editor, gone from the published page
   await selectSection(page, s2);
   save = nextSave(page, fixture.slug);
   await sectionTools(page).getByRole('button', { name: /^Section menu/ }).click();
-  await page.getByRole('menuitem', { name: 'Show on the site' }).click();
+  await sectionTools(page).getByRole('menuitem', { name: 'Show on the site' }).click();
   await save;
   expect((await saved())[1].fluidConfig.hidden).toBe(false);
 });
@@ -817,10 +828,13 @@ test('RS4/RS5: section inspector — spacing, width, overlay % (old values still
   await selectSection(page, s1);
   await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
   await expect.poll(() => inspectorTitle(page)).toBe('Section 1');
+  const sectionTabs = inspector(page).getByRole('tablist', { name: 'Section settings' });
+  await sectionTabs.getByRole('tab', { name: 'Background' }).click();
   await expect(inspector(page).getByRole('radio', { name: 'Image' })).toHaveAttribute('aria-checked', 'true');
   await expect(inspector(page).getByRole('slider', { name: 'Overlay darkness' })).toHaveValue('65');
   await expect.poll(() => s1.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/rgba\(0, 0, 0, 0\.65\)/);
 
+  await sectionTabs.getByRole('tab', { name: 'Design' }).click();
   let save = nextSave(page, fixture.slug);
   const left = inspector(page).getByRole('spinbutton', { name: /^Left/ });
   await left.fill('40');
@@ -926,6 +940,7 @@ test('RS8: section video background — set in the inspector, plays on the site'
   const s1 = section(page, 1);
   await selectSection(page, s1);
   await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
+  await inspector(page).getByRole('tablist', { name: 'Section settings' }).getByRole('tab', { name: 'Background' }).click();
   await inspector(page).getByRole('radio', { name: 'Video' }).click();
   const save = nextSave(page, fixture.slug);
   const url = inspector(page).getByRole('textbox', { name: /URL$/ });
@@ -999,28 +1014,28 @@ test('CM1: switch a section to columns and back — freeform stays exactly as it
   expect((await saved())[2].blocks[0].fluid).toMatchObject({ colStart: before.colStart, colEnd: before.colEnd });
 });
 
-test('CM2: composite blocks fill the width below the content; small ones take one column; no layer controls', async ({ page }) => {
-  // UX plan Phase 3: a clicked-in composite block spans the content width.
-  // Squarespace comparison P1-2: small blocks (Image, Button, Text…) go in
-  // at natural size — in a column section, one column (the shortest).
+test('CM2: full-width blocks go below the content; others take one column; no layer controls', async ({ page }) => {
+  // A Gallery (one of the few blocks that fill the width) spans the content
+  // width. Squarespace comparison P1-2: every other block goes in at natural
+  // size — in a column section, one column (the shortest).
   await columnFixture();
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
   await selectSection(page, s1);
   await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   let save = nextSave(page, fixture.slug);
-  await (await pickBlock(page, 'Video')).click();
+  await (await pickBlock(page, 'Gallery')).click();
   await save;
   let list = await fluids();
   // Columns end at rows 5 / 4 / 1: a full-width block starts below the deepest.
-  expect(byType(list, 'video')).toMatchObject({ colStart: 1, colEnd: 25, rowStart: 5 });
+  expect(byType(list, 'gallery')).toMatchObject({ colStart: 1, colEnd: 25, rowStart: 5 });
   save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Image')).click();
   await save;
   list = await fluids();
   const img = byType(list, 'image');
   expect(img.colEnd - img.colStart).toBe(8); // one of three columns
-  expect(img.rowStart).toBeGreaterThanOrEqual(byType(list, 'video').rowEnd);
+  expect(img.rowStart).toBeGreaterThanOrEqual(byType(list, 'gallery').rowEnd);
   expect(noOverlap(list)).toBeNull();
   await page.getByRole('complementary', { name: 'Add block' }).getByRole('button', { name: 'Close add block panel' }).click();
   // Layers don't apply in column mode; the freeform section still has them.
@@ -1312,7 +1327,7 @@ test('U37: visiting an unknown URL or editor link does not create a page', async
 
 test('U15/U16: layers panel selects sections, uses picker names, has no fake hide toggle', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await clickEditorMoreMenuItem(page, 'Outline');
   const layers = page.getByRole('complementary', { name: 'Outline panel' });
   await expect(layers.getByText('Service times 1')).toBeVisible();
   await expect(layers.getByRole('button', { name: /Hide block on canvas/ })).toHaveCount(0);
@@ -1426,6 +1441,7 @@ test('N3: section background photo with overlay is saved and rendered', async ({
   const s1 = section(page, 1);
   await selectSection(page, s1);
   await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
+  await inspector(page).getByRole('tablist', { name: 'Section settings' }).getByRole('tab', { name: 'Background' }).click();
   await inspector(page).getByRole('radio', { name: 'Image' }).click();
   let save = nextSave(page, fixture.slug);
   await inspector(page).locator('input[type="file"]').setInputFiles({ name: 'bg.png', mimeType: 'image/png', buffer: png });

@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api, FIXTURE_SECTIONS,
-  canvas, sectionTools, openEditor, block, section, selectBlock, selectSection, nextSave, pickBlock, inspectorTitle,
+  canvas, sectionTools, openEditor, openEditorMoreMenu, clickEditorMoreMenuItem, block, section, selectBlock, selectSection, hoverSection, nextSave, pickBlock, inspectorTitle,
 } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
@@ -48,7 +48,6 @@ test('P2.1–2.3: Edit sits on the desk; Preview runs in the canvas frame under 
   await openEditor(page, fixture.slug);
   await expect(modeToggle(page).getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-editor-desk]')).toHaveCount(1);
-  await expect(page.locator('[data-section-rail]')).toHaveCount(1);
 
   const t0 = await modeToggle(page).boundingBox();
   await modeToggle(page).getByRole('button', { name: 'Preview', exact: true }).click();
@@ -57,8 +56,8 @@ test('P2.1–2.3: Edit sits on the desk; Preview runs in the canvas frame under 
   // The toggle doesn't move under the pointer when the mode changes.
   expect((await modeToggle(page).boundingBox()).x).toBe(t0.x);
   await expect(canvas(page).locator('.public-site.site-preview')).toBeVisible();
-  // Every editor layer is off: desk, rail, undo/redo, panels, canvas chrome.
-  for (const sel of ['[data-editor-desk]', '[data-section-rail]']) await expect(page.locator(sel)).toHaveCount(0);
+  // Every editor layer is off: desk, undo/redo, panels, canvas chrome.
+  await expect(page.locator('[data-editor-desk]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0);
   await expect(canvas(page).locator('.site-editor-chrome, [data-section-index]')).toHaveCount(0);
@@ -79,7 +78,7 @@ test('P2.1–2.3: Edit sits on the desk; Preview runs in the canvas frame under 
   const y = await frameScrollY(page);
   await page.keyboard.press('Escape');
   await expect(modeBar(page)).toHaveAttribute('data-editor-mode', 'edit');
-  await expect(page.locator('[data-section-rail]')).toHaveCount(1);
+  await expect(page.locator('[data-editor-desk]')).toHaveCount(1);
   const editorScroll = () => page.locator('[data-editor-mode]').evaluate((bar) => bar.parentElement.scrollTop);
   await expect.poll(async () => Math.abs((await editorScroll()) - y * 0.8) < y * 0.3 + 40).toBe(true);
 
@@ -156,20 +155,27 @@ test('P2.5: an empty optional field is a "+ Button" chip in Edit and nothing in 
   await expect(canvas(page).locator('[data-optional-chip], .site-edit-link-btn')).toHaveCount(0);
 });
 
-test('P2.6: zoom readout appears while the page is scaled beside panels; "100 %" hides them', async ({ page }) => {
+test('P2.6: zoom recovery appears in More while the page is scaled beside panels; "100 %" hides them', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  const toggle = page.getByRole('button', { name: 'Settings panel' });
-  if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
-  const zoom = page.getByRole('button', { name: /^Zoom \d+ %$/ });
+  // Ensure the docked inspector is squeezing the canvas. The toggle now lives
+  // in More, and keeps its pressed state on the menu item.
+  let menu = await openEditorMoreMenu(page);
+  const toggle = menu.getByRole('menuitem', { name: 'Settings panel' });
+  if ((await toggle.getAttribute('aria-pressed')) === 'true') await page.keyboard.press('Escape');
+  else await toggle.click();
+  await expect(inspector(page)).toBeVisible();
+
+  const frame = page.locator('iframe[title="Page canvas"]');
+  await expect.poll(async () => Number(await frame.getAttribute('data-canvas-scale'))).toBeLessThan(0.995);
+  menu = await openEditorMoreMenu(page);
+  const zoom = menu.getByRole('menuitem', { name: 'View at 100 % (hide panels)' });
   await expect(zoom).toBeVisible();
-  const pct = Number((await zoom.textContent()).replace(/\D/g, ''));
-  const scale = Number(await page.locator('iframe[title="Page canvas"]').getAttribute('data-canvas-scale'));
-  expect(pct).toBe(Math.round(scale * 100));
   await zoom.click();
-  await page.getByRole('menuitem', { name: '100 % (hide panels)' }).click();
-  await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0);
-  await expect(zoom).toHaveCount(0);
-  await expect(page.locator('iframe[title="Page canvas"]')).toHaveAttribute('data-canvas-scale', '1');
+  await expect(inspector(page)).toHaveCount(0);
+  await expect(frame).toHaveAttribute('data-canvas-scale', '1');
+  menu = await openEditorMoreMenu(page);
+  await expect(menu.getByRole('menuitem', { name: 'View at 100 % (hide panels)' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 });
 
 test('P0.2/P0.6/4.3: block menu stays inside the canvas; Enter edits a block\'s text (no pencil); inspector toggle', async ({ page }) => {
@@ -195,10 +201,9 @@ test('P0.2/P0.6/4.3: block menu stays inside the canvas; Enter edits a block\'s 
   await expect(block(page, 'Hero').locator('[contenteditable="true"]').first()).toBeFocused();
   await page.keyboard.press('Escape');
 
-  const toggle = page.getByRole('button', { name: 'Settings panel' });
-  await toggle.click();
+  await clickEditorMoreMenuItem(page, 'Settings panel');
   await expect(inspector(page)).toHaveCount(0);
-  await toggle.click();
+  await clickEditorMoreMenuItem(page, 'Settings panel');
   await expect(inspector(page)).toHaveCount(1);
 });
 
@@ -214,20 +219,22 @@ test('P0.8: hidden section toolbars are out of the Tab order; a focused block sh
 
 // ── Phase 3: Full / Standard / Custom ──────────────────────────────────────
 
-test('W1/P1-2: composite blocks fill the width, small ones go in at natural size; Parallax hero gets its own full section', async ({ page }) => {
+test('W1/P1-2: new blocks go in at their natural size (one column in a column section); Parallax hero gets its own full section', async ({ page }) => {
   const sections = JSON.parse(JSON.stringify(FIXTURE_SECTIONS));
   sections[2].fluidConfig = { ...sections[2].fluidConfig, columns: 3 };
   await api('PUT', `/${fixture.slug}`, { header: {}, footer: {}, sections });
   await openEditor(page, fixture.slug);
 
   await openPicker(page, 3);
-  // A composite block (Quote) still spans the whole column section…
+  // Every block goes in at its natural size — in a column section, one
+  // column (Squarespace comparison P1-2): a Quote…
   let save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Quote')).click();
   await save;
   let after = await saved();
-  expect(after[2].blocks.find((b) => b.type === 'quote').fluid).toMatchObject({ colStart: 1, colEnd: 25 });
-  // …a small one (Text) takes one column (Squarespace comparison P1-2).
+  const q = after[2].blocks.find((b) => b.type === 'quote').fluid;
+  expect(q.colEnd - q.colStart).toBe(8);
+  // …and a Text.
   save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Text')).click();
   await save;
@@ -414,7 +421,7 @@ test('P5.4: section picker — new templates, Full width badges, thumbnails size
 
 test('P5.5: outline — same names as the rail, rename in place, drag to reorder, actions on the selected row', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await clickEditorMoreMenuItem(page, 'Outline');
   const outline = page.getByRole('complementary', { name: 'Outline panel' });
   const row = (i) => outline.locator(`[data-section-row="${i}"]`);
   await expect(row(0)).toContainText('Section 1');
@@ -428,7 +435,9 @@ test('P5.5: outline — same names as the rail, rename in place, drag to reorder
   await save;
   expect((await saved())[2].fluidConfig.name).toBe('Ministries');
   await expect(row(2)).toContainText('Section 3 · Ministries');
-  await expect(page.locator('[data-section-rail]').getByRole('button', { name: /^Select Section 3 · Ministries/ })).toHaveCount(1);
+  await expect(canvas(page).locator('[role="group"][aria-label^="Section 3 · Ministries"]')).toHaveCount(1);
+  await hoverSection(page, section(page, 3));
+  await expect(sectionTools(page).getByRole('button', { name: /^Section menu: Section 3 · Ministries/ })).toHaveCount(1);
 
   // Drag Section 3 above Section 1.
   const types = async () => (await saved()).map((s) => s.blocks[0]?.type);
@@ -458,8 +467,11 @@ test('P1 done-when: five tasks with no Esc, no ⋯ menu and no hover hunting', a
   await selectBlock(page, 'Features');
   await canvas(page).getByRole('button', { name: 'Select section' }).click();
   await expect(section(page, 3)).toHaveAttribute('aria-current', 'true');
-  // 2. Change its background — "Background & layout" in the section toolbar, a site colour.
+  // 2. Change its background — "Edit section" on the section (point at it:
+  // the controls follow the pointer), Background tab, a site colour.
+  await hoverSection(page, section(page, 3));
   await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
+  await inspector(page).getByRole('tab', { name: 'Background' }).click();
   await inspector(page).getByRole('button', { name: 'Pick Color color' }).click(); // the section's Background → Color field
   let save = nextSave(page, fixture.slug);
   await page.getByRole('dialog', { name: 'Color picker' }).getByRole('group', { name: 'Site colors' }).getByRole('button').nth(2).click();
@@ -493,16 +505,16 @@ test('P1 done-when: five tasks with no Esc, no ⋯ menu and no hover hunting', a
 });
 
 for (const width of [1024, 1280, 1440]) {
-  test(`P1/P0 done-when @${width}px: rail and block toolbars don't overlap; menus stay inside the canvas`, async ({ page }) => {
+  test(`P1/P0 done-when @${width}px: section and block toolbars don't overlap; menus stay inside the canvas`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openEditor(page, fixture.slug);
-    // First-row block in section 1. A selected section shows its toolbar in
-    // the rail; selecting a block hides it, so the two never show together…
+    // First-row block in section 1. A selected section shows its controls;
+    // selecting a block in it hides them, so the two never show together…
     await selectSection(page, section(page, 1));
     await expect(sectionTools(page)).toBeVisible();
     await selectBlock(page, 'Hero');
     await expect(sectionTools(page)).toHaveCount(0);
-    // …and the block's toolbar stays on the canvas, clear of the rail strip.
+    // …and the block's toolbar stays on the canvas.
     const frame = await page.locator('iframe[title="Page canvas"]').boundingBox();
     const scale = Number(await page.locator('iframe[title="Page canvas"]').getAttribute('data-canvas-scale')) || 1;
     const tb = await canvas(page).getByRole('button', { name: 'More block actions' }).evaluate((el) => {
@@ -510,11 +522,16 @@ for (const width of [1024, 1280, 1440]) {
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     });
     const blockBar = { x: frame.x + tb.x * scale, y: frame.y + tb.y * scale, w: tb.w * scale, h: tb.h * scale };
-    const rail = await page.locator('[data-section-rail]').boundingBox();
-    expect(blockBar.x).toBeGreaterThanOrEqual(frame.x - 1); // not over the rail…
-    expect(blockBar.x + blockBar.w).toBeLessThanOrEqual(frame.x + frame.width + 1); // …nor off the canvas
+    expect(blockBar.x).toBeGreaterThanOrEqual(frame.x - 1);
+    expect(blockBar.x + blockBar.w).toBeLessThanOrEqual(frame.x + frame.width + 1); // not off the canvas
     expect(blockBar.y).toBeGreaterThanOrEqual(52); // below the top bar
-    expect(rail).toBeTruthy();
+    // Section controls fit across the canvas at this width.
+    await page.keyboard.press('Escape');
+    await hoverSection(page, section(page, 2));
+    const st = await sectionTools(page).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, w: el.ownerDocument.documentElement.clientWidth }; });
+    expect(st.l).toBeGreaterThanOrEqual(0);
+    expect(st.r).toBeLessThanOrEqual(st.w + 1);
+    await selectBlock(page, 'Hero');
     // Block menu fits inside the canvas.
     await canvas(page).getByRole('button', { name: 'More block actions' }).click();
     const fits = await canvas(page).getByRole('menu').first().evaluate((el) => {
@@ -526,24 +543,21 @@ for (const width of [1024, 1280, 1440]) {
   });
 }
 
-test('§8 a11y: rail bars move with ↑/↓ and select with Enter; Preview is announced', async ({ page }) => {
+test('§8 a11y: a section selects with Enter and keeps its controls with the pointer off the page; Preview is announced', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  const rail = page.locator('[data-section-rail]');
-  await rail.getByRole('button', { name: /^Select Section 1/ }).focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(rail.getByRole('button', { name: /^Select Section 2/ })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowUp');
-  await expect(rail.getByRole('button', { name: /^Select Section 2/ })).toBeFocused();
+  await page.mouse.move(5, 5); // over the top bar, off the page
+  await section(page, 2).focus();
   await page.keyboard.press('Enter');
   await expect(section(page, 2)).toHaveAttribute('aria-current', 'true');
+  await expect(sectionTools(page)).toHaveAttribute('data-toolbar-for', '1');
+  await expect(sectionTools(page).getByRole('button', { name: 'Section settings' })).toBeVisible();
   await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Previewing the page' })).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Editing the page' })).toHaveCount(1);
 });
 
-test('P4 done-when: no Add Block label wraps; on Mobile the rail sits left of the phone frame', async ({ page }) => {
+test('P4 done-when: no Add Block label wraps; on Mobile the section controls fit the phone frame', async ({ page }) => {
   await openEditor(page, fixture.slug);
   await selectSection(page, section(page, 1));
   await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
@@ -556,21 +570,24 @@ test('P4 done-when: no Add Block label wraps; on Mobile the rail sits left of th
   await page.getByRole('radio', { name: /^Mobile/ }).click();
   const frame = page.locator('iframe[title="Page canvas"]');
   await expect.poll(() => frame.evaluate((f) => f.getBoundingClientRect().width)).toBe(375);
-  const fb = await frame.boundingBox();
-  const bar = await page.locator('[data-section-rail]').getByRole('button', { name: /^Select Section 1/ }).boundingBox();
-  expect(bar.x + bar.width).toBeLessThanOrEqual(fb.x);
-  // Lined up with section 1 on the phone.
-  const s1 = await section(page, 1).evaluate((el) => el.getBoundingClientRect().top);
-  expect(Math.abs(bar.y - (fb.y + s1))).toBeLessThan(40);
+  await hoverSection(page, section(page, 1));
+  const st = await sectionTools(page).evaluate((el) => [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).map((r) => [r.left, r.right]));
+  for (const [l, r] of st) { expect(l).toBeGreaterThanOrEqual(0); expect(r).toBeLessThanOrEqual(375); }
 });
 
 // ── Squarespace comparison P1 ───────────────────────────────────────────────
 
 async function useSettingsPopover(page) {
   // The suites run docked (helpers.authenticate); the editor's default is the popover.
-  const t = page.getByRole('button', { name: 'Settings panel' });
-  if ((await t.getAttribute('aria-pressed')) === 'true') await t.click();
-  await expect(t).toHaveAttribute('aria-pressed', 'false');
+  // The docked/floating toggle now lives in More, with its state on the menu item.
+  let menu = await openEditorMoreMenu(page);
+  const item = () => menu.getByRole('menuitem', { name: 'Settings panel' });
+  if ((await item().getAttribute('aria-pressed')) === 'true') {
+    await item().click();
+    menu = await openEditorMoreMenu(page);
+  }
+  await expect(item()).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
 }
 const popover = (page) => page.locator('[data-inspector-popover]');
 const canvasBoxToWindow = async (page, locator) => {
@@ -619,7 +636,9 @@ test('P1-1: settings open beside the selection; the canvas stays at 100 %; Dock 
   await inspector(page).getByRole('button', { name: 'Dock settings' }).click();
   await expect(popover(page)).toHaveCount(0);
   await expect(inspector(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Settings panel' })).toHaveAttribute('aria-pressed', 'true');
+  const settingsMenu = await openEditorMoreMenu(page);
+  await expect(settingsMenu.getByRole('menuitem', { name: 'Settings panel' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
   await expect.poll(async () => Number(await frame.getAttribute('data-canvas-scale'))).toBeLessThan(1);
   await inspector(page).getByRole('button', { name: 'Float settings' }).click();
   await expect(popover(page)).toHaveCount(1);
@@ -733,13 +752,13 @@ test('P1-4: link fields list the site\'s pages — inspector, button bubble and 
   expect((await saved())[1].blocks.find((b) => b.type === 'text').content.content).toMatch(/<a href="\/">Visit us<\/a>/);
 });
 
-test('P1-5: section controls appear on hover (not over blocks) and can be used; removing asks first', async ({ page }) => {
+test('P1-5: section controls appear on the hovered section and can be used; removing asks first', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const tools = sectionTools(page);
+  await page.mouse.move(5, 5);
   await expect(tools).toHaveCount(0);
-  // Hover Section 2's rail bar → its toolbar, without selecting it.
-  await page.locator('[data-section-rail]').getByRole('button', { name: /^Select Section 2/ }).hover();
-  await expect(tools).toHaveAttribute('data-toolbar-by', 'hover');
+  // Point at Section 2 → its controls, without selecting it.
+  await hoverSection(page, section(page, 2));
   await expect(tools).toHaveAttribute('data-toolbar-for', '1');
   await expect(section(page, 2)).not.toHaveAttribute('aria-current', 'true');
   // It stays while you move onto it, and its buttons work on that section.
@@ -751,11 +770,14 @@ test('P1-5: section controls appear on hover (not over blocks) and can be used; 
   await save;
   expect((await saved()).map((s) => s.blocks[0]?.type).slice(0, 3)).toEqual(['hero', 'trust-bar', 'trust-bar']);
 
-  // Pointing at a block shows no section toolbar (hover isolation).
+  // Pointing at a block shows its section's controls (Squarespace): they
+  // move from section to section with the pointer.
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await block(page, 'Features').scrollIntoViewIfNeeded();
   const fb = await canvasBoxToWindow(page, block(page, 'Features'));
   await page.mouse.move(fb.x + fb.w / 2, fb.y + fb.h / 2);
-  await expect(tools).toHaveCount(0);
+  await expect(tools).toHaveCount(1);
+  await expect(tools).toHaveAttribute('data-toolbar-for', '3'); // Features: Section 4 after the duplicate
 
   // Remove asks first: Cancel keeps it, Remove removes it.
   const n = (await saved()).length;
@@ -798,6 +820,7 @@ test('P2-7: a section colour theme recolours the section and everything in it, i
   await openEditor(page, fixture.slug);
   await selectSection(page, section(page, 3));
   await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
+  await inspector(page).getByRole('tablist', { name: 'Section settings' }).getByRole('tab', { name: 'Colors' }).click();
   const themes = inspector(page).getByRole('radiogroup', { name: 'Color theme' });
   await expect(themes.getByRole('radio')).toHaveText(['AaDefault', 'AaLightest', 'AaTint', 'AaAccent', 'AaDark', 'AaDarkest']);
   await expect(themes.getByRole('radio', { name: 'Default theme' })).toHaveAttribute('aria-checked', 'true');
@@ -1062,13 +1085,15 @@ test('P3-19: accordion icon / one-at-a-time / spacing, map styling from an addre
 test('P3-15/16: quick editor tooltips (top bar and canvas toolbars); empty images show a demo photo in Edit only', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const tip = page.getByRole('tooltip');
-  const help = page.getByRole('button', { name: 'Keyboard shortcuts' });
+  const menu = await openEditorMoreMenu(page);
+  const help = menu.getByRole('menuitem', { name: 'Keyboard shortcuts' });
   await help.hover();
   await expect(tip).toHaveText('Keyboard shortcuts (?)');
   await expect(help).not.toHaveAttribute('title', /.+/); // native tooltip held back
   await page.mouse.move(700, 600);
   await expect(tip).toHaveCount(0);
   await expect(help).toHaveAttribute('title', 'Keyboard shortcuts (?)');
+  await page.keyboard.press('Escape');
   // A toolbar on the canvas (inside the iframe).
   await selectBlock(page, 'Trust bar');
   await canvas(page).getByRole('button', { name: 'Duplicate block' }).hover();

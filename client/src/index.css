@@ -314,8 +314,10 @@
   background: transparent;
 }
 .public-site .public-header-cta {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
   gap: 9px;
   min-height: 45px;
   padding: 0 20px;

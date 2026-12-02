@@ -54,7 +54,7 @@ Screenshots: `docs/ui-test-evidence/squarespace-compare/` (`sqsp-*` = Squarespac
 | | Squarespace | Ours |
 |---|---|---|
 | Width | Full browser width, 100 % scale | Scaled to 80 % beside the inspector |
-| Section rail | None | Numbered rail on the left |
+| Section rail | None | Numbered rail on the left — _removed 2026-11-28; section controls are on the section, as in Squarespace_ |
 | At rest | No outlines at all | No outlines (after the recent quiet-at-rest work) — parity |
 | Header/footer | Hovering shows "EDIT SITE HEADER / FOOTER" pill; one click swaps the whole editor into global header/footer mode, with only the title bar changing ("Editing Site Footer · Global") | Separate Header & Footer screen |
 
@@ -100,6 +100,8 @@ Squarespace **EDIT SECTION** popover (`sqsp-07-edit-section-*.png`), three tabs:
 - **Colors** — 10 theme rows (Lightest 1–2, Light 1–2, Bright 1–2, Dark 1–2, Darkest 1–2), each an "Aa" swatch; link to the Color Theme Editor.
 
 Ours (inspector, Section): Background Color / Image / Video · Width Full / Standard / Custom · Grid Columns Free / 1 / 2 / 3 / 4 / 6 · Spacing top / bottom / left / right in px · Design · Advanced.
+
+_Update 2026-11-28: ours now has the same three tabs. **Design**: width, height, vertical alignment, bottom edge, grid columns, spacing, advanced. **Background**: colour / image / video with overlay. **Colors**: the section theme._
 
 | Feature | Squarespace | Ours |
 |---|---|---|
@@ -347,10 +349,10 @@ Our icon set is already a good match. The gaps are the light surface, shadows in
 ### P1 — changes the feel most
 
 1. ✅ **Contextual settings popover** beside the selected block/section instead of the docked inspector (keep Content · Design · Position tabs; make docking an option). Canvas returns to 100 %. — _Done 2026-11-28: `InspectorPopover.jsx`. "Settings", "Background & layout" and the page title open it to the right of the selection (else left, else against the window edge). It can be dragged by its handle and closes when the selection changes. **Dock** pins the old right-hand panel and **Float** returns; the choice is remembered per browser, and the top-bar Settings-panel toggle is the docked panel. Selecting alone doesn't open settings. e2e: P1-1._
-2. ✅ **Natural-size insertion**: Button, Image, Social links, Divider, Text insert at content size, placed in the next free cell. — _Done 2026-11-28: catalog `naturalCols` (Button 6, Social 6, Image 8, Divider 8, Text 14 of 24 columns) and `naturalSlot()` (beside the bottom row's blocks when there's room, else a new row; a drop centres on the pointer; never overlaps). In column sections a small block takes one column, the shortest one. Composite blocks still fill the width. Tests: unit `columnLayout.test.js`; e2e P1-2 and W1._
+2. ✅ **Natural-size insertion**: Button, Image, Social links, Divider, Text insert at content size, placed in the next free cell. — _Done 2026-11-28: catalog `naturalCols` (Button 6, Social 6, Image 8, Divider 8, Text 14 of 24 columns) and `naturalSlot()` (beside the bottom row's blocks when there's room, else a new row; a drop centres on the pointer; never overlaps). In column sections a small block takes one column, the shortest one. Composite blocks still fill the width. Tests: unit `columnLayout.test.js`; e2e P1-2 and W1. **Extended 2026-11-28 to every page block**: each has a `naturalCols` (e.g. Quote 14, Hero / Intro 16, Features / Cards 18, Video / Map / Form 12, Audio / Newsletter 10). Only Parallax hero, Slideshow, Scrolling text and Gallery (its columns follow its width) still fill the width._
 3. ✅ **Full text toolbar on click**: style dropdown (H1–H4, P1–P3), colour, lists, alignment, indent, link. — _Done 2026-11-28 (`InlineTextEditor.jsx`). The toolbar already opened when the cursor went into text, not only on selection. Added: a **Text style** menu (Heading 1–4, Paragraph, each shown at its size), a **Text color** menu with the site theme's Text / Muted / Primary / Accent plus an accent-tint **highlight** and "No highlight", and **Indent / Outdent**. Colours save as `<span style="color: …">` (kept by the sanitizer). Not done: P1–P3 paragraph sizes (the site has one paragraph size). e2e: P1-3._
 4. ✅ **Link picker popover** listing site pages. — _Done 2026-11-28 (`LinkPicker.jsx`). The site's pages (title, path, a Draft tag for unpublished ones) are listed under every link input: the text toolbar's link field, a button's link bubble on the canvas, and the inspector's link fields (including list items' "Card URL" / button links). All pages show until you type, then they filter. Pick one to link it, or type any URL as before. e2e: P1-4._
-5. ✅ **Section controls on hover**, split into add (top-left) and manage (top-right) clusters; confirm on remove. — _Done 2026-11-28, with one difference. With no section selected, the section toolbar follows the hovered section: its rail bar or its own area, **never a block**, which keeps the UX plan's hover isolation. It lingers 350 ms, and stays while the pointer is on it. **Remove section** now asks first, from the rail and the Outline ("Remove Section 3? Its 1 block will be removed too…"), and the Undo toast stays. Not done: splitting the toolbar into two clusters. The single worded toolbar in the rail is kept, because it doesn't cover the section's content. e2e: P1-5._
+5. ✅ **Section controls on hover**, split into add (top-left) and manage (top-right) clusters; confirm on remove. — _Done 2026-11-28, with one difference. With no section selected, the section toolbar follows the hovered section: its rail bar or its own area, **never a block**, which keeps the UX plan's hover isolation. It lingers 350 ms, and stays while the pointer is on it. **Remove section** now asks first, from the rail and the Outline ("Remove Section 3? Its 1 block will be removed too…"), and the Undo toast stays. Not done: splitting the toolbar into two clusters. The single worded toolbar in the rail is kept, because it doesn't cover the section's content. e2e: P1-5. **Reworked 2026-11-28 to match Squarespace**: the section rail is gone. The section under the pointer (blocks included) shows its controls on itself (`SectionControls.jsx`): **+ Add block** top-left and a card top-right with the section menu, **Edit section**, Layouts, ↑ ↓, Duplicate and Remove. Moving to another section moves them there. With the pointer off the page, the selected section keeps them. They hide in the section whose block is selected, where the block toolbar is the chrome. On a phone-width canvas they wrap._
 6. ✅ **Automatic grid overlay** during drag/resize; 8 resize handles; drag by block body. — _2026-11-28. The grid overlay already showed automatically during drag and resize (`onShowGrid` / `onHideGrid`); G toggles it at other times. §4 described this from code, and it's now checked in e2e. Resizing already worked from all 8 handles; the 4 edge handles now also show a square, like the corners. **Drag by body** already works for an unselected block (press and drag anywhere on it). A selected block keeps the grip, because its body passes clicks through to its text and image controls. e2e: P1-6._
 
 ### P2 — capability gaps
@@ -399,16 +401,16 @@ Our icon set is already a good match. The gaps are the light surface, shadows in
 | Item | From | Status | Roadmap overlap |
 |---|---|---|---|
 | **Hover preview in Add Block** — a larger rendered preview of a block when its picker row is hovered | Plan 4.2 (marked optional) | Not built | §10 P3-16 (demo content) uses the same live-render idea |
-| **"+" between section-rail bars** to add a section from the rail | Plan 1.5 | Not built; the canvas "+ Section" tabs cover it | §10 P1-5 (section controls on hover) |
+| **"+" between section-rail bars** to add a section from the rail | Plan 1.5 | Dropped 2026-11-28: the rail was removed; the canvas "+ Section" tabs cover it | §10 P1-5 (section controls on hover) |
 | **Pixel diff of published pages** after the section-width change | Plan Phase 3 "Done when" | Not run. Pages are unchanged by construction (only Standard / Custom sections in the new width model are affected; covered by `site/sectionWidth.test.js`); D2 moved the header's content row by about 4px | — |
 | **Glyph test over every editor icon** | Plan Phase 4 "Done when" | Partial: the unit test covers the Add Block glyphs (unique, no Lucide); the one-glyph-one-meaning rule is in THEME.md | §8 |
 | **Settings on demand** (floating panel beside the selection, pin to dock) | Plan 5.6 | Dropped under D7 (2026-11-27); **reversed 2026-11-28**: settings open in a popover beside the selection, with a pin to dock | §10 P1-1, in progress |
-| **New blocks fill their section's width** | Plan 3.5 / D6 | Built; **changed 2026-11-28**: Button, Image, Social links, Divider and Text insert at natural size; composite blocks still fill the width | §10 P1-2, in progress |
+| **New blocks fill their section's width** | Plan 3.5 / D6 | **Replaced 2026-11-28**: every page block inserts at its natural size; only Parallax hero, Slideshow, Scrolling text and Gallery fill the width | §10 P1-2 |
 | V7: hidden admin-nav tab stops before the editor | Plan §9 (from UI review 2) | Open | — |
 | V8: Header & Footer colour fields | Plan §9 (from UI review 2) | Open; colours now open from the canvas ("Header bar settings") | §2 Canvas |
 | SEO description in Page settings | Plan §9 | Open; needs a `WebPage` column (migration) | — |
 | Cropping inside the image dialog (U33 remainder) | Plan §9 | Open | §7 Image (shape masks) |
-| Production `WEBSITE_NODE_DEFAULT_VERSION` still `~22` | Ops, 2026-11-28 | Staging set to `~24`. Production needs it set by hand (it already runs Node 24.22.3) | — |
+| Production `WEBSITE_NODE_DEFAULT_VERSION` still `~22` | Ops, 2026-11-28 | Done: both slots `~24` (production set by hand) | — |
 
 ## 12. State left behind
 

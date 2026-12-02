@@ -1,17 +1,18 @@
 /**
  * EditorToolbar.jsx — The dark top toolbar for the Web Editor edit mode.
  *
- * Extracted from WebEditor.jsx for modularity. Contains:
- * - Left: Exit + Preview + autosave status
+ * Squarespace-style three-column layout:
+ * - Left: Exit + autosave status + undo/redo
  * - Center: page title + publish status
- * - Right: breakpoint selector, undo/redo, publish, secondary actions
+ * - Right: breakpoint selector, Edit/Preview, More, Publish
  *
- * All icon buttons have 44px touch targets and aria-labels. Rarely used
- * actions live in the ⚙ "More actions" menu.
+ * All icon buttons have 44px touch targets and aria-labels. Panel toggles,
+ * zoom recovery, keyboard help and the rarely used actions live in the
+ * "More actions" menu.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Copy, History, ListTree, ExternalLink, MoreHorizontal, CircleHelp, PanelRight, X, Check } from 'lucide-react';
+import { Copy, History, ListTree, ExternalLink, MoreHorizontal, CircleHelp, PanelRight, X, Check, ZoomIn } from 'lucide-react';
 import BuilderBreakpointSelector from '../../../components/builder/BuilderBreakpointSelector';
 import BuilderHistoryControls from '../../../components/builder/BuilderHistoryControls';
 import BuilderSaveStatus from '../../../components/builder/BuilderSaveStatus';
@@ -19,10 +20,10 @@ import BuilderSaveStatus from '../../../components/builder/BuilderSaveStatus';
 const chromeIcon = 'inline-flex items-center justify-center w-11 h-11 rounded-md text-[color:hsl(var(--editor-chrome-muted))] hover:text-white hover:bg-[color:hsl(var(--editor-chrome-raised))] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 /**
- * ⋯ More: the less frequent actions (version history, save as template,
- * view live page). Help (shortcuts) is its own ? button — a gear with no
- * settings in it was a wrong signpost (UX plan 4.3). Menu button pattern:
- * arrows move, Esc / outside click closes and returns focus.
+ * ⋯ More: panel toggles, zoom recovery, keyboard help and the less frequent
+ * page actions. Menu button pattern: arrows move, Esc / outside click closes
+ * and returns focus. Items may carry `pressed` (shown with a check) and a
+ * `title` so the editor's quick tooltip still works from the menu.
  */
 function MoreMenu({ items }) {
   const [open, setOpen] = useState(false);
@@ -48,7 +49,7 @@ function MoreMenu({ items }) {
         ref={btnRef}
         onClick={() => setOpen((v) => !v)}
         className={`${chromeIcon} ${open ? 'text-white bg-[color:hsl(var(--editor-chrome-active))]' : ''}`}
-        title="More: version history, templates, live page"
+        title="More: panels, shortcuts, history, templates"
         aria-label="More actions"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -56,19 +57,31 @@ function MoreMenu({ items }) {
         <MoreHorizontal className="w-[18px] h-[18px]" />
       </button>
       {open && (
-        <div role="menu" aria-label="More actions" className="absolute right-0 top-full mt-2 z-50 min-w-[220px] rounded-lg bg-surface text-text-base border border-border shadow-[0_8px_24px_rgba(16,20,30,0.22)] p-1">
-          {items.map(({ label, Icon, onSelect, disabled }) => (
-            <button
-              key={label}
-              type="button"
-              role="menuitem"
-              disabled={disabled}
-              onClick={() => { setOpen(false); onSelect?.(); }}
-              className="w-full flex items-center gap-2.5 px-3 min-h-[40px] rounded-md text-[13px] text-left hover:bg-surface-raised focus:bg-surface-raised focus:outline-none disabled:opacity-50"
-            >
-              <Icon className="w-4 h-4 text-muted" aria-hidden="true" /> {label}
-            </button>
-          ))}
+        <div role="menu" aria-label="More actions" className="absolute right-0 top-full mt-2 z-50 min-w-[240px] rounded-lg bg-surface text-text-base border border-border shadow-[0_8px_24px_rgba(16,20,30,0.22)] p-1">
+          {items.map((item, index) => {
+            if (item.separator) return <div key={`separator-${index}`} role="separator" className="h-px my-1 bg-border" />;
+            const { label, Icon, onSelect, disabled, pressed, title } = item;
+            return (
+              <button
+                key={label}
+                type="button"
+                role="menuitem"
+                disabled={disabled}
+                aria-pressed={typeof pressed === 'boolean' ? pressed : undefined}
+                title={title}
+                onClick={() => { setOpen(false); onSelect?.(); }}
+                className="w-full flex items-center gap-2.5 px-3 min-h-[40px] rounded-md text-[13px] text-left hover:bg-surface-raised focus:bg-surface-raised focus:outline-none disabled:opacity-50"
+              >
+                <Icon className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+                <span className="flex-1 min-w-0 truncate">{label}</span>
+                {typeof pressed === 'boolean' && (
+                  <span className="w-4 h-4 inline-flex items-center justify-center shrink-0" aria-hidden="true">
+                    {pressed && <Check className="w-4 h-4 text-primary" />}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -88,7 +101,7 @@ function ModeToggle({ mode, onChange }) {
         aria-pressed={on}
         onClick={() => { if (!on) onChange(id); }}
         title={hint}
-        className={`h-9 px-3.5 rounded-md text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        className={`h-11 px-3.5 rounded-full text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           on ? 'bg-white text-[color:hsl(var(--editor-chrome))] shadow-sm' : 'text-[color:hsl(var(--editor-chrome-muted))] hover:text-white'
         }`}
       >
@@ -97,51 +110,9 @@ function ModeToggle({ mode, onChange }) {
     );
   };
   return (
-    <div role="group" aria-label="Editor mode" className="flex items-center gap-0.5 rounded-lg bg-[color:hsl(var(--editor-chrome-raised))] p-0.5">
+    <div role="group" aria-label="Editor mode" className="flex items-center gap-0.5 rounded-full bg-[color:hsl(var(--editor-chrome-raised))] p-0.5">
       {opt('edit', 'Edit', 'Edit this page (Esc from Preview)')}
       {opt('live', 'Preview', 'See the page as visitors will (Ctrl+P)')}
-    </div>
-  );
-}
-
-/**
- * Zoom readout (UX plan 2.6): shown only while the page is scaled down to fit
- * beside open panels. Offers the way back to 100 %.
- */
-function ZoomMenu({ scale, onFull }) {
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    boxRef.current?.querySelector('[role="menuitem"]')?.focus();
-    const onDown = (e) => { if (!boxRef.current?.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
-  const pct = Math.round(scale * 100);
-  return (
-    <div className="relative" ref={boxRef} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="h-9 px-2 rounded-md text-[12px] font-semibold tabular-nums text-[color:hsl(var(--editor-chrome-muted))] hover:text-white hover:bg-[color:hsl(var(--editor-chrome-raised))] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        aria-label={`Zoom ${pct} %`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="The page is scaled to fit beside the open panels"
-      >
-        {pct} %
-      </button>
-      {open && (
-        <div role="menu" aria-label="Zoom" className="absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 min-w-[220px] rounded-lg bg-surface text-text-base border border-border shadow-[0_8px_24px_rgba(16,20,30,0.22)] p-1">
-          <button type="button" role="menuitemradio" aria-checked="true" onClick={() => setOpen(false)} className="w-full flex items-center gap-2.5 px-3 min-h-[40px] rounded-md text-[13px] text-left hover:bg-surface-raised focus:bg-surface-raised focus:outline-none">
-            <Check className="w-4 h-4 text-muted" aria-hidden="true" /> Fit beside panels ({pct} %)
-          </button>
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onFull(); }} className="w-full flex items-center gap-2.5 px-3 min-h-[40px] rounded-md text-[13px] text-left hover:bg-surface-raised focus:bg-surface-raised focus:outline-none">
-            <span className="w-4" aria-hidden="true" /> 100 % (hide panels)
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -181,16 +152,16 @@ export default function EditorToolbar({
         : { label: 'Live', dot: 'hsl(var(--editor-success))', changes: false };
   return (
     <div
-      className="sticky top-0 z-40 flex items-center justify-between gap-2 xl:gap-4 px-3 xl:px-5 text-[13px]"
-      style={{ height: 52, background: 'hsl(var(--editor-chrome))', color: 'hsl(var(--editor-chrome-text))' }}
+      className="sticky top-0 z-40 grid items-center gap-2 xl:gap-4 px-3 xl:px-5 text-[13px]"
+      style={{ height: 52, gridTemplateColumns: '1fr auto 1fr', background: 'hsl(var(--editor-chrome))', color: 'hsl(var(--editor-chrome-text))' }}
       data-editor-mode={mode}
     >
-      {/* Left — Exit + autosave status + page title (title truncates; it used to be
-          absolutely centered and ran underneath the breakpoint switcher). */}
-      <div className="flex items-center gap-1.5 xl:gap-3.5 min-w-0 flex-1 overflow-hidden">
+      {/* Left — Exit, autosave status, undo/redo. Preview keeps the history
+          controls' room but takes them out of the accessibility tree. */}
+      <div className="flex items-center gap-1.5 xl:gap-3 min-w-0 justify-self-start overflow-hidden">
         <button
           onClick={onExit}
-          className="text-[color:hsl(var(--editor-chrome-muted))] hover:text-white transition-colors text-[13px] px-2 xl:px-3 py-2 rounded min-h-[44px] flex items-center shrink-0 focus:outline-none focus:ring-2 focus:ring-primary"
+          className="text-[color:hsl(var(--editor-chrome-muted))] hover:text-white transition-colors text-[13px] px-2 xl:px-3 py-2 rounded min-h-[44px] min-w-[44px] flex items-center shrink-0 focus:outline-none focus:ring-2 focus:ring-primary"
           title="Save and return to Pages"
           aria-label="Exit editor"
         >
@@ -203,14 +174,20 @@ export default function EditorToolbar({
             onRetry={() => saveRef.current()}
           />
         </div>
-        <div className="w-px h-5 bg-white/10 shrink-0 hidden lg:block" />
-        {/* The page title opens the page's settings (UX plan 5.2); the line
-            under it says whether visitors see this draft (5.3). */}
+        <div className={`shrink-0 ${previewing ? 'invisible' : ''}`}>
+          <BuilderHistoryControls size="chrome" onUndo={onUndo} onRedo={onRedo} canUndo={canUndo} canRedo={canRedo} />
+        </div>
+      </div>
+
+      {/* Center — the page title opens the page's settings (UX plan 5.2); the
+          line under it says whether visitors see this draft (5.3). The equal
+          side columns keep this genuinely centered in the window. */}
+      <div className="min-w-0 justify-self-center hidden lg:block" style={{ maxWidth: 'min(24vw, 400px)' }}>
         <button
           type="button"
           onClick={previewing ? undefined : onOpenPageSettings}
           disabled={previewing || !onOpenPageSettings}
-          className="min-w-0 hidden lg:block text-left rounded-md px-1.5 -mx-1.5 py-0.5 enabled:hover:bg-[color:hsl(var(--editor-chrome-raised))] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default"
+          className="flex min-h-[44px] min-w-[44px] w-max max-w-full flex-col justify-center text-left rounded-md px-1.5 enabled:hover:bg-[color:hsl(var(--editor-chrome-raised))] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default"
           title={previewing ? undefined : 'Page settings: title, address, SEO'}
           aria-label={`Page settings: ${pageTitle || pageSlug}`}
         >
@@ -225,87 +202,50 @@ export default function EditorToolbar({
         </button>
       </div>
 
-      {/* Right — Edit | Preview, device switcher, [zoom, history, Outline,
-          Settings panel], ⋯ More, ? Help, Publish. Preview hides the bracketed
-          editing tools but keeps their room, with "Close preview" in it, so
-          the Edit | Preview toggle never moves under the pointer. */}
-      <div className="flex items-center gap-1.5 xl:gap-2.5 shrink-0 text-[color:hsl(var(--editor-chrome-muted))]">
-        {onModeChange && <ModeToggle mode={mode} onChange={onModeChange} />}
+      {/* Right — device switcher, Edit | Preview, the fixed Close-preview
+          slot, ⋯ More, Publish. The slot is reserved in Edit too, so adding
+          Close preview never moves the mode toggle under the pointer. */}
+      <div className="flex items-center gap-1.5 xl:gap-2.5 shrink-0 justify-self-end text-[color:hsl(var(--editor-chrome-muted))]">
         <BuilderBreakpointSelector
           value={viewport === 'mobile' ? 'mobile' : previewDevice}
           onChange={onBreakpointChange}
           mode={mode}
           unseen={mobileUnseen ? ['mobile'] : []}
         />
+        {onModeChange && <ModeToggle mode={mode} onChange={onModeChange} />}
 
-        <div className="relative flex items-center">
-        <div className={`flex items-center gap-1.5 xl:gap-2.5 ${previewing ? 'invisible' : ''}`}>
-        <div className="w-px h-6 bg-white/10 mx-0.5 xl:mx-1" />
-        {/* Zoom readout slot: fixed width so showing it doesn't shift the bar. */}
-        {onZoomFull && (
-          <div className="w-14 flex justify-center">
-            {canvasScale < 0.995 && <ZoomMenu scale={canvasScale} onFull={onZoomFull} />}
-          </div>
-        )}
-        <BuilderHistoryControls size="chrome" onUndo={onUndo} onRedo={onRedo} canUndo={canUndo} canRedo={canRedo} />
-
-        <button
-          onClick={onToggleLayersPanel}
-          className={`${chromeIcon} ${showLayersPanel ? 'text-white bg-[color:hsl(var(--editor-chrome-active))]' : ''}`}
-          title="Outline: every section and block on this page"
-          aria-label="Outline"
-          aria-pressed={showLayersPanel}
-        >
-          <ListTree className="w-[18px] h-[18px]" />
-        </button>
-
-        {/* The inspector could be closed but never reopened from here (X6). */}
-        {onToggleInspector && (
-          <button
-            onClick={onToggleInspector}
-            className={`${chromeIcon} ${showInspector ? 'text-white bg-[color:hsl(var(--editor-chrome-active))]' : ''}`}
-            title={showInspector ? 'Hide settings panel' : 'Show settings panel'}
-            aria-label="Settings panel"
-            aria-pressed={!!showInspector}
-          >
-            <PanelRight className="w-[18px] h-[18px]" />
-          </button>
-        )}
-        </div>
-        {previewing && (
-          <button
-            type="button"
-            onClick={() => onModeChange?.('edit')}
-            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 h-10 px-3.5 rounded-[8px] text-[13px] font-semibold text-white border border-white/25 hover:bg-[color:hsl(var(--editor-chrome-raised))] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
-            title="Back to editing (Esc)"
-          >
-            <X className="w-4 h-4" aria-hidden="true" /> Close preview
-          </button>
-        )}
+        <div className="relative w-[136px] h-11 shrink-0">
+          {previewing && (
+            <button
+              type="button"
+              onClick={() => onModeChange?.('edit')}
+              className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 h-11 px-3.5 rounded-[8px] text-[13px] font-semibold text-white border border-white/25 hover:bg-[color:hsl(var(--editor-chrome-raised))] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
+              title="Back to editing (Esc)"
+            >
+              <X className="w-4 h-4" aria-hidden="true" /> Close preview
+            </button>
+          )}
         </div>
 
         <MoreMenu
           items={[
+            { label: 'Outline', Icon: ListTree, onSelect: onToggleLayersPanel, pressed: !!showLayersPanel, disabled: previewing, title: 'Outline: every section and block on this page' },
+            ...(onToggleInspector ? [{ label: 'Settings panel', Icon: PanelRight, onSelect: onToggleInspector, pressed: !!showInspector, disabled: previewing, title: showInspector ? 'Hide settings panel' : 'Show settings panel' }] : []),
+            ...(onZoomFull && canvasScale < 0.995 ? [{ label: 'View at 100 % (hide panels)', Icon: ZoomIn, onSelect: onZoomFull, title: 'The page is scaled to fit beside the open panels' }] : []),
+            { separator: true },
+            { label: 'Keyboard shortcuts', Icon: CircleHelp, onSelect: onShowKeyboardHelp, title: 'Keyboard shortcuts (?)' },
             { label: 'Version history', Icon: History, onSelect: onShowVersionHistory },
             { label: templateSaving ? 'Saving template…' : 'Save as template', Icon: Copy, onSelect: onSaveTemplate, disabled: templateSaving },
             // Only once there is a live page to open (on a draft it was a 404).
             ...(hasPublishedSnapshot && isPublished ? [{ label: 'View live page', Icon: ExternalLink, onSelect: () => window.open(pageSlug === 'home' ? '/' : `/${pageSlug}`, '_blank') }] : []),
           ]}
         />
-        <button
-          onClick={onShowKeyboardHelp}
-          className={chromeIcon}
-          title="Keyboard shortcuts (?)"
-          aria-label="Keyboard shortcuts"
-        >
-          <CircleHelp className="w-[18px] h-[18px]" />
-        </button>
 
         {/* Publish — solid primary (the text + dot treatment was too quiet) */}
         <button
           onClick={onPublish}
           disabled={publishSaving}
-          className="ml-1 inline-flex items-center justify-center h-10 min-w-[88px] px-4 rounded-[8px] bg-primary text-primary-foreground text-[13px] font-semibold shadow-sm hover:bg-primary-hover transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[color:hsl(var(--editor-chrome))] whitespace-nowrap"
+          className="ml-1 inline-flex items-center justify-center h-11 min-w-[88px] px-4 rounded-[8px] bg-primary text-primary-foreground text-[13px] font-semibold shadow-sm hover:bg-primary-hover transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[color:hsl(var(--editor-chrome))] whitespace-nowrap"
           title={status.changes ? 'Publish your changes to the public site' : 'Publish this page to the public site'}
         >
           {status.changes && !publishSaving && <span className="w-2 h-2 rounded-full bg-white mr-2" aria-hidden="true" />}

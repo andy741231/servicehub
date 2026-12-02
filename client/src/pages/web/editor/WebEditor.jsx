@@ -24,7 +24,6 @@ import SiteSections, { mobilePlacements, isMobileAuto, MOBILE_GRID_COLUMNS } fro
 import { SiteHeader, SiteFooter } from '../../../site/SiteChrome';
 import FluidSection from './fluid/FluidSection.jsx';
 import SectionGap from './fluid/SectionGap.jsx';
-import SectionRail, { RAIL_WIDTH } from './fluid/SectionRail.jsx';
 import { copyBlocks, copyStyle as copyBlockStyle, pasteBlocks, BlockClipboardContext } from './blockClipboard';
 import { isTypingTarget, isTextEntryTarget } from './editorUtils';
 import { blockTypeLabel } from './BlockSettingsPanel';
@@ -206,12 +205,7 @@ export default function WebEditor() {
   // Pointer position over the canvas, for the one-pill-per-gap "Add Section"
   // affordance (SectionGap) and for Ctrl+V's target section.
   const [hoveredSectionIndex, setHoveredSectionIndex] = useState(null);
-  // Hover from the section rail, kept apart from canvas hover: moving from a
-  // section onto its own rail bar fired "rail: on" then "canvas: off", and
-  // the late canvas event cleared the rail's hover.
-  const [railHoverIndex, setRailHoverIndex] = useState(null);
-  const onRailHover = useCallback((i, on) => setRailHoverIndex((cur) => (on ? i : cur === i ? null : cur)), []);
-  const isSectionHovered = (i) => hoveredSectionIndex === i || railHoverIndex === i;
+  const isSectionHovered = (i) => hoveredSectionIndex === i;
   const [hoveredGap, setHoveredGap] = useState(null);
   const onSectionHover = useCallback((i, on) => setHoveredSectionIndex((cur) => (on ? i : cur === i ? null : cur)), []);
   const onGapHover = useCallback((g, on) => setHoveredGap((cur) => (on ? g : cur === g ? null : cur)), []);
@@ -487,18 +481,25 @@ export default function WebEditor() {
   // plan 5.1). Controls on the canvas live in the (scaled) iframe: map their
   // box into the editor window. No control → the section's top-left.
   const closeBlockPicker = useCallback(() => setBlockPaletteTarget(null), []);
-  const openBlockPicker = (sIdx, from) => {
-    let rect = null;
+  const toWindowRect = (r) => {
     const iframe = canvasIframe();
-    const toWindow = (r) => {
-      const f = iframe.getBoundingClientRect();
-      const k = Number(iframe.dataset.canvasScale) || 1;
-      return { left: f.left + r.left * k, top: f.top + r.top * k, right: f.left + r.right * k, bottom: f.top + r.bottom * k };
-    };
+    if (!iframe) return r;
+    const f = iframe.getBoundingClientRect();
+    const k = Number(iframe.dataset.canvasScale) || 1;
+    return { left: f.left + r.left * k, top: f.top + r.top * k, right: f.left + r.right * k, bottom: f.top + r.bottom * k };
+  };
+  // An element (in the editor window or in the canvas iframe) → a window rect.
+  const elementWindowRect = (from) => {
     if (from && typeof from.getBoundingClientRect === 'function') {
       const r = from.getBoundingClientRect();
-      rect = from.ownerDocument === document ? r : (iframe ? toWindow(r) : null);
-    } else if (from && typeof from.left === 'number') rect = from;
+      return from.ownerDocument === document ? r : (canvasIframe() ? toWindowRect(r) : null);
+    }
+    return from && typeof from.left === 'number' ? from : null;
+  };
+  const openBlockPicker = (sIdx, from) => {
+    let rect = elementWindowRect(from);
+    const iframe = canvasIframe();
+    const toWindow = toWindowRect;
     if (!rect && iframe && canvasDoc) {
       const el = canvasDoc.querySelector(`[data-section-index="${sIdx}"]`);
       if (el) { const r = toWindow(el.getBoundingClientRect()); rect = { left: r.left + 16, right: r.left + 16, top: Math.max(r.top, 60), bottom: Math.max(r.top, 60) + 8 }; }
@@ -1059,8 +1060,29 @@ export default function WebEditor() {
     } else if (natural) {
       // Freeform: beside the bottom row's blocks if there's room, else on a
       // new row; a drop centres it under the pointer when that spot is free.
-      newBlock = createBlock(type, { fluid: naturalSlot(placedAll, natural, rows, gridColumns, row != null ? { row, col } : null) });
-      newBlocks = [...blocks, newBlock];
+      const slot = naturalSlot(placedAll, natural, rows, gridColumns, row != null ? { row, col } : null);
+      if (row != null && slot.rowStart !== row) {
+        // Dropped on an occupied spot: insert at the drop row (below the
+        // block it lands in — blocks aren't split) and push the blocks below
+        // down, as a full-width insert does.
+        const at = blocks.reduce((r, b) => {
+          const fl = b.fluid || {};
+          return (fl.rowStart < r && fl.rowEnd > r) ? Math.max(r, fl.rowEnd) : r;
+        }, row);
+        const w = slot.colEnd - slot.colStart;
+        const c = Math.max(1, Math.min(gridColumns + 1 - w, (col ?? 0) + 1 - Math.floor(w / 2)));
+        newBlock = createBlock(type, { fluid: { colStart: c, colEnd: c + w, rowStart: at, rowEnd: at + rows, zIndex: 0 } });
+        newBlocks = [
+          ...blocks.map((b) => {
+            const fl = b.fluid || {};
+            return fl.rowStart >= at ? { ...b, fluid: { ...fl, rowStart: fl.rowStart + rows, rowEnd: fl.rowEnd + rows } } : b;
+          }),
+          newBlock,
+        ];
+      } else {
+        newBlock = createBlock(type, { fluid: slot });
+        newBlocks = [...blocks, newBlock];
+      }
     } else if (row == null) {
       newBlock = createBlock(type, { fluid: autoStackFluid(blocks, gridColumns, rows) });
       newBlocks = [...blocks, newBlock];
@@ -1285,6 +1307,27 @@ export default function WebEditor() {
   // Gap g is the boundary below section g (-1: above the first). One pill per
   // gap, so a selected section next to a hovered one can't show two.
   const sectionHasSelectedBlock = (i) => (sections[i]?.blocks || []).some((b) => selectedBlockIds.has(b.id));
+  // Section controls (SectionControls) show on the section under the pointer;
+  // with the pointer off the page, on the selected section (Squarespace).
+  // Not in the section whose block is being edited: the block's toolbar is
+  // the chrome there, and the two would sit on top of each other.
+  const controlsIndex = (() => {
+    const i = hoveredSectionIndex ?? selectedSectionIndex;
+    return i != null && !sectionHasSelectedBlock(i) ? i : null;
+  })();
+  const sectionControls = {
+    onAddBlock: (i, el) => openBlockPicker(i, el),
+    onOpenSettings: (i) => { selectSection(i); openSettings(`section:${i}`); },
+    onLayouts: (i, el) => { selectSection(i); setLayoutsFor({ sIdx: i, anchor: elementWindowRect(el) }); },
+    onMove: (i, dir) => { moveSection(i, dir); selectSection(i + dir); },
+    onDuplicate: (i) => { duplicateSection(i); selectSection(i + 1); },
+    onDelete: async (i) => { if (await confirmDeleteSection(i)) clearSelection(); },
+    onToggleHidden: (i) => updateSection(i, { fluidConfig: { ...(sections[i]?.fluidConfig || DEFAULT_SECTION.fluidConfig), hidden: !sections[i]?.fluidConfig?.hidden } }),
+    onRename: renameSection,
+    onSave: saveSection,
+    onPaste: (i) => clipboardActions.pasteIntoSection(i),
+    canPaste: !!blockClipboard?.length,
+  };
   const sectionWantsGaps = (i) => i >= 0 && i < sections.length
     && (isSectionHovered(i) || selectedSectionIndex === i) && !sectionHasSelectedBlock(i);
   const gapActive = (g) => !sectionHasSelectedBlock(g) && !sectionHasSelectedBlock(g + 1)
@@ -1648,17 +1691,13 @@ export default function WebEditor() {
           />
         )}
         <div className="flex-1 min-w-0 relative">
-          {/* Left gutter: the section rail (SectionRail) — section numbers, names
-              and the selected section's toolbar live here, off the canvas. */}
           {/* The desk (UX plan 2.1): in Edit the page sits on a neutral desk —
-              the rail gutter on the left, a hairline edge and soft shadow
-              around the page. Preview has no desk on Desktop: the page runs
+              a hairline edge and soft shadow around the page. Preview has no desk on Desktop: the page runs
               edge to edge, as visitors see it. */}
           <div
             data-editor-desk={previewing ? undefined : ''}
             className={`${deviceFrame ? 'py-8' : ''} ${previewing ? '' : 'min-h-[calc(100vh-52px)]'}`}
             style={{
-              paddingLeft: previewing ? 0 : RAIL_WIDTH,
               background: (!previewing || deviceFrame) ? 'hsl(var(--editor-desk))' : 'hsl(var(--editor-canvas))',
             }}
           >
@@ -1667,7 +1706,7 @@ export default function WebEditor() {
             <div style={!previewing && !deviceFrame ? { boxShadow: '-1px 0 0 hsl(var(--editor-desk-edge)), -6px 0 16px -8px rgba(15,23,42,0.18)' } : undefined}>
             <CanvasFrame
               width={viewport === 'mobile' ? 375 : previewDevice === 'tablet' ? 768 : '100%'}
-              layoutWidth={deviceFrame || previewing ? undefined : windowWidth - RAIL_WIDTH}
+              layoutWidth={deviceFrame || previewing ? undefined : windowWidth}
               minHeight="calc(100vh - 52px)"
               viewportHeight={previewing ? (deviceFrame ? 'calc(100vh - 52px - 64px)' : 'calc(100vh - 52px)') : undefined}
               onDocument={setCanvasDoc}
@@ -1769,6 +1808,8 @@ export default function WebEditor() {
                   onMoveSectionUp={(i) => moveSection(i, -1)}
                   onMoveSectionDown={(i) => moveSection(i, 1)}
                   hovered={isSectionHovered(sIdx)}
+                  controlsVisible={controlsIndex === sIdx}
+                  controls={sectionControls}
                   targeted={blockPaletteTarget != null && (blockPaletteTarget.sectionIndex ?? sections.length - 1) === sIdx}
                   onHoverChange={onSectionHover}
                   onAddNestedBlock={(sIdx, bIdx, colIndex, type) => addNestedBlock(sIdx, bIdx, colIndex, type)}
@@ -1810,29 +1851,6 @@ export default function WebEditor() {
             </CanvasFrame>
             </div>
           </div>
-          {!previewing && canvasDoc && (
-            <SectionRail
-              canvasDoc={canvasDoc}
-              sections={sections}
-              selectedSectionIndex={selectedSectionIndex}
-              hoveredSectionIndex={hoveredSectionIndex}
-              blockSelectedIn={sectionHasSelectedBlock}
-              onSelect={(i) => selectSection(i)}
-              onHover={onRailHover}
-              onOpenSettings={(i) => { selectSection(i); openSettings(`section:${i}`); }}
-              onLayouts={(i, rect) => { selectSection(i); setLayoutsFor({ sIdx: i, anchor: rect }); }}
-              onAddBlock={(i, rect) => openBlockPicker(i, rect)}
-              onMove={(i, dir) => { moveSection(i, dir); selectSection(i + dir); }}
-              onDuplicate={(i) => { duplicateSection(i); selectSection(i + 1); }}
-              onDelete={async (i) => { if (await confirmDeleteSection(i)) clearSelection(); }}
-              onToggleHidden={(i) => updateSection(i, { fluidConfig: { ...(sections[i]?.fluidConfig || DEFAULT_SECTION.fluidConfig), hidden: !sections[i]?.fluidConfig?.hidden } })}
-              onRename={renameSection}
-              onSave={saveSection}
-              onPaste={(i) => clipboardActions.pasteIntoSection(i)}
-              canPaste={!!blockClipboard?.length}
-              layoutKey={`${viewport}|${previewDevice}|${dockedInspector}|${showLayersPanel}|${blockPaletteTarget ? 1 : 0}|${windowWidth}`}
-            />
-          )}
         </div>
         {/* Inspector — settings for the selected block or section */}
         {/* Settings: docked on the right (pinned), or a popover beside the

@@ -3,9 +3,10 @@
  *
  *  Block selected   → Content (non-inline settings) · Design (block.style) ·
  *                     Layout (grid position for the current device)
- *  Section selected → tabs: Section (background · spacing · content width,
- *                     then collapsible Design / Advanced) · Page (title; the
- *                     address is changed on the Pages screen)
+ *  Section selected → tabs: Design (width · height · spacing · grid) ·
+ *                     Background (colour / image / video) · Colors (theme)
+ *  Nothing selected → the Page (title; the address is changed on the Pages
+ *                     screen)
  *
  * Text, images and button labels are still edited directly on the canvas;
  * this panel holds everything that has no on-canvas affordance.
@@ -577,25 +578,47 @@ function ThemePicker({ value, tokens, onChange, overridden, onClearOverride }) {
   );
 }
 
-function SectionSettings({ section, onUpdate, standardWidth, tokens }) {
+// Section settings in three tabs, as Squarespace's Edit Section: Design
+// (size, spacing, grid), Background (colour / image / video) and Colors (the
+// section's colour theme).
+const SECTION_TABS = [['design', 'Design'], ['background', 'Background'], ['colors', 'Colors']];
+
+function SectionSettings({ section, onUpdate, standardWidth, tokens, underlineTab, header = null }) {
   const cfg = section.fluidConfig || {};
   const setCfg = (patch) => onUpdate({ fluidConfig: { ...cfg, ...patch } });
   const initialTab = cfg.backgroundVideo ? 'video' : cfg.backgroundImage ? 'image' : 'color';
   const [bgTab, setBgTab] = useState(initialTab);
-  useEffect(() => { setBgTab(initialTab); }, [section.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [tab, setTab] = useState('design');
+  useEffect(() => { setBgTab(initialTab); setTab('design'); }, [section.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const overlay = overlayPercent(cfg.backgroundOverlay);
   return (
     <div>
-      <div className="pb-4 space-y-3">
-        {tokens && (
-          <ThemePicker
-            value={cfg.theme}
-            tokens={tokens}
-            onChange={(theme) => setCfg({ theme })}
-            overridden={!!cfg.theme && !!section.backgroundColor}
-            onClearOverride={() => onUpdate({ backgroundColor: null })}
-          />
-        )}
+      <div className="flex items-stretch border-b border-border px-2" role="tablist" aria-label="Section settings">
+        {SECTION_TABS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={underlineTab(tab === id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="p-4" role="tabpanel" aria-label={SECTION_TABS.find(([id]) => id === tab)[1]}>
+      {header}
+      {tab === 'colors' && (
+        <div className="space-y-3">
+          {tokens && (
+            <ThemePicker
+              value={cfg.theme}
+              tokens={tokens}
+              onChange={(theme) => setCfg({ theme })}
+              overridden={!!cfg.theme && !!section.backgroundColor}
+              onClearOverride={() => onUpdate({ backgroundColor: null })}
+            />
+          )}
+          <p className="text-xs text-subtle">A theme sets the section's background, text, heading and button colours from the site palette. A colour picked on the Background tab overrides its background.</p>
+        </div>
+      )}
+
+      {tab === 'background' && (
+      <div className="space-y-3">
         <Segmented label="Background" value={bgTab} options={[['color', 'Color'], ['image', 'Image'], ['video', 'Video']]} onChange={setBgTab} />
         {bgTab === 'color' && (
           <ColorField label="Color" value={section.backgroundColor || undefined} onCommit={(v) => onUpdate({ backgroundColor: v || null })} />
@@ -614,7 +637,10 @@ function SectionSettings({ section, onUpdate, standardWidth, tokens }) {
           </>
         )}
       </div>
+      )}
 
+      {tab === 'design' && (
+      <>
       <div className="pb-4 space-y-3">
         <SectionWidthField cfg={cfg} standardWidth={standardWidth} onChange={setCfg} />
         {/* Height presets + vertical alignment (Squarespace comparison
@@ -718,6 +744,9 @@ function SectionSettings({ section, onUpdate, standardWidth, tokens }) {
           </label>
         </div>
       </Group>
+      </>
+      )}
+      </div>
     </div>
   );
 }
@@ -815,7 +844,7 @@ export default function EditorInspector({
         <Breadcrumb crumbs={[{ key: 'page', label: 'Page' }]} onClose={onClose} pin={pin} />
         <div className="p-4 space-y-5">
           <PageSettings page={page} onUpdatePageMeta={onUpdatePageMeta} />
-          <p className="text-xs text-subtle border-t border-border pt-4">Click a block on the page for its content, design and position. Click a section's number in the rail on the left for its background, width and spacing.</p>
+          <p className="text-xs text-subtle border-t border-border pt-4">Click a block on the page for its content, design and position. Point at a section and click Edit section for its design, background and colors.</p>
         </div>
       </aside>
     );
@@ -893,15 +922,21 @@ export default function EditorInspector({
           </div>
         </>
       ) : (
-        <div className="p-4">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <p className="text-xs text-muted">{(selection.section.blocks || []).length} block{(selection.section.blocks || []).length === 1 ? '' : 's'}{selection.section.fluidConfig?.hidden ? ' · hidden on the site' : ''}</p>
-            {onRenameSection && (
-              <button type="button" onClick={() => onRenameSection(selection.sIdx)} className="text-xs font-medium text-primary hover:underline">Rename</button>
-            )}
-          </div>
-          <SectionSettings section={selection.section} onUpdate={(u) => onUpdateSection(selection.sIdx, u)} standardWidth={resolveSiteTokens({ tokens: siteTokens }).layout.standardWidth} tokens={resolveSiteTokens({ tokens: siteTokens })} />
-        </div>
+        <SectionSettings
+          section={selection.section}
+          onUpdate={(u) => onUpdateSection(selection.sIdx, u)}
+          standardWidth={resolveSiteTokens({ tokens: siteTokens }).layout.standardWidth}
+          tokens={resolveSiteTokens({ tokens: siteTokens })}
+          underlineTab={underlineTab}
+          header={(
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <p className="text-xs text-muted">{(selection.section.blocks || []).length} block{(selection.section.blocks || []).length === 1 ? '' : 's'}{selection.section.fluidConfig?.hidden ? ' · hidden on the site' : ''}</p>
+              {onRenameSection && (
+                <button type="button" onClick={() => onRenameSection(selection.sIdx)} className="text-xs font-medium text-primary hover:underline">Rename</button>
+              )}
+            </div>
+          )}
+        />
       )}
     </aside>
     </PresetsContext.Provider>

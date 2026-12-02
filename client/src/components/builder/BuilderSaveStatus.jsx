@@ -24,7 +24,7 @@ export default function BuilderSaveStatus({ status = 'idle', compact = false, la
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded text-xs font-medium text-danger hover:bg-danger/10 transition-colors"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 ml-1 px-2 rounded text-xs font-medium text-danger hover:bg-danger/10 transition-colors"
           aria-label="Retry save"
         >
           <RotateCw className="h-3 w-3" /> Retry

@@ -140,6 +140,20 @@ export function comparable(sections) {
 // ── Editor page helpers ───────────────────────────────────────────────────
 export const canvas = (page) => page.frameLocator('iframe[title="Page canvas"]');
 
+/** Open the editor top bar's More menu (and prove it opened). */
+export async function openEditorMoreMenu(page) {
+  await page.getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu', { name: 'More actions' });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Choose an item from the editor top bar's More menu. */
+export async function clickEditorMoreMenuItem(page, name, options = {}) {
+  const menu = await openEditorMoreMenu(page);
+  await menu.getByRole('menuitem', { name, exact: true, ...options }).click();
+}
+
 export async function openEditor(page, slug) {
   await page.goto(`/hub-admin/web/editor/${slug}`);
   await canvas(page).locator('.public-site.site-editor').waitFor();
@@ -159,8 +173,11 @@ export const inspectorTitle = async (page) => {
   return texts[texts.length - 1] ?? null;
 };
 
-/** The selected section's toolbar — in the section rail, left of the canvas (editor window). */
-export const sectionTools = (page) => page.getByRole('toolbar', { name: 'Section tools' });
+/**
+ * The section controls ("+ Add block", "Edit section", …) — on the section
+ * under the pointer, else on the selected section (in the canvas).
+ */
+export const sectionTools = (page) => canvas(page).getByRole('toolbar', { name: 'Section tools' });
 
 /** Select a block by clicking near its bottom-right corner (clear of text and handles). */
 export async function selectBlock(page, label) {
@@ -173,15 +190,24 @@ export async function selectBlock(page, label) {
 }
 
 /**
- * Select a section, so its toolbars show. Hover only previews a section
- * (outline + name), so tests select it — by keyboard (sections are focusable
- * and Enter selects them), which works even when blocks cover every pixel.
+ * Select a section — by keyboard (sections are focusable and Enter selects
+ * them), which works even when blocks cover every pixel — and point at it,
+ * so its controls show there (they follow the pointer from section to
+ * section).
  */
 export async function selectSection(page, s) {
   await s.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await s.focus();
   await s.press('Enter');
   await expect(s).toHaveAttribute('aria-current', 'true');
+  await hoverSection(page, s);
+}
+
+/** Point at a section (its left edge, half-way down), showing its controls. */
+export async function hoverSection(page, s) {
+  const box = await s.boundingBox();
+  await page.mouse.move(box.x + 6, box.y + Math.min(box.height / 2, 120));
+  await expect(s.getByRole('toolbar', { name: 'Section tools' })).toBeVisible();
 }
 
 /**

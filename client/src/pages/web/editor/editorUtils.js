@@ -22,35 +22,35 @@ export const CHROME_CATEGORY = 'Header & footer';
 export const BLOCK_TYPES = [
   { id: 'text',         name: 'Text',         category: 'Text & buttons', rows: 3, naturalCols: 14, description: 'Paragraphs, headings and lists', keywords: 'paragraph copy body rich' },
   { id: 'button',       name: 'Button',       category: 'Text & buttons', rows: 1, naturalCols: 6, description: 'A call-to-action button', keywords: 'cta link action donate give' },
-  { id: 'quote',        name: 'Quote',        category: 'Text & buttons', rows: 3, description: 'Large pull quote', keywords: 'testimonial citation' },
+  { id: 'quote',        name: 'Quote',        category: 'Text & buttons', rows: 3, naturalCols: 14, description: 'Large pull quote', keywords: 'testimonial citation' },
   { id: 'divider',      name: 'Divider',      category: 'Text & buttons', rows: 1, naturalCols: 8, description: 'A line between blocks', keywords: 'separator rule line hr dots' },
   { id: 'shape',        name: 'Shape',        category: 'Text & buttons', rows: 3, naturalCols: 4, description: 'A coloured shape — circle, pill, blob…', keywords: 'shape circle rectangle triangle blob decoration graphic' },
   { id: 'marquee',      name: 'Scrolling text', category: 'Text & buttons', rows: 1, description: 'A line of text that scrolls across', keywords: 'marquee ticker scroll banner moving text' },
-  { id: 'spacer',       name: 'Spacer',       category: 'Text & buttons', rows: 1, description: 'Empty vertical space', keywords: 'space gap blank whitespace padding' },
-  { id: 'hero',         name: 'Hero', category: 'Heroes & banners', rows: 6, description: 'Large headline with a subtitle', keywords: 'banner header title welcome' },
+  { id: 'spacer',       name: 'Spacer',       category: 'Text & buttons', rows: 1, naturalCols: 8, description: 'Empty vertical space', keywords: 'space gap blank whitespace padding' },
+  { id: 'hero',         name: 'Hero', category: 'Heroes & banners', rows: 6, naturalCols: 16, description: 'Large headline with a subtitle', keywords: 'banner header title welcome' },
   { id: 'parallax-hero', name: 'Parallax hero', category: 'Heroes & banners', rows: 7, sectionWidth: 'full', description: 'Layered full-width hero with depth', keywords: 'hero parallax banner layers scroll mouse full bleed' },
-  { id: 'intro',        name: 'Introduction', category: 'Heroes & banners', rows: 5, description: 'Colored band with a title and button', keywords: 'call to action cta button' },
-  { id: 'split-banner', name: 'Service times', category: 'Heroes & banners', rows: 5, description: 'Callout with a list of times', keywords: 'split banner sunday schedule worship' },
+  { id: 'intro',        name: 'Introduction', category: 'Heroes & banners', rows: 5, naturalCols: 16, description: 'Colored band with a title and button', keywords: 'call to action cta button' },
+  { id: 'split-banner', name: 'Service times', category: 'Heroes & banners', rows: 5, naturalCols: 16, description: 'Callout with a list of times', keywords: 'split banner sunday schedule worship' },
   { id: 'image',        name: 'Image',        category: 'Media', rows: 5, naturalCols: 8, description: 'A photo that fills its space', keywords: 'photo picture banner full width logo poster' },
   { id: 'gallery',      name: 'Gallery',      category: 'Media', rows: 6, description: 'Grid of images with captions', keywords: 'photos images pictures logos' },
   { id: 'carousel',     name: 'Slideshow',    category: 'Media', rows: 7, sectionWidth: 'full', description: 'Photos one at a time, with arrows', keywords: 'carousel slider slides rotating banner' },
-  { id: 'video',        name: 'Video',        category: 'Media', rows: 7, description: 'YouTube or Vimeo video', keywords: 'youtube vimeo sermon' },
-  { id: 'audio',        name: 'Audio',        category: 'Media', rows: 2, description: 'Sermon recording or podcast player', keywords: 'sermon podcast mp3 sound recording listen' },
-  { id: 'features',     name: 'Features',     category: 'Cards & lists', rows: 7, description: 'Cards with an icon or number', keywords: 'cards grid services ministries' },
-  { id: 'feature-cards', name: 'Feature cards', category: 'Cards & lists', rows: 7, description: 'Content, hover-reveal or icon cards', keywords: 'cards grid hover icon overlay features codrops' },
-  { id: 'highlights',   name: 'Highlights',   category: 'Cards & lists', rows: 7, description: 'Image cards with a button', keywords: 'cards images programs' },
-  { id: 'testimonials', name: 'Testimonials', category: 'Cards & lists', rows: 5, description: 'What people say', keywords: 'quotes reviews stories' },
-  { id: 'trust-bar',    name: 'Trust bar',    category: 'Cards & lists', rows: 2, description: 'Short numbered proof points', keywords: 'stats numbers points' },
-  { id: 'accordion',    name: 'Accordion',    category: 'Cards & lists', rows: 5, description: 'Questions that open to show answers', keywords: 'faq questions answers collapse expand toggle' },
-  { id: 'events',       name: 'Events',       category: 'Cards & lists', rows: 6, description: 'Upcoming events list', keywords: 'calendar dates' },
-  { id: 'table',        name: 'Table', category: 'Cards & lists', rows: 5, description: 'Rows, columns, merges and rich cells', keywords: 'table data grid schedule comparison matrix rows columns nested' },
-  { id: 'form',         name: 'Form',         category: 'Forms & maps', rows: 7, description: 'A form from the Forms app', keywords: 'signup sign up rsvp register prayer request survey' },
-  { id: 'contact',      name: 'Contact',      category: 'Forms & maps', rows: 6, description: 'Email, phone, address and a form', keywords: 'email phone address form' },
-  { id: 'newsletter',   name: 'Newsletter',   category: 'Forms & maps', rows: 4, description: 'Email sign-up (placeholder — not connected yet)', keywords: 'newsletter email signup subscribe mailing list' },
+  { id: 'video',        name: 'Video',        category: 'Media', rows: 7, naturalCols: 12, description: 'YouTube or Vimeo video', keywords: 'youtube vimeo sermon' },
+  { id: 'audio',        name: 'Audio',        category: 'Media', rows: 2, naturalCols: 10, description: 'Sermon recording or podcast player', keywords: 'sermon podcast mp3 sound recording listen' },
+  { id: 'features',     name: 'Features',     category: 'Cards & lists', rows: 7, naturalCols: 18, description: 'Cards with an icon or number', keywords: 'cards grid services ministries' },
+  { id: 'feature-cards', name: 'Feature cards', category: 'Cards & lists', rows: 7, naturalCols: 18, description: 'Content, hover-reveal or icon cards', keywords: 'cards grid hover icon overlay features codrops' },
+  { id: 'highlights',   name: 'Highlights',   category: 'Cards & lists', rows: 7, naturalCols: 18, description: 'Image cards with a button', keywords: 'cards images programs' },
+  { id: 'testimonials', name: 'Testimonials', category: 'Cards & lists', rows: 5, naturalCols: 14, description: 'What people say', keywords: 'quotes reviews stories' },
+  { id: 'trust-bar',    name: 'Trust bar',    category: 'Cards & lists', rows: 2, naturalCols: 16, description: 'Short numbered proof points', keywords: 'stats numbers points' },
+  { id: 'accordion',    name: 'Accordion',    category: 'Cards & lists', rows: 5, naturalCols: 14, description: 'Questions that open to show answers', keywords: 'faq questions answers collapse expand toggle' },
+  { id: 'events',       name: 'Events',       category: 'Cards & lists', rows: 6, naturalCols: 14, description: 'Upcoming events list', keywords: 'calendar dates' },
+  { id: 'table',        name: 'Table', category: 'Cards & lists', rows: 5, naturalCols: 16, description: 'Rows, columns, merges and rich cells', keywords: 'table data grid schedule comparison matrix rows columns nested' },
+  { id: 'form',         name: 'Form',         category: 'Forms & maps', rows: 7, naturalCols: 12, description: 'A form from the Forms app', keywords: 'signup sign up rsvp register prayer request survey' },
+  { id: 'contact',      name: 'Contact',      category: 'Forms & maps', rows: 6, naturalCols: 14, description: 'Email, phone, address and a form', keywords: 'email phone address form' },
+  { id: 'newsletter',   name: 'Newsletter',   category: 'Forms & maps', rows: 4, naturalCols: 10, description: 'Email sign-up (placeholder — not connected yet)', keywords: 'newsletter email signup subscribe mailing list' },
   { id: 'search',       name: 'Search',       category: 'Forms & maps', rows: 1, naturalCols: 10, description: 'Search box for the site\'s pages', keywords: 'search find site lookup' },
-  { id: 'map',          name: 'Map',          category: 'Forms & maps', rows: 5, description: 'Location with an embedded map', keywords: 'address directions location' },
-  { id: 'embed',        name: 'Code',         category: 'Embed & social', rows: 5, description: 'Embed HTML or a widget', keywords: 'embed html iframe widget code script playlist' },
-  { id: 'embed-url',    name: 'Embed',        category: 'Embed & social', rows: 5, description: 'Paste a YouTube, Spotify, SoundCloud or Loom link', keywords: 'embed url link spotify soundcloud loom youtube vimeo player podcast' },
+  { id: 'map',          name: 'Map',          category: 'Forms & maps', rows: 5, naturalCols: 12, description: 'Location with an embedded map', keywords: 'address directions location' },
+  { id: 'embed',        name: 'Code',         category: 'Embed & social', rows: 5, naturalCols: 12, description: 'Embed HTML or a widget', keywords: 'embed html iframe widget code script playlist' },
+  { id: 'embed-url',    name: 'Embed',        category: 'Embed & social', rows: 5, naturalCols: 12, description: 'Paste a YouTube, Spotify, SoundCloud or Loom link', keywords: 'embed url link spotify soundcloud loom youtube vimeo player podcast' },
   { id: 'social',       name: 'Social links', category: 'Embed & social', rows: 1, naturalCols: 6, description: 'Icons linking to your social pages', keywords: 'facebook instagram youtube twitter x linkedin tiktok follow' },
   // Header & footer blocks — only offered on the Header & Footer editor
   // (chromeOnly keeps them out of the page block picker).
@@ -62,11 +62,11 @@ export const BLOCK_TYPES = [
 export const blockCatalogEntry = (type) => BLOCK_TYPES.find((b) => b.id === type);
 
 /**
- * Natural insert width (Squarespace comparison §10 P1-2, decided 2026-11-28):
- * small blocks — Text, Button, Image, Divider, Social links — go in at about
- * their content's width instead of the whole section. The catalog's
- * `naturalCols` is on the 24-column grid and scaled for other grids.
- * null = the block fills the width (Hero, Features, Slideshow, …).
+ * Natural insert width (Squarespace comparison §10 P1-2): a new block goes
+ * in at about its content's width, not the whole section — every page block
+ * has one. The catalog's `naturalCols` is on the 24-column grid and scaled
+ * for other grids. null = the block fills the width (Parallax hero, Gallery,
+ * Slideshow, Scrolling text).
  */
 export function naturalCols(type, gridColumns = 24) {
   const n = blockCatalogEntry(type)?.naturalCols;

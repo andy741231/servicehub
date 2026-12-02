@@ -3,6 +3,7 @@ import { Plus, Smartphone, RotateCcw, EyeOff } from 'lucide-react';
 import { sectionLabel } from '../editorUtils.js';
 
 import FluidBlock from './FluidBlock.jsx';
+import SectionControls from './SectionControls.jsx';
 import { sectionColumns, restack, columnSpan } from './columnLayout.js';
 import {
   fluidGridMetrics, sectionBoxStyle, fluidSectionMinHeight, isMobileAuto, mobileAutoFlow,
@@ -51,7 +52,9 @@ export default function FluidSection({
   onSaveSection,
   onMoveSectionUp,
   onMoveSectionDown,
-  hovered = false, // the section itself is hovered (tracked by WebEditor)
+  hovered = false, // the pointer is over this section (tracked by WebEditor)
+  controlsVisible = false, // show this section's controls (hovered, else selected — WebEditor)
+  controls = null, // handlers for SectionControls (page sections)
   targeted = false, // the Add Block panel is adding to this section
   onHoverChange,
   onUpdateBlockContent,
@@ -255,18 +258,15 @@ export default function FluidSection({
     ? { ...flow.containerStyle, position: 'relative', isolation: 'isolate' }
     : { ...metrics.gridStyle, position: 'relative', isolation: 'isolate' };
 
-  // ── Chrome model (UX plan Phase 1): two levels, two places ──────────────
-  // Page sections have NO toolbars on the canvas any more: their controls,
-  // name and number live in the section rail left of the canvas
-  // (SectionRail.jsx), indigo and worded. The canvas only shows a section's
-  // extent: a 2px indigo outline when selected, a faint one when the section
-  // itself (rail, padding, empty grid — never a block inside it) is hovered,
-  // a dashed one while the Add Block panel targets it. Blocks keep their own
-  // teal chrome, so the two levels never share a colour, shape or spot.
-  // Header & Footer sections (`bare`) keep their in-canvas "Add Block" pill.
-  const blockHovered = hoveredBlockId != null;
+  // ── Chrome model (the Squarespace model) ───────────────────────────────
+  // The section under the pointer shows its controls on itself (top-left
+  // "+ Add block", top-right "Edit section" card — SectionControls) and a
+  // faint indigo outline; moving to another section moves them there. With
+  // the pointer off the page, the selected section keeps them. Selected: a
+  // solid outline; targeted by Add Block: dashed. Blocks keep their own teal
+  // chrome. Header & Footer sections (`bare`) keep their "Add Block" pill.
   const actionsVisible = selected && !hasSelectedBlock;
-  const previewVisible = hovered && !selected && !hasSelectedBlock;
+  const previewVisible = hovered && !selected;
   // visibility (not just opacity): hidden controls must also leave the Tab
   // order — keyboard users tabbed through invisible buttons before a
   // section's first block.
@@ -278,13 +278,10 @@ export default function FluidSection({
 
   const sectionAccessibleName = (label || sectionLabel(section, sectionIndex)) + (blocks.length > 0 ? `, ${blocks.length} block${blocks.length !== 1 ? 's' : ''}` : '');
 
-  // Hover isolation: the section counts as hovered only while the pointer is
-  // on the section itself, not on one of its blocks (pointing at a block used
-  // to bring up the section's "Add Section" pills).
+  // Hovered = the pointer is anywhere in the section, blocks included (as in
+  // Squarespace: pointing at a block still shows its section's controls).
   const [pointerIn, setPointerIn] = useState(false);
-  // Header & Footer bars (`bare`) are mostly blocks: there the pointer
-  // anywhere in the bar counts, or their Add Block pill would rarely show.
-  const selfHovered = pointerIn && (bare || !blockHovered);
+  const selfHovered = pointerIn;
   const hoverRef = useRef(onHoverChange);
   hoverRef.current = onHoverChange;
   useEffect(() => { hoverRef.current?.(sectionIndex, selfHovered); }, [selfHovered, sectionIndex]);
@@ -391,7 +388,7 @@ export default function FluidSection({
         // transparent drag overlays (z 100+) can't cover toolbars/panels that
         // overflow from a neighbouring section. The active section is raised
         // so its overflowing chrome stays on top.
-        zIndex: (selected || hasSelectedBlock) ? 6 : hovered ? 5 : 0,
+        zIndex: controlsVisible ? 7 : (selected || hasSelectedBlock) ? 6 : hovered ? 5 : 0,
       }}
       onMouseEnter={() => setPointerIn(true)}
       onMouseLeave={() => { setPointerIn(false); setHoveredBlockId(null); }}
@@ -416,10 +413,20 @@ export default function FluidSection({
       {/* "Add Section" pills are not here: WebEditor renders one per gap
           between sections (SectionGap), so two neighbours never stack two. */}
 
-      {/* Page sections have no toolbars here: name, settings and actions are
-          in the section rail (SectionRail.jsx). Header & Footer sections
-          (`bare`) ARE the chrome bar, so they keep one in-canvas control:
-          "Add Block". (Empty bare sections show the big centred button.) */}
+      {/* Page sections: their controls, on the section (SectionControls). */}
+      {!readOnly && !bare && controlsVisible && controls && (
+        <SectionControls
+          section={section}
+          index={sectionIndex}
+          isLast={isLastSection}
+          stepAside={dropRow != null}
+          {...controls}
+        />
+      )}
+
+      {/* Header & Footer sections (`bare`) ARE the chrome bar, so they keep
+          one in-canvas control: "Add Block". (Empty bare sections show the
+          big centred button.) */}
       {!readOnly && bare && blocks.length > 0 && (
         <div
           className="site-editor-chrome site-editor-ui absolute left-4 flex items-center gap-2 z-[2000] transition-opacity duration-100"

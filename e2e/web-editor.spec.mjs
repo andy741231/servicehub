@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api,
   FIXTURE_SECTIONS, comparable, diffPaths, canvas, sectionTools, openEditor, block, section,
-  selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
+  selectBlock, selectSection, hoverSection, inspectorTitle, nextSave, pickBlock,
 } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
@@ -336,7 +336,6 @@ test('preview hides the editor; exit saves and returns to Pages', async ({ page 
   // Same frame, public renderer, no editor layers (UX plan 2.3).
   await expect(canvas(page).locator('.public-site.site-preview')).toBeVisible();
   await expect(canvas(page).locator('.site-editor')).toHaveCount(0);
-  await expect(page.locator('[data-section-rail]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Close preview' }).click();
   await selectBlock(page, 'Hero');
   const h1 = block(page, 'Hero').locator('h1[contenteditable="true"]');
@@ -372,10 +371,8 @@ test('Add Section: one pill per gap, also with one neighbour selected and the ot
   const s2 = section(page, 2);
   const s3 = section(page, 3);
   await selectSection(page, s2);
-  // Hover section 3 itself — its bar in the section rail. (Pointing at a
-  // block inside it no longer counts as hovering the section: UX plan 1.5.)
-  const rail3 = page.locator('[data-section-rail]').getByRole('button', { name: /^Select Section 3/ });
-  await rail3.hover();
+  // Point at section 3.
+  await hoverSection(page, s3);
   // Selected s2 → gaps 0 and 1; hovered s3 → gaps 1 and 2. Gap 1 is shared: one pill.
   await expect.poll(() => shownGaps(page)).toEqual([0, 1, 2]);
   const gaps = await gapState(page);
@@ -394,37 +391,36 @@ test('Add Section: one pill per gap, also with one neighbour selected and the ot
   // A selected block owns its section's edges: no pills there, even with
   // the neighbour hovered.
   await selectBlock(page, 'Trust bar');
-  await rail3.hover();
+  await hoverSection(page, s3);
   await expect.poll(() => shownGaps(page)).toEqual([2]);
-  // And pointing at a block shows no "Add Section" at all.
+  // Pointing at a block in section 3 counts as pointing at section 3.
+  await block(page, 'Features').scrollIntoViewIfNeeded();
   const fb = await block(page, 'Features').boundingBox();
   await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
-  await expect.poll(() => shownGaps(page)).toEqual([]);
+  await expect.poll(() => shownGaps(page)).toEqual([2]);
   expect(await saved()).toEqual(comparable(FIXTURE_SECTIONS)); // nothing changed
 });
 
-test('sections and blocks: separate looks and places (rail vs canvas), hover previews only its own level', async ({ page }) => {
-  // UX plan Phase 1. Sections: indigo, controls in the rail left of the canvas.
-  // Blocks: teal, controls on the block. Hovering a block previews the block
-  // only — no section chrome, no "Add Section".
+test('sections and blocks: section controls follow the pointer; a block keeps its own chrome', async ({ page }) => {
+  // The Squarespace model. Sections: indigo, their controls on the section
+  // under the pointer. Blocks: teal, controls on the block.
   await openEditor(page, fixture.slug);
   const c = canvas(page);
   const s2 = section(page, 2);
   const tbBlock = block(page, 'Trust bar');
   await s2.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const rail = page.locator('[data-section-rail]');
-  await expect(rail.getByRole('button', { name: /^Select Section \d/ })).toHaveCount(FIXTURE_SECTIONS.length);
+  await page.mouse.move(5, 5); // off the page
   await expect(c.getByRole('toolbar')).toHaveCount(0); // nothing on the canvas at rest
 
-  // Over the block: a solid teal type tag, a thin outline; no section chrome.
+  // Over the block: a solid teal type tag, a thin outline — and its
+  // section's controls, as anywhere in the section.
   const tb = await tbBlock.boundingBox();
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
   const label = c.locator('[data-block-preview]');
   await expect(label).toHaveText(/trust bar/i);
   await expect.poll(() => outlineWidth(tbBlock)).toBe('1px');
-  const visibleGaps = () => c.locator('[data-section-gap] button').evaluateAll((els) => els.filter((e) => getComputedStyle(e.parentElement).visibility === 'visible').length);
-  expect(await visibleGaps()).toBe(0);
-  await expect(sectionTools(page)).toHaveCount(0);
+  await expect(sectionTools(page)).toHaveAttribute('data-toolbar-for', '1');
+  await expect(s2.getByRole('toolbar', { name: 'Section tools' })).toBeVisible();
 
   // Selected block: solid outline + its own toolbar (name menu, Section, Settings).
   await selectBlock(page, 'Trust bar');
@@ -433,6 +429,8 @@ test('sections and blocks: separate looks and places (rail vs canvas), hover pre
   await expect(bt.getByRole('button', { name: 'More block actions' })).toHaveText(/Trust bar/);
   await expect(label).toHaveCount(0);
   expect(await outlineWidth(tbBlock)).toBe('2px');
+  // The section being edited block-by-block hides its own controls.
+  await expect(sectionTools(page)).toHaveCount(0);
 
   // "Section" walks up: the section is selected — indigo outline, its
   // toolbar in the rail (worded), never over the block.
@@ -441,12 +439,17 @@ test('sections and blocks: separate looks and places (rail vs canvas), hover pre
   expect(await outlineWidth(s2)).toBe('2px');
   const tools = sectionTools(page);
   await expect(tools).toBeVisible();
-  await expect(tools).toContainText('Background & layout');
+  await expect(tools).toContainText('Edit section');
   await expect.poll(() => inspectorTitle(page)).toBe('Section 2');
-  // The rail's number selects too.
+  // Point at another section: its controls move there; Edit section selects
+  // it and opens its settings in three tabs.
   await page.keyboard.press('Escape');
-  await rail.getByRole('button', { name: /^Select Section 3/ }).click();
+  await hoverSection(page, section(page, 3));
+  await expect(tools).toHaveCount(1);
+  await expect(tools).toHaveAttribute('data-toolbar-for', '2');
+  await tools.getByRole('button', { name: 'Section settings' }).click();
   await expect(section(page, 3)).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('tablist', { name: 'Section settings' }).getByRole('tab')).toHaveText(['Design', 'Background', 'Colors']);
 });
 
 test('cut a block and paste it into another section; undo restores both steps', async ({ page }) => {
