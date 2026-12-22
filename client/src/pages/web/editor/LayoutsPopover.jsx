@@ -34,7 +34,7 @@ function Schematic({ blocks, placements, gridColumns }) {
   );
 }
 
-export default function LayoutsPopover({ section, sectionLabel, anchor, onApply, onClose, outsideDocs = [] }) {
+export default function LayoutsPopover({ section, sectionLabel, anchor, onApply, onClose, outsideDocs = [], topInset = 60, rightInset = 0 }) {
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
   const blocks = section?.blocks || [];
@@ -43,10 +43,10 @@ export default function LayoutsPopover({ section, sectionLabel, anchor, onApply,
 
   useLayoutEffect(() => {
     const w = 300; const vw = window.innerWidth; const vh = window.innerHeight;
-    const left = Math.min(Math.max(12, anchor?.left ?? 64), vw - w - 12);
-    const top = Math.min(Math.max(60, (anchor?.bottom ?? 60) + 8), vh - 200);
+    const left = Math.min(Math.max(12, anchor?.left ?? 64), vw - rightInset - w - 12);
+    const top = Math.min(Math.max(topInset, (anchor?.bottom ?? topInset) + 8), vh - 200);
     setPos({ left, top, maxHeight: vh - top - 12 });
-  }, [anchor?.left, anchor?.bottom]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [anchor?.left, anchor?.bottom, topInset, rightInset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const docs = [document, ...outsideDocs.filter(Boolean)];

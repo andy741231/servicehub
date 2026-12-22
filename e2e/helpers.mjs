@@ -47,10 +47,19 @@ export async function sessionToken() {
  * selection (Squarespace comparison P1-1); most suites were written for the
  * docked inspector, which stays a supported mode, so it's the default here.
  * Pass { dockInspector: false } to test the popover.
+ *
+ * They were also written for the classic layout, which stays available from the
+ * ⋯ menu, so that is what they open. Pass { layout: 'default' } for the layout
+ * the editor opens in by itself (web-editor-default-layout.spec.mjs).
  */
-export async function authenticate(context, { dockInspector = true } = {}) {
+export async function authenticate(context, { dockInspector = true, layout = 'classic' } = {}) {
   const { hostname } = new URL(BASE_URL);
   await context.addCookies([{ name: 'token', value: await sessionToken(), domain: hostname, path: '/' }]);
+  if (layout === 'classic') {
+    await context.addInitScript(() => {
+      try { if (!localStorage.getItem('webEditor.layout')) localStorage.setItem('webEditor.layout', 'classic'); } catch { /* ignore */ }
+    });
+  }
   if (dockInspector) {
     await context.addInitScript(() => {
       try { localStorage.setItem('webEditor.inspectorPinned', '1'); localStorage.setItem('webEditor.inspectorOpen', '1'); } catch { /* ignore */ }
@@ -225,3 +234,9 @@ export const nextSave = (page, slug) => page.waitForResponse(
   (r) => r.request().method() === 'PUT' && r.url().endsWith(`/api/web/${slug}`) && r.ok(),
   { timeout: 15000 },
 );
+
+/** Open a collapsed group in the settings panel (it stays open for the next block). */
+export async function openSettingsGroup(page, title) {
+  const head = page.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: new RegExp(`^${title}`) });
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+}

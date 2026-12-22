@@ -451,7 +451,7 @@ export default function FormsList() {
                 aria-pressed={statusFilter === id}
               >
                 {label}
-                <span className={`text-xs ${statusFilter === id ? 'text-primary-foreground/70' : 'text-subtle'}`}>{count}</span>
+                <span className={`text-xs ${statusFilter === id ? 'text-primary-foreground' : 'text-subtle'}`}>{count}</span>
               </button>
             ))}
           </div>
@@ -488,7 +488,7 @@ export default function FormsList() {
           <div className="inline-flex gap-0.5 bg-surface border border-border rounded-xl p-1" role="group" aria-label="View mode">
             <button
               onClick={() => setViewMode('grid')}
-              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${viewMode === 'grid' ? 'bg-text-base text-primary-foreground' : 'text-muted hover:bg-surface-raised'}`}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${viewMode === 'grid' ? 'bg-text-base text-inverse' : 'text-muted hover:bg-surface-raised'}`}
               aria-label="Grid view"
               aria-pressed={viewMode === 'grid'}
             >
@@ -496,7 +496,7 @@ export default function FormsList() {
             </button>
             <button
               onClick={() => setViewMode('list')}
-              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${viewMode === 'list' ? 'bg-text-base text-primary-foreground' : 'text-muted hover:bg-surface-raised'}`}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${viewMode === 'list' ? 'bg-text-base text-inverse' : 'text-muted hover:bg-surface-raised'}`}
               aria-label="List view"
               aria-pressed={viewMode === 'list'}
             >
@@ -645,7 +645,7 @@ export default function FormsList() {
                 <button
                   onClick={handleBatchDelete}
                   disabled={selectedFormIds.size === 0}
-                  className={`ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 bg-danger text-primary-foreground rounded-base text-sm font-medium hover:opacity-90 transition-opacity min-h-[44px] ${selectedFormIds.size > 0 ? '' : 'invisible'}`}
+                  className={`ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 bg-danger text-inverse rounded-base text-sm font-medium hover:opacity-90 transition-opacity min-h-[44px] ${selectedFormIds.size > 0 ? '' : 'invisible'}`}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete
@@ -1037,7 +1037,7 @@ export default function FormsList() {
                 type="button"
                 onClick={confirmBatchDelete}
                 autoFocus
-                className="px-4 py-2 bg-danger text-primary-foreground rounded-base hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-danger focus:ring-offset-1 min-h-[44px] text-body font-medium transition-opacity"
+                className="px-4 py-2 bg-danger text-inverse rounded-base hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-danger focus:ring-offset-1 min-h-[44px] text-body font-medium transition-opacity"
               >
                 Delete {selectedFormIds.size} form{selectedFormIds.size !== 1 ? 's' : ''}
               </button>
@@ -1083,7 +1083,7 @@ export default function FormsList() {
                 type="button"
                 onClick={confirmDelete}
                 autoFocus
-                className="px-4 py-2 bg-danger text-primary-foreground rounded-base hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-danger focus:ring-offset-1 min-h-[44px] text-body font-medium transition-opacity"
+                className="px-4 py-2 bg-danger text-inverse rounded-base hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-danger focus:ring-offset-1 min-h-[44px] text-body font-medium transition-opacity"
               >
                 Delete
               </button>

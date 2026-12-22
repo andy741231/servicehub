@@ -95,6 +95,7 @@ export default function EditableImage({
           role="button"
           tabIndex={0}
           aria-label={`Edit image${alt ? `: ${alt}` : ''}`}
+          data-editable-image-trigger=""
         />
       ) : (
         compact ? (
@@ -105,6 +106,7 @@ export default function EditableImage({
             role="button"
             tabIndex={0}
             aria-label={`Add image: ${placeholder}`}
+            data-editable-image-trigger=""
           >
             {uploading ? <Loader2 className="w-8 h-8 text-subtle animate-spin" /> : <ImageIcon className="w-4 h-4 text-subtle" />}
             <span className="sr-only">{uploading ? 'Uploading…' : placeholder}</span>
@@ -123,6 +125,7 @@ export default function EditableImage({
             tabIndex={0}
             aria-label={`Add image: ${placeholder}`}
             data-demo-image=""
+            data-editable-image-trigger=""
           >
             <span className="site-edit-optional group-hover/demo:border-solid" style={{ background: 'hsl(0 0% 100% / .92)' }}>
               {uploading ? <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" /> : <ImageIcon className="w-3 h-3" aria-hidden="true" />}

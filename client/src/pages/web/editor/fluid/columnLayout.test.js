@@ -86,6 +86,10 @@ describe('natural-size insertion', () => {
     const left = { colStart: 1, colEnd: 20, rowStart: 4, rowEnd: 6 };
     expect(naturalSlot([wide, left], 8, 2)).toMatchObject({ colStart: 1, rowStart: 6 }); // 5 free cols < 8
   });
+  it('starts a new row under a taller block instead of filling the gap beside it', () => {
+    const text = { colStart: 5, colEnd: 19, rowStart: 1, rowEnd: 4 };
+    expect(naturalSlot([text], 6, 1)).toMatchObject({ colStart: 5, colEnd: 11, rowStart: 4 });
+  });
   it('centres a drop on the pointer column when the spot is free', () => {
     expect(naturalSlot([], 6, 1, 24, { row: 3, col: 12 })).toMatchObject({ colStart: 10, colEnd: 16, rowStart: 3 });
     // Taken → falls back to the next free spot.

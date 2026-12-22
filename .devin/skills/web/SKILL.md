@@ -67,6 +67,7 @@ client/src/pages/web/
 ├── index.jsx                # Mounts editor/WebEditor
 ├── WebShell.jsx             # Pass-through shell ("View site" TopBar action)
 ├── Pages.jsx                # Page list / management
+├── IconPicker.jsx           # Curated icon picker used by navigation editing
 ├── Styles.jsx               # Site theme tokens + color palette editor
 ├── DraftTemplates.jsx       # Site-wide draft presets
 ├── PageTemplates.jsx        # Reusable page snapshots
@@ -82,7 +83,7 @@ client/src/pages/web/
     ├── EditorInspector.jsx  # Right panel: block Content/Design/Layout + Section/Page
     ├── BlockPicker.jsx      # Docked left "Add block" panel (categories, search, drag)
     ├── SectionPicker.jsx    # Ready-made + saved sections (modal)
-    ├── sectionTemplates.js  # 13 prebuilt sections, saved-section helpers
+    ├── sectionTemplates.js  # 19 ready-made sections (+ Blank, colour variants), saved-section helpers
     ├── BlockSettingsPanel.jsx  # Content settings fields + ImageField
     ├── EditorDialogs.jsx    # Confirm/prompt dialogs for editor actions
     ├── EditorErrorBoundary.jsx  # Per-canvas/per-block crash isolation
@@ -94,6 +95,7 @@ client/src/pages/web/
     ├── editorUtils.js       # BLOCK_TYPES, categories, factories, autoStackFluid
     └── fluid/
         ├── FluidSection.jsx # Section grid + chrome + drop targets
+        ├── SectionHeightHandle.jsx # Corner arrow + bottom edge: drag a section's height
         ├── FluidBlock.jsx   # Block + react-rnd overlay + auto-grow
         └── columnLayout.js  # Column-mode placement math (snap/stack/restack)
 
@@ -103,6 +105,9 @@ client/src/site/             # Shared renderer — the ONLY block markup
 ├── SiteChrome.jsx           # Site header/footer (fluid sections or legacy fallback)
 ├── ChromeBlocks.jsx         # Chrome block renderers + ChromeDataContext
 │                            #   (nav, logo, link-list, footer-text)
+├── SiteMenu.jsx             # Desktop/mobile stored-menu renderer (flyout,
+│                            #   mega, promo cards, tabs, legacy parity)
+├── menuIcons.js             # Curated static lucide icon map for menu items
 ├── fields.jsx               # Editable field primitives (text/image/link)
 ├── FormEmbed.jsx            # Embeds a Forms-app form (/form/:id?embed=1)
 ├── NewBlocks.jsx            # Newer block renderers: Spacer, Accordion, Embed,
@@ -112,7 +117,7 @@ client/src/site/             # Shared renderer — the ONLY block markup
 └── siteRichText.js          # Rich-text render/sanitize helpers
 
 client/src/pages/public/Home.jsx  # Thin public page → site/ components
-server/src/controllers/web*.js    # web.js (aggregate) + webPages/Styles/
+server/src/controllers/web*.js    # web.js (aggregate) + webPages/Styles/webNavSettings/
                                   # DraftTemplates/Assets/Versions controllers
 server/src/routes/web.js          # Route wiring + guards
 ```
@@ -133,6 +138,7 @@ server/src/routes/web.js          # Route wiring + guards
   borderRadius:{default}, palette:[{name,value}] }`; `draftTemplates` JSON.
 - **WebPageTemplate** — saved page snapshots. **WebPageVersion** — autosave/
   publish history. **WebAsset** — uploaded media (Azure blob URL).
+- **Navigation** — the page tree is the menu. `WebPage.navConfig` stores optional per-page display metadata; `WebSiteStyle.navSettings` stores open-on, panel width and View-all behavior. Saving page metadata updates navigation immediately.
 
 ### `fluidConfig` (per-section JSON)
 
@@ -143,8 +149,11 @@ server/src/routes/web.js          # Route wiring + guards
   contentWidth: 'medium',    // narrow|medium|wide inner max-width
   backgroundImage: '<url>', backgroundOverlay: 'none|light|medium|dark',
   backgroundVideo: '<url>',  // looping muted bg video
-  fillScreen: false, minHeight: 320,
-  verticalAlignment: 'top',  // top|center|bottom
+  height: 'custom',          // s|m|l|screen|custom — absent = automatic
+  heightPx: 640,             // custom height (never smaller than the content)
+  heightMobile: 480,         // phones' own height, absent = automatic
+  fillScreen: false, minHeight: 320, // older sections; read as a custom height
+  verticalAlignment: 'top',  // top|center|bottom, when there is spare height
   hidden: false,             // eye icon — skips render on the public site
 }
 ```
@@ -153,6 +162,23 @@ server/src/routes/web.js          # Route wiring + guards
 
 `content._fluid` / `._fluidMobile` = `{ colStart, colEnd, rowStart, rowEnd,
 zIndex }` on the grid (`fluidConfig.gridColumns`, default 24 desktop / 6 mobile).
+
+Read heights through `sectionHeight` / `sectionHeightPatch` in
+`SiteSections.jsx`, never from the keys directly.
+
+### Section vs. block
+
+A section is a band of the page (background, width, height, layout); a block is
+one piece of content inside it. A ready-made section is an ordinary section that
+arrives with several simple blocks (heading, text, button, image), so each part
+can be moved or deleted. A single block does the whole job only where it does
+something simple blocks can't (slideshow, parallax, cards, table, accordion,
+map, video, events list). Changing a template never changes existing pages.
+Rows are a fixed 80px from 1200px up (the same as the editor canvas); from 768
+to 1199px the last row of each block may grow with its content (`growingRows` in
+`SiteSections.jsx`), pushing what follows down. Check new templates at
+1440, 1024, 768 and 375 (`ready-made sections` in
+`e2e/web-editor-default-layout.spec.mjs` does).
 
 ## 5. Layout models
 
@@ -169,6 +195,10 @@ zIndex }` on the grid (`fluidConfig.gridColumns`, default 24 desktop / 6 mobile)
 - **Mobile:** blocks without a `fluidMobile` layout auto-stack full-width in
   reading order; "Auto layout · Customize" freezes measured positions for
   hand-tuning; "Reset to auto" reverts. Column sections collapse to the stack.
+  Stacked blocks keep their desktop height as a minimum, except parallax heroes
+  and slideshows (`setsOwnHeight`), which take their own height — unless the
+  slideshow is set to fill its block. On phones a hero's share of the window is
+  a minimum too: it grows when its text needs more room.
 
 ## 6. Block Registry (`editorUtils.js` `BLOCK_TYPES`, 23 types)
 
@@ -255,6 +285,24 @@ the fixed layout for unmigrated records — parity is preserved either way.
 Chrome is still read-only inside the *page* editor canvas; published separately
 via `POST /:slug/publish-header-footer`.
 
+### Page-tree navigation
+
+There is no separate Menu screen. The Pages tree is the public navigation: visible published pages become top-level items, children become flyout/mega/tabs rows, and grandchildren are the deepest supported level. Saving page metadata updates navigation immediately; hidden or unpublished rows prune their whole subtree. Dragging only reorders within a list; an item moves to another parent through **Shown under** in its settings (`pages/web/navParents.js`), which appends it to the end of that list.
+
+`WebPage.navConfig` stores sanitized optional display metadata (`shared/webNav.js`): top-level display type, icons/badges, child descriptions, and top-level promo content. Heading rows use `__heading_<random>` slugs with no href or seeded hero block. `WebSiteStyle.navSettings` is managed through `GET/PUT /web/nav-settings` and controls `openOn`, `panelWidth`, and `showViewAll`. `buildNav()` is the single server-side mapping used by page contexts; rendering lives in `site/SiteMenu.jsx` and `site/menuIcons.js`, with mobile as an accordion. Panels and the phone drawer scroll by themselves when taller than the window. Only the four Header → Dropdown colors are stored: headings, cards, tabs and hover states derive from them in `site/dropdownColors.js` (`--hf-dd-heading`, `--hf-dd-tint`), so don't hard-code theme colors inside a panel.
+
+`client/src/site/menuShape.js` holds the menu's layout rules, shared by the desktop panels and the phone drawer: the current page (whole path parts), whether there is a panel to open, columns per row, and mega/tabs menus whose sub-items have no links (shown as one short list). `NavBlock` measures the bar: menu items move closer together, then give way to the menu button. A link item's address must pass `isSafeMenuHref` (checked in the Pages dialog through `menuLinks.js` and again in `webPages.js`).
+
+Safeguards for the live site: the `home` page can go offline but never be deleted or given another slug (it holds the shared header/footer), enforced in `webPages.js`. New pages start as drafts; links and headings have no draft state. A published page without a `publishedSnapshot` gets one from its current content the moment it is first edited (`keepLiveContent()` in `webPageContent.js`; call it from anything that rewrites page content), so drafts never show publicly. When a slug changes, the old one is kept as `{ oldSlug: pageId }` under `forwards` in `WebSiteStyle.navSettings` (`webForwards.js`); the public page API then answers 404 with `movedTo`, and `Home.jsx` goes there. Questions and warnings on the Pages screen come from `pages/web/pageQuestions.js`.
+
+Pages screen rows: **Edit** always opens the editor, settings are always "Page/Link/Heading settings", **View** is for published pages and drafts get **Preview** (`/hub-admin/web/editor/<slug>?preview=1` opens the editor in Preview). `whyNotInMenu()` (`pageQuestions.js`) explains the "Not in menu" label; "Unpublished edits" comes from `GET /api/web/pages?changes=1`, which only this screen asks for because it reads every live page. `load()` never replaces the list with a spinner after the first time, so you keep your place. A page can't take an address in `APP_ADDRESSES` (`webPages.js`): add new top-level screens and `PUT /api/web/<name>` settings there (a server test checks). `WebPage.isReserved` is no longer used by the UI.
+
+Menu preview: **Preview** in the item window shows the unsaved item in the site's own header (`MenuPreview.jsx`). `menuWithItem()` puts it in the menu with the server's rules (`sanitizeNavConfig`, `buildNav` from `shared/webNav.js`), so a new menu setting only has to go through `asItem()` in `Pages.jsx`. It saves nothing. "Mega menu settings" (`MenuSettings.jsx`) works the same way: changes stay in the panel until Save, Preview shows them (`menuWithSettings()`), and leaving the page asks first. Both functions are in `unsavedMenu.js`. Dragging, publishing and deleting still take effect at once.
+
+Pages screen list: one recursive `NavList` (each level is its own drag list, with the parent's id as `droppableId` and `type`: without the type, a mouse drop lands in a neighbour's list and isn't saved) of `NavRow`s. Search, the status filter and folding live in `pages/web/pageList.js`; dragging is off while the list is narrowed down, and folded items are kept in `localStorage` (`webPages.folded`). Every button in a row has a `data-control` name, which ↑/↓ use to reach the same button in the next row: give new ones a name too. After a change that can remove the focused row, call `keepPlace(rowsFrom(id))`. Small text on a `*-light` background uses the `*-strong` colors (see THEME.md). In a window, mark the first field with `data-autofocus` for `useFocusTrap` (`components/Dialog.jsx`), not `autoFocus`.
+
+Text colours: in the admin `text-primary`, `text-success` and the like are darker (lighter in dark mode) than the matching `bg-*`, so small text reads; `.site-editor-chrome` inside the canvas gets them too. The site itself (`.public-site`, `.visitor-page`) keeps its own. Block and section names in panels use `--editor-block-text` / `--editor-section-text`; text on the dark editor bar sits in `.on-editor-chrome`. See THEME.md, “Readable text”.
+
 ## 9. Templates
 
 - **Page templates** (`WebPageTemplate`, `PageTemplates.jsx`) — full-page
@@ -270,7 +318,8 @@ via `POST /:slug/publish-header-footer`.
 | Route | Notes |
 |-------|-------|
 | `GET/POST /pages`, `PATCH/DELETE /pages/:id`, `PUT /pages/reorder` | Page management |
-| `GET /admin/:slug` | Editor fetch: draft + `siteStyle` + `nav` |
+| `GET /admin/:slug` | Editor fetch: draft + `siteStyle` + `nav`/`navSettings` |
+| `GET/PUT /nav-settings` | Site navigation behavior settings |
 | `PUT /page/:slug`, `PUT /:slug` | Save draft (sections+header+footer) |
 | `POST /:slug/publish` · `/unpublish` · `/publish-header-footer` | Publish flows |
 | `GET /page/:slug`, `GET /:slug` | Public fetch (published snapshot) |

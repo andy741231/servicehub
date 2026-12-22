@@ -6,8 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api, FIXTURE_SECTIONS,
-  canvas, sectionTools, openEditor, openEditorMoreMenu, clickEditorMoreMenuItem, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock,
-} from './helpers.mjs';
+  canvas, sectionTools, openEditor, openEditorMoreMenu, clickEditorMoreMenuItem, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock, openSettingsGroup } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -57,8 +56,9 @@ const contrast = (fg, bg) => {
 test('U1/U2: a long quote stays inside its block; marks sit inline like the site', async ({ page }) => {
   await openEditor(page, fixture.slug);
   let save = nextSave(page, fixture.slug);
-  await addSection(page, 'Quote');
+  await addBlock(page, 1, 'Quote');
   await save;
+  await page.getByRole('complementary', { name: 'Add block' }).getByRole('button', { name: 'Close add block panel' }).click();
   const q = block(page, 'Quote');
   // Quote marks are inline: the editable text is not a separate <p> paragraph.
   await expect(q.locator('blockquote p')).toHaveCount(0);
@@ -123,7 +123,7 @@ test('U5: resize handles of a full-width block are inside the canvas', async ({ 
 test('U6: Contact block text is readable on its background', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const save = nextSave(page, fixture.slug);
-  await addSection(page, 'Contact');
+  await addBlock(page, 1, 'Contact');
   await save;
   const sec = block(page, 'Contact').locator('section').first();
   const bg = await sec.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -150,7 +150,8 @@ test('U7/U9/U10: hero background image uploads from the inspector, fills the blo
 
 test('U11: Quote Design background applies (content-level colour no longer overrides it)', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  await addSection(page, 'Quote');
+  await addBlock(page, 1, 'Quote');
+  await page.getByRole('complementary', { name: 'Add block' }).getByRole('button', { name: 'Close add block panel' }).click();
   await selectBlock(page, 'Quote');
   await inspector(page).getByRole('tab', { name: 'Design' }).click();
   const bg = inspector(page).getByRole('textbox', { name: 'Background', exact: true });
@@ -492,7 +493,8 @@ test('R3/R4/R5: Divider block, Quote button, Gallery layouts', async ({ page }) 
   const quote = block(page, 'Quote');
   await expect(quote.locator('[data-optional-chip]')).toHaveText(/Button/);
   await selectBlock(page, 'Quote');
-  await expect(inspector(page).getByLabel('Button style')).toHaveValue('outline');
+  await inspector(page).getByRole('tab', { name: 'Design' }).click(); // stays the tab for the next block
+  await expect(inspector(page).getByRole('radiogroup', { name: 'Button style' }).getByRole('radio', { name: 'Outline' })).toHaveAttribute('aria-checked', 'true');
 
   // Gallery: logo strip = 6 across at desktop; photo shape = square tiles.
   const gal = block(page, 'Gallery');
@@ -547,6 +549,7 @@ test('R7: per-block heading size, weight and font (Design tab)', async ({ page }
   const before = await h2.evaluate((el) => getComputedStyle(el).fontSize);
   await selectBlock(page, 'Features');
   await inspector(page).getByRole('tab', { name: 'Design' }).click();
+  await openSettingsGroup(page, 'Heading');
   const size = inspector(page).getByRole('spinbutton', { name: /^Size \(px\)/ }).first();
   let save = nextSave(page, fixture.slug);
   await size.fill('56');
@@ -752,6 +755,7 @@ test('RS1: top bar — icon device switcher, solid Publish, rarer actions in the
     'Keyboard shortcuts',
     'Version history',
     'Save as template',
+    'Use the new layout',
   ]);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);

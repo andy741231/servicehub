@@ -19,7 +19,7 @@ export function useSitePages() {
         .then(({ data }) => {
           const list = Array.isArray(data) ? data : (data?.pages || data?.data || []);
           return list
-            .filter((p) => p.slug && !p.href) // nav-only external links aren't pages
+            .filter((p) => p.slug && !p.href && !p.slug.startsWith('__')) // nav-only links/headings aren't pages
             .map((p) => ({ title: p.title || p.slug, href: p.slug === 'home' ? '/' : `/${p.slug}`, published: !!p.isPublished }));
         })
         .catch(() => { pagesPromise = null; return []; });

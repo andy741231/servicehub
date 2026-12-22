@@ -36,7 +36,7 @@ const SRC_DOC = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><
  *
  * `onScale(scale)` reports the current fit-to-width scale (zoom readout).
  */
-export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, viewportHeight, onDocument, onScale, title = 'Page canvas', className = '', children }) {
+export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, viewportHeight, onDocument, onScale, title = 'Page canvas', className = '', minScale = MIN_SCALE, children }) {
   const iframeRef = useRef(null);
   const boxRef = useRef(null);
   const [boxWidth, setBoxWidth] = useState(0);
@@ -54,7 +54,7 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, vi
   let scale = 1;
   let frameWidth = layoutWidth;
   if (layoutWidth && boxWidth && boxWidth < layoutWidth) {
-    scale = Math.max(MIN_SCALE, boxWidth / layoutWidth);
+    scale = Math.max(minScale, boxWidth / layoutWidth);
     frameWidth = Math.round(boxWidth / scale);
   }
   const [mountNode, setMountNode] = useState(null);
@@ -152,11 +152,13 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, vi
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scaled = scale < 1;
+  const minHeightPx = typeof minHeight === 'number' ? minHeight : parseFloat(minHeight || '');
+  const scaledContentHeight = Math.max((height || 0) * scale, Number.isFinite(minHeightPx) ? minHeightPx : 0);
   const frameHeight = viewportHeight ? (scaled ? `calc((${viewportHeight}) / ${scale})` : viewportHeight) : (height || undefined);
   return (
     // With a layoutWidth the wrapper never takes the iframe's width (clip +
     // min-width 0), or a 1440px iframe would widen it and undo the scale.
-    <div ref={boxRef} style={layoutWidth ? { minWidth: 0, overflow: 'clip', height: viewportHeight || (scaled && height ? height * scale : undefined) } : undefined}>
+    <div ref={boxRef} style={layoutWidth ? { minWidth: 0, overflow: 'clip', height: viewportHeight || (scaled && scaledContentHeight ? scaledContentHeight : undefined) } : undefined}>
       <iframe
         ref={iframeRef}
         title={title}

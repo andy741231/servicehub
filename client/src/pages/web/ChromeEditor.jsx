@@ -400,7 +400,7 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
           title={`${chrome === 'header' ? 'Header' : 'Footer'} canvas`}
           className={isMobile || breakpoint === 'tablet' ? 'rounded-xl shadow-dropdown bg-surface' : 'bg-surface'}
         >
-          <ChromeDataContext.Provider value={{ nav: pageData.nav || [], title: pageData.title || '', currentPath: '/' }}>
+          <ChromeDataContext.Provider value={{ nav: pageData.nav || [], title: pageData.title || '', currentPath: '/', navSettings: pageData.navSettings }}>
             <BlockClipboardContext.Provider value={clipboardActions}>
               <div className="public-site site-editor bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
                 <Wrapper className={wrapperClass} style={chromeStyle}>

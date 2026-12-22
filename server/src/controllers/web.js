@@ -1,65 +1,10 @@
 import prisma from '../db/client.js';
+import { buildNav, sanitizeNavSettings } from 'shared/webNav.js';
+import { DEFAULT_SECTION, buildSnapshot, keepLiveContent, parseJsonField, stringifyJsonField, parseBlock, parseSection } from './webPageContent.js';
+import { findForward } from './webForwards.js';
 
-// Azure SQL doesn't support Prisma's Json type — content is stored as a JSON string.
-// These helpers handle serialization/deserialization at the controller boundary.
-const parseJsonField = (value) => {
-  if (value == null) return null;
-  return typeof value === 'string' ? JSON.parse(value) : value;
-};
-
-const stringifyJsonField = (value) => {
-  if (value == null) return null;
-  return typeof value === 'string' ? value : JSON.stringify(value);
-};
-
-const parseBlock = (block) => {
-  const content = typeof block.content === 'string' ? JSON.parse(block.content) : (block.content || {});
-  const { _fluid, _fluidMobile, _style, ...restContent } = content;
-  // Preserve existing block.fluid/style if already extracted (e.g. when
-  // parseBlock runs again on an already-parsed snapshot). Only set from the
-  // underscore keys when extracting from a raw DB row.
-  const existingFluid = block.fluid;
-  const existingFluidMobile = block.fluidMobile;
-  const style = block.style || _style;
-  return {
-    ...block,
-    content: restContent,
-    fluid: existingFluid || _fluid || null,
-    fluidMobile: existingFluidMobile || _fluidMobile || null,
-    ...(style ? { style } : {}),
-  };
-};
-
-// Parse a full section (including its nested blocks)
-const parseSection = (section) => ({
-  ...section,
-  fluidConfig: section.fluidConfig ? (typeof section.fluidConfig === 'string' ? JSON.parse(section.fluidConfig) : section.fluidConfig) : null,
-  blocks: (section.blocks || []).map(parseBlock),
-});
-
-// Default section settings
 // Autosaves create a version-history snapshot at most this often.
 const AUTOSAVE_VERSION_INTERVAL_MS = 10 * 60 * 1000;
-
-const DEFAULT_SECTION = {
-  columns: 1,
-  gap: 24,
-  paddingTop: 48,
-  paddingBottom: 48,
-  paddingLeft: 0,
-  paddingRight: 0,
-  marginTop: 0,
-  marginBottom: 0,
-  backgroundColor: null,
-};
-
-// Build a serializable snapshot of the page's current live state (for publishing)
-const buildSnapshot = (page) => ({
-  template: page.template,
-  header: parseJsonField(page.header),
-  footer: parseJsonField(page.footer),
-  sections: (page.sections || []).map(parseSection),
-});
 
 // Content-only view of a snapshot for comparing draft and published: every
 // save recreates the section / block rows, so ids, foreign keys, order and
@@ -169,8 +114,10 @@ export const getPageBySlug = async (req, res) => {
     // Unknown slug: 404. This route is public, so creating a page here let any
     // visitor add rows (and admin page-list entries) just by visiting a URL.
     // Editors create pages from the Pages screen or the admin endpoint.
+    // A page that used to be here sends visitors to its new address.
     if (!page) {
-      return res.status(404).json({ error: 'Page not found' });
+      const movedTo = await findForward(prisma, slug);
+      return res.status(404).json({ error: 'Page not found', ...(movedTo ? { movedTo } : {}) });
     }
 
     // ── Migrate legacy page-level blocks into a section if none exist yet ───
@@ -232,7 +179,7 @@ export const getPageBySlug = async (req, res) => {
       }
     }
 
-    const { siteStyle, nav } = await loadSiteContext();
+    const { siteStyle, nav, navSettings } = await loadSiteContext();
 
     res.json({
       ...page,
@@ -241,9 +188,11 @@ export const getPageBySlug = async (req, res) => {
       footer: renderedFooter,
       siteStyle,
       sections: renderedSections,
-      // Keep legacy blocks field for any older clients
-      blocks: page.blocks.map(parseBlock),
+      // Legacy field, shown when there are no sections. It holds the draft, so
+      // a page with a published copy leaves it out.
+      blocks: !isAdmin && page.publishedSnapshot ? [] : page.blocks.map(parseBlock),
       nav,
+      navSettings,
     });
   } catch (error) {
     console.error('Error fetching web page:', error);
@@ -304,6 +253,7 @@ export const updatePage = async (req, res) => {
           template,
           header: stringifyJsonField(header),
           footer: stringifyJsonField(footer),
+          ...keepLiveContent(existingPage),
         },
       });
 
@@ -368,6 +318,7 @@ export const updatePage = async (req, res) => {
       footer:   parseJsonField(updatedPage.footer),
       sections: updatedPage.sections.map(parseSection),
       blocks:   updatedPage.blocks.map(parseBlock),
+      hasPublishedSnapshot: !!updatedPage.publishedSnapshot,
       hasUnpublishedChanges: hasUnpublishedChanges(updatedPage),
     });
   } catch (error) {
@@ -488,33 +439,23 @@ export const publishHeaderFooter = async (req, res) => {
 // GET /api/web/admin/:slug — always returns the live draft (for the editor)
 /**
  * Site-wide data every rendered page needs: the theme (siteStyle) and the
- * nav built from the published, visible pages. Used by the public page
- * endpoint and the editor's admin endpoint so both render identically.
+ * navigation. Published menus drive the public header; drafts drive admin
+ * canvases, with the page-derived shape preserved as the footer/fallback nav.
  */
 async function loadSiteContext() {
-  const siteStyle = await prisma.webSiteStyle.findFirst();
-
-  const allNavPages = await prisma.webPage.findMany({
-    where: { isPublished: true, hideFromNav: false },
-    select: { id: true, slug: true, title: true, navLabel: true, href: true, parentId: true, order: true },
-    orderBy: { order: 'asc' },
-  });
-
-  const topLevel = allNavPages.filter(p => !p.parentId);
-  const nav = topLevel.map(p => ({
-    label:    p.navLabel || p.title,
-    href:     p.href || (p.slug === 'home' ? '/' : `/${p.slug}`),
-    children: allNavPages
-      .filter(c => c.parentId === p.id)
-      .map(c => ({
-        label: c.navLabel || c.title,
-        href:  c.href || (c.slug === 'home' ? '/' : `/${c.slug}`),
-      })),
-  }));
-
+  const [styleRow, allPages] = await Promise.all([
+    prisma.webSiteStyle.findFirst(),
+    prisma.webPage.findMany({
+      orderBy: [{ order: 'asc' }],
+      select: { id: true, slug: true, title: true, navLabel: true, href: true, parentId: true, order: true, isPublished: true, hideFromNav: true, navConfig: true },
+    }),
+  ]);
+  const navSettings = sanitizeNavSettings(parseJsonField(styleRow?.navSettings));
+  const pages = allPages.map((page) => ({ ...page, navConfig: parseJsonField(page.navConfig) }));
   return {
-    siteStyle: siteStyle ? { ...siteStyle, tokens: parseJsonField(siteStyle.tokens) } : null,
-    nav,
+    siteStyle: styleRow ? { ...styleRow, tokens: parseJsonField(styleRow.tokens), navSettings } : null,
+    nav: buildNav(pages, navSettings),
+    navSettings,
   };
 }
 
@@ -601,7 +542,7 @@ export const getAdminPage = async (req, res) => {
     const hasPublishedSnapshot = !!page.publishedSnapshot;
 
     // Theme + nav so the editor canvas renders exactly like the public site.
-    const { siteStyle, nav } = await loadSiteContext();
+    const { siteStyle, nav, navSettings } = await loadSiteContext({ draft: true });
 
     // The site header/footer are shared: the public page always shows the home
     // page's (see getPageBySlug). The editor shows them read-only on the canvas,
@@ -632,6 +573,7 @@ export const getAdminPage = async (req, res) => {
       hasUnpublishedChanges: hasUnpublishedChanges(page),
       siteStyle,
       nav,
+      navSettings,
     });
   } catch (error) {
     console.error('Error fetching admin page:', error);

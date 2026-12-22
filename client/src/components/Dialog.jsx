@@ -5,7 +5,7 @@
  *
  *   // 1. Confirm dialog (replaces window.confirm)
  *   const { confirmDialog, ConfirmDialogMount } = useConfirm();
- *   // In JSX: <ConfirmDialogMount />
+ *   // In JSX: {ConfirmDialogMount} — an element or null, so not <ConfirmDialogMount />
  *   // In handler:
  *   const ok = await confirmDialog({
  *     title:   'Delete page?',
@@ -34,29 +34,30 @@ import { X, Trash2, AlertTriangle, Info, MessageSquare } from 'lucide-react';
 
 // ─── Focus trap hook ────────────────────────────────────────────────────────
 
-function useFocusTrap(isActive) {
+/**
+ * Keeps the keyboard inside an open window, and puts it back where it was when
+ * the window closes. It starts at the element marked `data-autofocus`, or at
+ * the first control. (Don't use `autoFocus` in here: React applies it before
+ * this hook runs.)
+ */
+export function useFocusTrap(isActive) {
   const containerRef = useRef(null);
-  const previousActiveElementRef = useRef(null);
+  // Taken while rendering, before anything in the window can take the focus.
+  const [opener] = useState(() => document.activeElement);
 
   useEffect(() => {
     if (!isActive) return;
 
-    // Store the previously focused element
-    previousActiveElementRef.current = document.activeElement;
-
     const container = containerRef.current;
     if (!container) return;
 
-    // Focus the first focusable element
     const focusableElements = container.querySelectorAll(
       'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
     );
     const firstElement = focusableElements[0];
     const lastElement = focusableElements[focusableElements.length - 1];
 
-    if (firstElement) {
-      firstElement.focus();
-    }
+    (container.querySelector('[data-autofocus]') || firstElement)?.focus();
 
     // Handle Tab key to trap focus
     const handleTab = (e) => {
@@ -64,7 +65,7 @@ function useFocusTrap(isActive) {
 
       if (e.shiftKey) {
         // Shift + Tab
-        if (document.activeElement === firstElement) {
+        if (document.activeElement === firstElement || document.activeElement === container) {
           e.preventDefault();
           lastElement?.focus();
         }
@@ -82,9 +83,9 @@ function useFocusTrap(isActive) {
     // Cleanup: restore focus when modal closes
     return () => {
       container.removeEventListener('keydown', handleTab);
-      previousActiveElementRef.current?.focus();
+      opener?.focus?.();
     };
-  }, [isActive]);
+  }, [isActive, opener]);
 
   return containerRef;
 }
@@ -183,13 +184,13 @@ const VARIANTS = {
     iconBg:   'bg-danger-light',
     iconColor: 'text-danger',
     Icon:      Trash2,
-    confirmCls: 'bg-danger hover:bg-danger/90 focus:ring-danger text-primary-foreground',
+    confirmCls: 'bg-danger hover:bg-danger/90 focus:ring-danger text-inverse',
   },
   warning: {
     iconBg:   'bg-warning-light',
     iconColor: 'text-warning',
     Icon:      AlertTriangle,
-    confirmCls: 'bg-warning hover:bg-warning/90 focus:ring-warning text-primary-foreground',
+    confirmCls: 'bg-warning-strong hover:bg-warning-strong/90 focus:ring-warning text-inverse',
   },
   default: {
     iconBg:   'bg-primary-light',
@@ -220,15 +221,16 @@ function ConfirmDialog({ title, message, confirmLabel = 'Confirm', cancelLabel =
         </div>
       </div>
       <div className="flex justify-end gap-3 px-6 py-4 bg-surface-raised border-t border-border-soft">
+        {/* A question starts on Cancel, so a stray Enter changes nothing */}
         <button
           onClick={onCancel}
+          data-autofocus
           className="px-4 py-2 text-sm font-medium text-text-base bg-surface border border-border rounded-lg hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
         >
           {cancelLabel}
         </button>
         <button
           onClick={onConfirm}
-          autoFocus
           className={`px-4 py-2 text-sm font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${v.confirmCls}`}
         >
           {confirmLabel}
@@ -258,7 +260,6 @@ function AlertDialog({ title, message, okLabel = 'OK', variant = 'default', onCl
       <div className="flex justify-end px-6 py-4 bg-surface-raised border-t border-border-soft">
         <button
           onClick={onClose}
-          autoFocus
           className={`px-4 py-2 text-sm font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${v.confirmCls}`}
         >
           {okLabel}

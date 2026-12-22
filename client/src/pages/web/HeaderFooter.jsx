@@ -48,6 +48,7 @@ export default function HeaderFooter() {
   // For the live stage: the same theme + nav + page title the public site uses.
   const [siteStyle, setSiteStyle] = useState(null);
   const [nav, setNav] = useState([]);
+  const [navSettingsOrNull, setNavSettings] = useState(null);
   const [title, setTitle] = useState('');
   const [breakpoint, setBreakpoint] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
 
@@ -70,6 +71,7 @@ export default function HeaderFooter() {
       setLive(data.headerFooterLive !== false);
       setSiteStyle(data.siteStyle || null);
       setNav(data.nav || []);
+      setNavSettings(data.navSettings || null);
       setTitle(data.title || '');
     }).catch(() => {
       setOriginal({ header: null, footer: null });
@@ -165,7 +167,8 @@ export default function HeaderFooter() {
 
   const chromeObj = tab === 'header' ? header : footer;
   const setChromeObj = tab === 'header' ? setHeader : setFooter;
-  const stagePageData = { title, nav, siteStyle };
+  const headerPageData = { title, nav, siteStyle, navSettings: navSettingsOrNull };
+  const footerPageData = { title, nav, siteStyle, navSettings: navSettingsOrNull };
 
   return (
     <div className="max-w-7xl mx-auto p-6 lg:p-8">
@@ -241,7 +244,7 @@ export default function HeaderFooter() {
           <HeaderEditor
             header={chromeObj}
             onChange={(next) => setChromeObj(() => next)}
-            pageData={stagePageData}
+            pageData={headerPageData}
             breakpoint={breakpoint}
             styles={chromeObj.styles}
             onStyleChange={(patch) => setChromeObj((c) => ({ ...c, styles: { ...c.styles, ...patch } }))}
@@ -251,7 +254,7 @@ export default function HeaderFooter() {
             chrome="footer"
             sections={chromeObj.sections || []}
             onChange={(next) => setChromeObj((c) => ({ ...c, sections: next }))}
-            pageData={stagePageData}
+            pageData={footerPageData}
             breakpoint={breakpoint}
             styles={chromeObj.styles}
             onStyleChange={(patch) => setChromeObj((c) => ({ ...c, styles: { ...c.styles, ...patch } }))}

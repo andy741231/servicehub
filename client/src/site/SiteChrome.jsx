@@ -50,6 +50,10 @@ export function SiteHeader({ pageData, currentPath = window.location.pathname, s
   const hStyle      = hasBg
     ? { backgroundColor: header.styles.backgroundColor, color: header.styles.textColor }
     : {};
+  const barText = header?.styles?.textColor;
+  if (barText && !barText.includes('var(') && (typeof CSS === 'undefined' || CSS.supports('color', barText))) {
+    hStyle['--hf-bar-text'] = barText;
+  }
   const hasSections = header?.fluid === true && Array.isArray(header.sections);
 
   return (
@@ -62,13 +66,13 @@ export function SiteHeader({ pageData, currentPath = window.location.pathname, s
       }`}
       style={hStyle}
     >
-      {hasSections ? (
-        <ChromeDataContext.Provider value={{ nav, title: pageData.title, currentPath }}>
+      <ChromeDataContext.Provider value={{ nav, title: pageData.title, currentPath, navSettings: pageData.navSettings }}>
+        {hasSections ? (
           <SiteSections pageData={{ ...pageData, sections: header.sections }} />
-        </ChromeDataContext.Provider>
-      ) : (
-        <NavBlock c={{ logo: header.logo, cta: header.cta }} base="header." />
-      )}
+        ) : (
+          <NavBlock c={{ logo: header.logo, cta: header.cta }} base="header." />
+        )}
+      </ChromeDataContext.Provider>
     </header>
   );
 }
@@ -99,7 +103,7 @@ export function SiteFooter({ pageData }) {
   return (
     <footer className={`public-footer border-t ${hasFluidSections ? '' : 'py-14 px-6'}`} style={fStyle}>
       {hasFluidSections ? (
-        <ChromeDataContext.Provider value={{ nav, title: pageData.title, currentPath: '/' }}>
+        <ChromeDataContext.Provider value={{ nav, title: pageData.title, currentPath: '/', navSettings: pageData.navSettings }}>
           <SiteSections pageData={{ ...pageData, sections }} />
         </ChromeDataContext.Provider>
       ) : (

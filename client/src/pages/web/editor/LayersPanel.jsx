@@ -62,6 +62,9 @@ export default function LayersPanel({
   onDuplicateBlock,
   onDeleteBlock,
   onClose,
+  prototype = false,
+  onAddSection,
+  onAddBlock,
 }) {
   // Collapsed sections by id (default: all open — new sections too, and the
   // state survives reordering).
@@ -77,7 +80,23 @@ export default function LayersPanel({
   const [dragFrom, setDragFrom] = useState(null);
   const [dropAt, setDropAt] = useState(null); // insertion index 0…n
 
-  const getBlockLabel = (block, bIdx) => `${blockTypeLabel(block?.type)} ${bIdx + 1}`;
+  const stripMarkup = (value) => String(value || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const getBlockLabel = (block, bIdx) => {
+    if (!prototype) return `${blockTypeLabel(block?.type)} ${bIdx + 1}`;
+    const content = block?.content || {};
+    const label = [
+      content.title,
+      content.content,
+      content.alt,
+      content.caption,
+      content.subtitle,
+    ].map(stripMarkup).find(Boolean);
+    return label || blockTypeLabel(block?.type) || `Block ${bIdx + 1}`;
+  };
   const iconBtn = 'w-7 h-7 flex items-center justify-center hover:bg-surface rounded transition-colors disabled:opacity-30';
 
   const endDrag = () => { setDragFrom(null); setDropAt(null); };
@@ -102,14 +121,16 @@ export default function LayersPanel({
 
   return (
     <aside
-      className="w-72 shrink-0 bg-surface border-r border-border flex flex-col sticky top-[52px] self-start h-[calc(100vh-52px)]"
+      className={prototype
+        ? 'prototype-panel prototype-outline-panel flex flex-col'
+        : 'w-72 shrink-0 bg-surface border-r border-border flex flex-col sticky top-[52px] self-start h-[calc(100vh-52px)]'}
       aria-label="Outline panel"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface-raised">
         <div>
-          <h2 className="text-sm font-semibold text-text-base">Outline</h2>
-          <p className="text-[11px] text-subtle">Drag to reorder · double-click to rename</p>
+          <h2 className="text-sm font-semibold text-text-base">{prototype ? 'Page outline' : 'Outline'}</h2>
+          {!prototype && <p className="text-[11px] text-subtle">Drag to reorder · double-click to rename</p>}
         </div>
         <button
           onClick={onClose}
@@ -141,9 +162,10 @@ export default function LayersPanel({
                 onDragStart={(e) => { setDragFrom(sIdx); e.dataTransfer.setData(SECTION_DRAG_TYPE, String(sIdx)); e.dataTransfer.effectAllowed = 'move'; }}
                 onDragEnd={endDrag}
                 onDragOver={(e) => onRowDragOver(e, sIdx)}
-                className={`flex items-center gap-1 pl-0.5 pr-1 py-1 rounded group cursor-pointer min-h-[36px] ${isSelected ? '' : 'hover:bg-surface-raised'} ${dragFrom === sIdx ? 'opacity-40' : ''}`}
+                className={`flex items-center gap-1 pl-0.5 pr-1 py-1 rounded group cursor-pointer min-h-[36px] ${isSelected ? '' : 'hover:bg-surface-raised'} ${dragFrom === sIdx ? 'opacity-40' : ''} ${prototype ? 'prototype-outline-section-row' : ''}`}
                 style={isSelected ? { background: 'hsl(var(--editor-section) / 0.1)', boxShadow: 'inset 2px 0 0 hsl(var(--editor-section))' } : undefined}
                 data-section-row={sIdx}
+                data-selected={isSelected ? 'true' : undefined}
                 onClick={() => onSelectSection?.(sIdx)}
                 onDoubleClick={() => setRenaming(sIdx)}
                 onKeyDown={(e) => {
@@ -168,14 +190,17 @@ export default function LayersPanel({
                     onDone={(v) => { setRenaming(null); if (v != null) onRenameSection?.(sIdx, v); }}
                   />
                 ) : (
-                  <span className="flex-1 min-w-0 text-sm truncate" style={isSelected ? { color: 'hsl(var(--editor-section))', fontWeight: 600 } : undefined}>
-                    {/* Same name as the section rail and settings panel. */}
-                    <span className={isSelected ? '' : 'text-text-base'}>{label}</span>
-                    <span className="text-muted font-normal">{sectionBlocks.length > 0 ? ` · ${sectionBlocks.length} block${sectionBlocks.length !== 1 ? 's' : ''}` : ' · empty'}</span>
+                  <span className="flex-1 min-w-0 text-sm truncate" style={isSelected ? { color: 'hsl(var(--editor-section-text))', fontWeight: 600 } : undefined}>
+                    {/* Same name as the section rail and settings panel. The
+                        prototype row shows just the section's own name so the
+                        actions can wrap onto their own line. */}
+                    <span className={isSelected ? '' : 'text-text-base'}>{prototype ? (sectionName(section) || `Section ${sIdx + 1}`) : label}</span>
+                    {!prototype && <span className="text-muted font-normal">{sectionBlocks.length > 0 ? ` · ${sectionBlocks.length} block${sectionBlocks.length !== 1 ? 's' : ''}` : ' · empty'}</span>}
                   </span>
                 )}
-                {/* Section actions: always shown on the selected row. */}
-                <div className={`flex items-center transition-opacity ${isSelected ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`} data-row-actions="">
+                {/* Section actions: always shown on the selected row. In the
+                    prototype they wrap onto their own line (see prototype.css). */}
+                <div className={prototype ? 'prototype-outline-section-actions flex items-center' : `flex items-center transition-opacity ${isSelected ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`} data-row-actions="">
                   <button onClick={(e) => { e.stopPropagation(); onMoveSection?.(sIdx, -1); }} disabled={sIdx === 0} className={iconBtn} aria-label="Move section up" title="Move up">
                     <ArrowUp className="w-3.5 h-3.5 text-muted" />
                   </button>
@@ -206,7 +231,7 @@ export default function LayersPanel({
                     aria-level={2}
                     aria-selected={blockSelected}
                   >
-                    <span className="flex-1 text-sm truncate" style={blockSelected ? { color: 'hsl(var(--editor-block))', fontWeight: 600 } : { color: 'hsl(var(--text-base))' }}>
+                    <span className="flex-1 text-sm truncate" style={blockSelected ? { color: 'hsl(var(--editor-block-text))', fontWeight: 600 } : { color: 'hsl(var(--text-base))' }}>
                       {getBlockLabel(block, bIdx)}
                     </span>
                     {/* No move up/down: block order is the grid position (drag on the
@@ -234,6 +259,20 @@ export default function LayersPanel({
           <div className="h-8" onDragOver={(e) => { e.preventDefault(); setDropAt(sections.length); }} aria-hidden="true" />
         )}
       </div>
+      {prototype && (
+        <div className="prototype-outline-footer">
+          <div className="flex gap-2">
+            {onAddBlock && (
+              <button type="button" className="prototype-add-block" onClick={(e) => onAddBlock(e.currentTarget)}>
+                + Block
+              </button>
+            )}
+            <button type="button" className="prototype-add-section" onClick={onAddSection}>
+              + Section
+            </button>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

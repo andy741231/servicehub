@@ -10,6 +10,8 @@
 import { Star, Image as ImageIcon, Check, Settings, MessageCircle, RefreshCw, Wrench } from 'lucide-react';
 import { SiteEditContext, useSiteEdit, Text, Image, Link, ListAdd } from './fields';
 import { rt, renderRichText, buttonClass, resolveUrl } from './siteRichText';
+import { textToneFor } from './textTone';
+import { BLOCK_SHADOWS, buttonOwnStyle } from './buttonStyle';
 import FormEmbed from './FormEmbed';
 import Carousel from './Carousel';
 import FeatureCards from './FeatureCards';
@@ -49,12 +51,6 @@ const GALLERY_ASPECT = { landscape: 'aspect-[4/3]', square: 'aspect-square', por
 
 const Arrow = () => <span aria-hidden="true">→</span>;
 const SpacedArrow = () => <> <span aria-hidden="true">→</span></>;
-
-const BLOCK_SHADOWS = {
-  soft: '0 2px 8px rgba(16, 20, 30, 0.08)',
-  medium: '0 8px 24px rgba(16, 20, 30, 0.14)',
-  strong: '0 18px 48px rgba(16, 20, 30, 0.24)',
-};
 
 /** Shared outer style from block.style + legacy grid placement hints. */
 function blockOuterStyle(block) {
@@ -224,15 +220,17 @@ export default function SiteBlock({ block }) {
 
     case 'button': return (
       <section
-        className={`flex items-center h-full px-6 ${cc}`}
+        className={`site-block--button flex items-center h-full px-6 ${cc}`}
         style={{ ...sStyle, justifyContent: { left: 'flex-start', right: 'flex-end' }[c.align] || 'center' }}
       >
-        <Link textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'gold')} after={<SpacedArrow />} placeholder="Button" />
+        <Link textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'gold')} style={buttonOwnStyle(cs)} after={<SpacedArrow />} placeholder="Button" />
       </section>
     );
 
     case 'text': return (
-      <section className={`py-12 px-6 max-w-3xl mx-auto ${cc}`} style={sStyle}>
+      // data-text-tone: the text follows the block's own text colour, else reads
+      // on its own background (else the section's — index.css).
+      <section className={`py-12 px-6 max-w-3xl mx-auto ${cc}`} style={sStyle} data-text-tone={cs.color ? 'own' : textToneFor(cs.backgroundColor)}>
         {edit ? (
           <Text
             path="content" value={c.content} multiline toolbar="full" placeholder="Start writing…"

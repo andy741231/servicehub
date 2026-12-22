@@ -121,6 +121,8 @@ const featureCardItem = (eyebrow, title, text, icon) => ({
 });
 const tableCell = (content = '') => ({ content, colSpan: 1, rowSpan: 1, hidden: false });
 
+export const LEGACY_TEXT_STARTER = 'Start writing your content here...';
+
 export const makeDefaultBlockContent = (type) => {
   switch (type) {
     case 'hero':         return { title: 'Your Hero Title', subtitle: 'Add a compelling subtitle here' };
@@ -181,7 +183,7 @@ export const makeDefaultBlockContent = (type) => {
       headerRowIdx: [0], colHeader: false, theme: 'minimal', headerBg: '', headerText: '', bodyBg: '', bodyText: '',
       striped: true, bordered: false, mobileMode: 'scroll', minWidth: 0, textAlign: 'left', headerAlign: '', caption: '',
     };
-    case 'text':         return { content: 'Start writing your content here...' };
+    case 'text':         return { content: '' };
     case 'trust-bar':    return { items: [{ number: '01', label: 'One welcoming community' }, { number: '03', label: 'Ways to connect each week' }, { number: '∞', label: 'Room for your next step' }] };
     case 'split-banner': return { eyebrow: 'Your first Sunday', title: 'Come curious. Leave encouraged.', body: 'There is no dress code, no perfect background required, and no pressure to have all the answers.', buttonText: 'What to expect', buttonLink: '#', buttonVariant: 'gold', times: [{ label: 'Sunday morning', value: '9:00 AM · 11:00 AM' }, { label: 'Midweek table', value: 'Wednesdays · 6:30 PM' }] };
     case 'events':       return { eyebrow: 'Coming up', title: 'Make room on your calendar.', items: [{ date: 'AUG 18', title: 'Community Picnic', description: 'Bring a blanket and something to share.', time: '12:30 PM' }] };

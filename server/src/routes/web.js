@@ -6,6 +6,7 @@ import { getSiteStyles, updateSiteStyles } from '../controllers/webStyles.js';
 import { getDraftTemplates, updateDraftTemplates } from '../controllers/webDraftTemplates.js';
 import { listWebTemplates, createWebTemplate, deleteWebTemplate, applyWebTemplate, listWebPageVersions, restoreWebPageVersion } from '../controllers/webTemplates.js';
 import { listAssets, uploadAsset, deleteAsset } from '../controllers/webAssets.js';
+import { getNavSettings, updateNavSettings } from '../controllers/webNavSettings.js';
 import { verifyToken } from '../middleware/auth.js';
 import { requireAppAccess } from '../middleware/permissions.js';
 
@@ -39,6 +40,10 @@ router.post('/pages', ...protect, createPage);
 router.patch('/pages/:id', ...protect, updatePageMeta);
 router.delete('/pages/:id', ...protect, deletePage);
 router.put('/pages/reorder', ...protect, reorderPages);
+
+// Site navigation behavior settings
+router.get('/nav-settings', ...protect, getNavSettings);
+router.put('/nav-settings', ...protect, updateNavSettings);
 
 // Site styles
 router.get('/styles', ...protect, getSiteStyles);

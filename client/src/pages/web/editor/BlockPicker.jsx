@@ -52,7 +52,7 @@ function Item({ block, onAdd, target, showDescription, onDragState }) {
   );
 }
 
-export default function BlockPicker({ targetSectionIndex, sectionCount, targetLabel, lastAdded, onAdd, onClose, chrome = false, anchor = null, outsideDocs = [] }) {
+export default function BlockPicker({ targetSectionIndex, sectionCount, targetLabel, lastAdded, onAdd, onClose, onDismiss, chrome = false, anchor = null, outsideDocs = [], topInset = 60, constrainToViewport = false }) {
   const [query, setQuery] = useState('');
   const [dragging, setDragging] = useState(false);
   const panelRef = useRef(null);
@@ -63,7 +63,12 @@ export default function BlockPicker({ targetSectionIndex, sectionCount, targetLa
   useLayoutEffect(() => {
     if (!anchor) { setPos(null); return; }
     const vw = window.innerWidth; const vh = window.innerHeight;
-    const width = 340; const top0 = 60; const margin = 12;
+    const margin = 12;
+    // The prototype's taller chrome asks for its own inset and a width/height
+    // that never overflows a phone viewport; the app keeps the old constants.
+    const width = constrainToViewport ? Math.min(340, vw - margin * 2) : 340;
+    const top0 = constrainToViewport ? topInset : 60;
+    const available = constrainToViewport ? Math.max(0, vh - top0 - margin) : Infinity;
     // Below the control, shrinking to the room there; above it only when
     // there's clearly more room above (a control near the window's bottom).
     const below = vh - margin - (anchor.bottom + 8);
@@ -76,10 +81,16 @@ export default function BlockPicker({ targetSectionIndex, sectionCount, targetLa
       height = Math.min(560, above);
       top = anchor.top - 8 - height;
     }
-    top = Math.max(top0, top);
+    if (constrainToViewport) {
+      // Prototype: cap to the room under its taller chrome.
+      height = Math.min(height, available);
+      top = Math.min(Math.max(top0, top), Math.max(top0, vh - margin - height));
+    } else {
+      top = Math.max(top0, top);
+    }
     const left = Math.min(Math.max(margin, anchor.left), vw - width - margin);
     setPos({ top, left, width, height });
-  }, [anchor]);
+  }, [anchor, topInset, constrainToViewport]);
 
   // Outside click (editor or canvas document) closes the popover.
   useEffect(() => {
@@ -92,7 +103,10 @@ export default function BlockPicker({ targetSectionIndex, sectionCount, targetLa
   }, [floating, onClose, ...outsideDocs]); // eslint-disable-line react-hooks/exhaustive-deps
   const searchRef = useRef(null);
   const listRef = useRef(null);
-  useEffect(() => { searchRef.current?.focus(); }, []);
+  // The floating panel mounts with visibility:hidden until `pos` lands —
+  // focus() on a hidden element is a no-op, so wait for the position. The
+  // docked variant is visible immediately and focuses on mount.
+  useEffect(() => { if (pos || !floating) searchRef.current?.focus(); }, [floating, pos]);
 
   // `chrome` (Header & Footer editor) adds the chromeOnly block types under
   // their own heading, first; the page picker never sees them.
@@ -110,6 +124,9 @@ export default function BlockPicker({ targetSectionIndex, sectionCount, targetLa
     : categories.map((c) => [c, types.filter((b) => b.category === c)]).filter(([, list]) => list.length);
 
   const target = targetSectionIndex ?? sectionCount - 1;
+  // Escape / the Close button dismiss (a dismiss may restore opener focus —
+  // prototype); an outside click just closes, without stealing focus back.
+  const dismiss = onDismiss ?? onClose;
 
   // Arrow keys move through the list in reading order (two columns:
   // ←/→ one step, ↑/↓ one row); ↓ from search enters the list.
@@ -135,12 +152,12 @@ export default function BlockPicker({ targetSectionIndex, sectionCount, targetLa
       style={floating ? { ...(pos || { visibility: 'hidden' }), ...(dragging ? { opacity: 0.25, pointerEvents: 'none' } : {}) } : undefined}
       data-floating={floating ? '' : undefined}
       aria-label="Add block"
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } }}
     >
       <div className="border-b border-border">
         <div className="flex items-center justify-between px-4 h-12">
           <h2 className="text-[15px] font-semibold text-text-base">Add Block</h2>
-          <button type="button" onClick={onClose} className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-surface-raised text-muted" aria-label="Close add block panel" title="Close (Esc)"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={dismiss} className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-surface-raised text-muted" aria-label="Close add block panel" title="Close (Esc)"><X className="w-4 h-4" /></button>
         </div>
         <div className="px-4 pb-3">
           <label className="relative block">
@@ -161,7 +178,7 @@ export default function BlockPicker({ targetSectionIndex, sectionCount, targetLa
           </label>
           {/* The target section is also outlined (dashed indigo) on the page. */}
           <p className="mt-2 text-xs text-subtle">
-            Adding to <strong className="font-semibold" style={{ color: 'hsl(var(--editor-section))' }}>{targetLabel || (chrome ? 'this bar' : `Section ${target + 1}`)}</strong>. Click a block, or drag it onto any section.
+            Adding to <strong className="font-semibold" style={{ color: 'hsl(var(--editor-section-text))' }}>{targetLabel || (chrome ? 'this bar' : `Section ${target + 1}`)}</strong>. Click a block, or drag it onto any section.
           </p>
           <p className="mt-0.5 text-xs font-medium text-success min-h-[1rem]" role="status" aria-live="polite">
             {lastAdded ? `Added ${lastAdded} to ${targetLabel || `section ${target + 1}`}.` : ''}

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" role="img" aria-labelledby="title desc">
+  <title id="title">Golden field</title>
+  <desc id="desc">A warm golden community garden field beneath a soft teal sky.</desc>
+  <defs>
+    <linearGradient id="fieldSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b9d7d0"/>
+      <stop offset="1" stop-color="#f7ead1"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f0bb62"/>
+      <stop offset="1" stop-color="#c9784e"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="640" fill="url(#fieldSky)"/>
+  <circle cx="220" cy="158" r="88" fill="url(#sun)"/>
+  <path d="M0 352c139-40 274-51 405-31 152 24 251 86 555 52v267H0Z" fill="#d6a74c"/>
+  <path d="M0 433c157-44 302-55 435-28 153 31 285 90 525 55v180H0Z" fill="#bd883e"/>
+  <path d="M0 516c138-37 294-48 457-18 141 26 286 72 503 46v96H0Z" fill="#8f8b52"/>
+  <path d="M0 640c88-108 183-172 287-190 118-21 232-1 342-46" fill="none" stroke="#f4d89b" stroke-width="48" stroke-linecap="round" opacity=".9"/>
+  <g stroke="#6d7947" stroke-width="9" stroke-linecap="round" opacity=".82">
+    <path d="M110 525c28-50 57-72 101-92"/>
+    <path d="M171 548c24-63 65-101 124-134"/>
+    <path d="M715 490c18-42 51-69 100-86"/>
+    <path d="M791 524c20-48 55-79 105-96"/>
+  </g>
+  <g fill="#f5e7b9">
+    <circle cx="305" cy="390" r="10"/>
+    <circle cx="360" cy="405" r="8"/>
+    <circle cx="668" cy="386" r="9"/>
+    <circle cx="722" cy="404" r="7"/>
+    <circle cx="482" cy="456" r="8"/>
+  </g>
+</svg>

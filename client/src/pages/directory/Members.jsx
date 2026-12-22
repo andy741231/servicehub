@@ -144,7 +144,7 @@ export default function MembersTable({ members, loading, myRole, onRefresh, onVi
                       <button
                         onClick={() => handleStatus(m, 'active')}
                         title="Activate"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium rounded-base bg-success-light text-success hover:bg-success hover:text-primary-foreground transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium rounded-base bg-success-light text-success hover:bg-success-strong hover:text-inverse transition-colors"
                       >
                         <UserCheck className="w-3.5 h-3.5" aria-hidden="true" /> Activate
                       </button>

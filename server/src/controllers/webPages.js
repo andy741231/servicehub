@@ -1,11 +1,90 @@
 import prisma from '../db/client.js';
+import { analyzeNavConfig, isSafeMenuHref } from 'shared/webNav.js';
+import { forwardAddress } from './webForwards.js';
+import { hasUnpublishedChanges } from './web.js';
 
 const parseJsonField = (v) => (v == null ? null : typeof v === 'string' ? JSON.parse(v) : v);
 const stringifyJsonField = (v) => (v == null ? null : typeof v === 'string' ? v : JSON.stringify(v));
 const parseBlock = (b) => ({ ...b, content: typeof b.content === 'string' ? JSON.parse(b.content) : b.content });
 const serializeBlock = (b, i) => ({ pageId: b.pageId, type: b.type, order: i, content: JSON.stringify(b.content) });
 
-// GET /api/web/pages — list all pages (top-level first, then children)
+
+const levelForParent = (depth) => depth + 1;
+
+async function parentDepth(parentId) {
+  if (!parentId) return -1;
+  let current = await prisma.webPage.findUnique({ where: { id: parentId }, select: { id: true, parentId: true } });
+  if (!current) return null;
+  let depth = 0;
+  const seen = new Set([current.id]);
+  while (current.parentId) {
+    if (seen.has(current.parentId)) return null;
+    seen.add(current.parentId);
+    current = await prisma.webPage.findUnique({ where: { id: current.parentId }, select: { id: true, parentId: true } });
+    if (!current) return null;
+    depth += 1;
+  }
+  return depth;
+}
+
+async function subtreeHeight(id) {
+  let frontier = [id];
+  let height = -1;
+  const seen = new Set(frontier);
+  while (frontier.length) {
+    height += 1;
+    const children = await prisma.webPage.findMany({ where: { parentId: { in: frontier } }, select: { id: true } });
+    frontier = children.map((child) => child.id).filter((childId) => !seen.has(childId));
+    frontier.forEach((childId) => seen.add(childId));
+  }
+  return height;
+}
+
+function navConfigData(input, level) {
+  if (input === undefined) return null;
+  const { config, errors } = analyzeNavConfig(input, { level });
+  if (errors.length) return { errors };
+  return { value: stringifyJsonField(config) };
+}
+
+// A menu link's own address. Empty means the item is a page or a heading.
+const badHref = (href) => href != null && href !== '' && !isSafeMenuHref(href);
+const BAD_HREF = 'This link address can’t be used. Use a page on this site like /visit, or a full address starting with https://';
+
+// The site is served from this page, and it holds the header and footer of every
+// page: it can be taken offline, but never deleted or given another address.
+const HOME = 'home';
+// Links and headings live in the same table under made-up slugs.
+const isMenuOnly = (slug) => /^__(link|heading)_/.test(slug || '');
+
+// Addresses a page can't have. The first ones open something else: a screen of
+// the app (client/src/App.jsx) or a server path. At the others a page couldn't
+// be edited: PUT /api/web/<address> saves a setting there (routes/web.js).
+export const APP_ADDRESSES = new Set(['login', 'directory', 'hub-admin', 'api', 'uploads', 'styles', 'nav-settings', 'draft-templates']);
+const appAddress = (slug) => `A page can’t use the address /${slug}, because this site already uses it for something else. Choose a different one.`;
+
+const addressTaken = (page) => `The address /${page.slug} is already used by “${page.navLabel || page.title}”. Choose a different one.`;
+// Two people saving the same address at once: the database refuses the second.
+const isAddressClash = (e) => e?.code === 'P2002';
+const ADDRESS_CLASH = 'That address is already used by another page. Choose a different one.';
+
+// Ids of the live pages whose latest edits visitors can't see yet. Only an extra
+// for the list, so a page it can't read never takes the list down.
+async function pagesWithChanges() {
+  try {
+    const live = await prisma.webPage.findMany({
+      where: { isPublished: true, publishedSnapshot: { not: null } },
+      include: { sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } } } },
+    });
+    return new Set(live.filter(hasUnpublishedChanges).map((page) => page.id));
+  } catch (e) {
+    console.error('listPages changes error:', e);
+    return new Set();
+  }
+}
+
+// GET /api/web/pages — list all pages (top-level first, then children).
+// ?changes=1 adds hasUnpublishedChanges, which has to read every live page.
 export const listPages = async (req, res) => {
   try {
     const pages = await prisma.webPage.findMany({
@@ -13,10 +92,15 @@ export const listPages = async (req, res) => {
       select: {
         id: true, slug: true, title: true, navLabel: true,
         isPublished: true, href: true, parentId: true, updatedAt: true,
-        order: true, isReserved: true, hideFromNav: true,
+        order: true, isReserved: true, hideFromNav: true, navConfig: true,
       },
     });
-    res.json(pages);
+    const changed = req.query?.changes ? await pagesWithChanges() : null;
+    res.json(pages.map((page) => ({
+      ...page,
+      navConfig: parseJsonField(page.navConfig),
+      ...(changed ? { hasUnpublishedChanges: changed.has(page.id) } : {}),
+    })));
   } catch (e) {
     console.error('listPages error:', e);
     res.status(500).json({ error: 'Failed to list pages' });
@@ -26,12 +110,19 @@ export const listPages = async (req, res) => {
 // POST /api/web/pages — create new page or nav link
 export const createPage = async (req, res) => {
   try {
-    const { slug, title, navLabel, isPublished = true, href = null, parentId = null, isReserved = false, hideFromNav = false } = req.body;
+    const { slug, title, navLabel, isPublished = isMenuOnly(req.body.slug), href = null, parentId = null, isReserved = false, hideFromNav = false, navConfig } = req.body;
     if (!slug || !title) return res.status(400).json({ error: 'slug and title required' });
+    if (badHref(href)) return res.status(400).json({ error: BAD_HREF });
+    if (APP_ADDRESSES.has(slug)) return res.status(409).json({ error: appAddress(slug) });
     const existing = await prisma.webPage.findUnique({ where: { slug } });
-    if (existing) return res.status(409).json({ error: 'Slug already exists' });
+    if (existing) return res.status(409).json({ error: addressTaken(existing) });
 
-    const isLinkItem = slug.startsWith('__link_');
+    const depth = await parentDepth(parentId);
+    if (depth == null) return res.status(400).json({ error: 'Parent page not found' });
+    const level = levelForParent(depth);
+    if (level > 2) return res.status(400).json({ error: 'Navigation supports at most three levels' });
+    const nav = navConfigData(navConfig, level);
+    if (nav?.errors) return res.status(400).json({ error: 'Navigation config validation failed', details: nav.errors });
     // Get max order for items at the same level
     const maxOrder = await prisma.webPage.findFirst({
       where: { parentId: parentId || null },
@@ -43,15 +134,16 @@ export const createPage = async (req, res) => {
     const page = await prisma.webPage.create({
       data: {
         slug, title, navLabel, isPublished, href, parentId, template: 'default',
-        order: nextOrder, isReserved, hideFromNav,
+        order: nextOrder, isReserved, hideFromNav, navConfig: nav?.value,
         // Only seed a hero block for real pages, not link nav items
-        ...(!isLinkItem && {
+        ...(!isMenuOnly(slug) && {
           blocks: { create: [{ type: 'hero', order: 0, content: JSON.stringify({ title, subtitle: '' }) }] }
         }),
       },
     });
     res.status(201).json(page);
   } catch (e) {
+    if (isAddressClash(e)) return res.status(409).json({ error: ADDRESS_CLASH });
     console.error(e);
     res.status(500).json({ error: 'Failed to create page' });
   }
@@ -61,13 +153,41 @@ export const createPage = async (req, res) => {
 export const updatePageMeta = async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, navLabel, isPublished, slug, href, parentId, isReserved, hideFromNav, order } = req.body;
-    const page = await prisma.webPage.update({
+    const { title, navLabel, isPublished, slug, href, parentId, isReserved, hideFromNav, order, navConfig } = req.body;
+    const existing = await prisma.webPage.findUnique({ where: { id }, select: { parentId: true, slug: true } });
+    if (!existing) return res.status(404).json({ error: 'Page not found' });
+    const newAddress = slug !== undefined && slug !== existing.slug;
+    if (newAddress) {
+      if (existing.slug === HOME) return res.status(400).json({ error: 'The home page’s address can’t be changed.' });
+      if (APP_ADDRESSES.has(slug)) return res.status(409).json({ error: appAddress(slug) });
+      const taken = await prisma.webPage.findUnique({ where: { slug } });
+      if (taken) return res.status(409).json({ error: addressTaken(taken) });
+    }
+    if (badHref(href)) return res.status(400).json({ error: BAD_HREF });
+    const nextParentId = parentId !== undefined ? parentId : existing.parentId;
+    if (nextParentId === id) return res.status(400).json({ error: 'An item cannot be shown under itself' });
+    const depth = await parentDepth(nextParentId);
+    if (depth == null) return res.status(400).json({ error: 'Parent page not found' });
+    const level = levelForParent(depth);
+    const height = await subtreeHeight(id);
+    if (level > 2 || level + height > 2) return res.status(400).json({ error: 'Navigation supports at most three levels' });
+    const nav = navConfigData(navConfig, level);
+    if (nav?.errors) return res.status(400).json({ error: 'Navigation config validation failed', details: nav.errors });
+    const save = (db) => db.webPage.update({
       where: { id },
-      data: { title, navLabel, isPublished, slug, href, parentId, isReserved, hideFromNav, order },
+      data: { title, navLabel, isPublished, slug, href, parentId, isReserved, hideFromNav, order, ...(nav?.value !== undefined ? { navConfig: nav.value } : {}) },
     });
+    const page = newAddress && !isMenuOnly(existing.slug)
+      ? await prisma.$transaction(async (tx) => {
+        const saved = await save(tx);
+        await forwardAddress(tx, existing.slug, id);
+        return saved;
+      })
+      : await save(prisma);
     res.json(page);
   } catch (e) {
+    if (isAddressClash(e)) return res.status(409).json({ error: ADDRESS_CLASH });
+    console.error('updatePageMeta error:', e);
     res.status(500).json({ error: 'Failed to update page' });
   }
 };
@@ -80,8 +200,14 @@ export const deletePage = async (req, res) => {
     // dependent rows in the right FK order inside one transaction.
     // WebBlock, WebSection, and WebPageVersion all reference WebPage with
     // onDelete: NoAction (SQL Server), so they must be removed first.
-    const children = await prisma.webPage.findMany({ where: { parentId: id }, select: { id: true } });
-    const pageIds = [id, ...children.map((c) => c.id)];
+    const pageIds = [id];
+    const target = await prisma.webPage.findUnique({ where: { id }, select: { slug: true } });
+    if (target?.slug === HOME) return res.status(400).json({ error: 'The home page can’t be deleted.' });
+    for (let index = 0; index < pageIds.length; index += 1) {
+      const children = await prisma.webPage.findMany({ where: { parentId: pageIds[index] }, select: { id: true, slug: true } });
+      if (children.some((child) => child.slug === HOME)) return res.status(400).json({ error: 'The home page is under this item. Move it first.' });
+      children.forEach((child) => { if (!pageIds.includes(child.id)) pageIds.push(child.id); });
+    }
 
     await prisma.$transaction(async (tx) => {
       // 1. Blocks first — they FK to both WebSection and WebPage.

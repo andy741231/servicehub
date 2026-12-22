@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { Outlet, Link, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, Link, NavLink, useLocation, useMatch } from 'react-router-dom';
 import {
   Globe, ClipboardList, Mail, Users, BookOpen, LayoutDashboard, X,
   ChevronRight, ChevronLeft, ChevronDown, Gauge, Files, PanelTop, Palette, Images, FileStack,
@@ -323,6 +323,7 @@ function AccordionSidebar({ accessibleApps, location, closeSidebar, hasSuperAdmi
 function AppShell() {
   const { user } = useAuthStore();
   const location = useLocation();
+  const editorRoute = !!useMatch('/hub-admin/web/editor/:slug');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
@@ -353,6 +354,8 @@ function AppShell() {
       <aside
         role="navigation"
         aria-label="Main navigation"
+        aria-hidden={editorRoute ? 'true' : undefined}
+        inert={editorRoute ? '' : undefined}
         className={`fixed lg:sticky top-0 left-0 h-screen w-[280px] bg-surface border-r border-border flex flex-col z-[60] transition-transform duration-200 ease-out lg:translate-x-0 lg:z-auto ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
@@ -398,8 +401,10 @@ function AppShell() {
       {/* Main content — global TopBar + sub-app outlet */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <TopBarProvider>
-          <LoggedOutBanner />
-          <TopBar onMenuClick={() => setSidebarOpen(true)} />
+          <div inert={editorRoute ? '' : undefined}>
+            <LoggedOutBanner />
+            <TopBar onMenuClick={() => setSidebarOpen(true)} />
+          </div>
           <main id="main-content" role="main" className="flex-1 overflow-y-auto bg-background animate-page-in">
             <Outlet />
           </main>

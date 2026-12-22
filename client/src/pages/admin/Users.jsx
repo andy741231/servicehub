@@ -556,7 +556,7 @@ export default function Users() {
               </button>
               <button
                 onClick={handleDelete}
-                className="px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-semibold text-primary-foreground bg-danger hover:bg-danger focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-danger"
+                className="px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-semibold text-inverse bg-danger hover:bg-danger focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-danger"
               >
                 Delete Account
               </button>

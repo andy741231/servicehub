@@ -348,6 +348,23 @@ test('preview hides the editor; exit saves and returns to Pages', async ({ page 
   expect((await saved())[0].blocks[0].content.title).toMatch(/!/);
 });
 
+test('?preview=1 opens a page in Preview; closing it goes on to editing', async ({ page }) => {
+  await authenticate(page.context());
+  await page.goto(`/hub-admin/web/editor/${fixture.slug}?preview=1`);
+  await expect(page.getByRole('button', { name: 'Close preview' })).toBeVisible();
+  await expect(canvas(page).locator('.public-site.site-preview h1').first()).toBeVisible();
+  await expect(canvas(page).locator('.site-editor')).toHaveCount(0);
+  // Blocks that fade in on scroll do so here too, instead of staying invisible.
+  // (Blocks that aren't laid out at this width have no boxes.)
+  const onScreen = () => canvas(page).locator('.site-preview').evaluate((site) => {
+    const blocks = [...site.querySelectorAll('.public-reveal')].filter((el) => el.getClientRects().length && el.getBoundingClientRect().top < 400);
+    return { some: blocks.length > 0, faded: blocks.filter((el) => getComputedStyle(el).opacity !== '1').length };
+  });
+  await expect.poll(onScreen).toEqual({ some: true, faded: 0 });
+  await page.getByRole('button', { name: 'Close preview' }).click();
+  await expect(canvas(page).locator('.site-editor')).toBeVisible();
+});
+
 // ── UX polish: chrome states, block cut/paste, style copy/paste ──────────
 
 /** Each "Add Section" gap: index, shown (opacity 1), pill centre (page coords inside the canvas). */

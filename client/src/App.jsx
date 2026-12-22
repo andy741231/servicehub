@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import {
   createBrowserRouter, createRoutesFromElements, RouterProvider,
   Route, Navigate, Outlet, useLocation,
@@ -82,6 +82,16 @@ function ThemeRouteSync() {
   return null;
 }
 
+// Pages for visitors and members keep their own text colours (.visitor-page in
+// index.css). On <body>, so their pop-ups, which open outside the page, do too.
+function VisitorPages() {
+  useLayoutEffect(() => {
+    document.body.classList.add('visitor-page');
+    return () => document.body.classList.remove('visitor-page');
+  }, []);
+  return <Outlet />;
+}
+
 // Root layout: app-wide route effects, then the matched route.
 function RootLayout() {
   return (
@@ -98,21 +108,24 @@ const router = createBrowserRouter(
   createRoutesFromElements(
     <Route element={<RootLayout />}>
       {/* ── Public site routes ── */}
-      <Route path="/" element={<PublicHome />} />
-      <Route path="/form/:formSlug" element={<FormView />} />
+      <Route element={<VisitorPages />}>
+        <Route path="/" element={<PublicHome />} />
+        <Route path="/form/:formSlug" element={<FormView />} />
+        <Route path="/:slug" element={<PublicHome />} />
+      </Route>
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<Login />} />
       </Route>
 
       {/* ── Saint-facing directory (outside hub-admin) ── */}
-      <Route path="/directory/login" element={<DirectoryLogin />} />
-      <Route path="/directory/verify" element={<DirectoryVerify />} />
-      <Route element={<SaintProtectedRoute><SaintLayout /></SaintProtectedRoute>}>
-        <Route path="/directory" element={<Directory />} />
-        <Route path="/directory/me" element={<DirectoryMyProfile />} />
+      <Route element={<VisitorPages />}>
+        <Route path="/directory/login" element={<DirectoryLogin />} />
+        <Route path="/directory/verify" element={<DirectoryVerify />} />
+        <Route element={<SaintProtectedRoute><SaintLayout /></SaintProtectedRoute>}>
+          <Route path="/directory" element={<Directory />} />
+          <Route path="/directory/me" element={<DirectoryMyProfile />} />
+        </Route>
       </Route>
-
-      <Route path="/:slug" element={<PublicHome />} />
 
       {/* ── Admin backend (/hub-admin/*) ── */}
       <Route path="/hub-admin">

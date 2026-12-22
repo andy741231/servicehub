@@ -1,12 +1,15 @@
 import { useState, useRef, useEffect } from 'react';
 import { Plus, Smartphone, RotateCcw, EyeOff } from 'lucide-react';
 import { sectionLabel } from '../editorUtils.js';
+import { sectionTextTone } from '../../../../site/textTone.js';
 
 import FluidBlock from './FluidBlock.jsx';
 import SectionControls from './SectionControls.jsx';
+import SectionHeightHandle from './SectionHeightHandle.jsx';
+import { layerOrder } from '../blockPanelRules.js';
 import { sectionColumns, restack, columnSpan } from './columnLayout.js';
 import {
-  fluidGridMetrics, sectionBoxStyle, fluidSectionMinHeight, isMobileAuto, mobileAutoFlow,
+  fluidGridMetrics, sectionBoxStyle, sectionHeight, sectionHeightPatch, sectionAlignStyle, isMobileAuto, mobileAutoFlow, setsOwnHeight,
   sectionContentWidthStyle, sectionWidthAttr, sectionDividerStyle, SectionVideo,
 } from '../../../../site/SiteSections.jsx';
 
@@ -35,7 +38,7 @@ const overlapsColumns = (a, b) => a.colStart < b.colEnd && b.colStart < a.colEnd
  * WebEditor (the inspector shows the selected section/block).
  */
 export default function FluidSection({
-  section,
+  section: savedSection,
   sectionIndex,
   selected,
   selectedBlockIds,
@@ -62,23 +65,35 @@ export default function FluidSection({
   onOpenInspector,
   onDropBlock,
   onMoveBlockToSection,
+  onMovePreview, // ({ fromS, bIdx, sectionIndex, colStart, rowStart } | null) — dragging over another section
+  incoming = null, // placement a block dragged from another section would take here
   isJustAdded,
   isLastSection,
   viewport = 'desktop',
   readOnly,
+  prototype = false,
   bare = false, // chrome-as-section mode (Header & Footer): no section chip/toolbar —
               // the section IS the chrome bar, so only blocks get chrome
   label,        // accessible/preview name override ("Header", "Footer")
 }) {
-  const cfg = section.fluidConfig || DEFAULT_CFG;
   const isMobile = viewport === 'mobile';
+  // While its height is dragged, the section is laid out at the height being
+  // tried out (saved on release: one undo step).
+  const sectionRef = useRef(null);
+  const [tryHeight, setTryHeight] = useState(null);
+  const savedCfg = savedSection.fluidConfig || DEFAULT_CFG;
+  const cfg = tryHeight == null ? savedCfg : { ...savedCfg, ...sectionHeightPatch(tryHeight, { mobile: isMobile }) };
+  const section = tryHeight == null ? savedSection : { ...savedSection, fluidConfig: cfg };
+  const align = sectionAlignStyle(cfg, { mobile: isMobile });
   const blocks = section.blocks || [];
   const mobileAuto = isMobile && isMobileAuto(blocks);
 
   const [showGrid, setShowGrid] = useState(false);
   // Same grid metrics as the public renderer, so blocks sit exactly where they
-  // will on the site. While dragging/resizing, two extra rows give room below.
-  const metrics = fluidGridMetrics({ ...section, fluidConfig: cfg }, { mobile: isMobile, extraRows: showGrid ? 2 : 0 });
+  // will on the site. While dragging/resizing, two extra rows give room below
+  // — except when the content is centred or at the bottom of a taller section:
+  // more rows would move the grid under the pointer, and there is room already.
+  const metrics = fluidGridMetrics({ ...section, fluidConfig: cfg }, { mobile: isMobile, extraRows: showGrid && !align.box.display ? 2 : 0 });
   const { columns: gridColumns, rowHeight, gapH, gapV, placements } = metrics;
   const layoutKey = isMobile ? 'fluidMobile' : 'fluid';
   // Column mode (fluidConfig.columns): blocks snap to columns and stack in
@@ -91,6 +106,9 @@ export default function FluidSection({
   const [hoveredBlockId, setHoveredBlockId] = useState(null);
   const onBlockHover = (id, on) => setHoveredBlockId((cur) => (on ? id : cur === id ? null : cur));
   const [guides, setGuides] = useState({ vertical: [], horizontal: [] });
+  // Dragging / resizing one of this section's blocks, and where it will land.
+  const [moving, setMoving] = useState(false);
+  const [landing, setLanding] = useState(null);
   const gridRef = useRef(null);
   const [colWidth, setColWidth] = useState(40);
 
@@ -157,19 +175,38 @@ export default function FluidSection({
     onUpdateBlock(sectionIndex, bIdx, { [layoutKey]: { ...current[bIdx], ...updates } });
   };
 
+  /** Show where a dragged / resized block will land — exactly what the drop
+   *  writes, so column sections show the snapped, stacked slot. */
+  const previewLanding = (bIdx, at) => {
+    const elsewhere = at && at.sectionIndex !== sectionIndex;
+    onMovePreview?.(elsewhere ? { fromS: sectionIndex, bIdx, ...at } : null);
+    if (!at || elsewhere) { setLanding(null); return; }
+    let next = at;
+    if (columns) next = restack(placements.map((p, i) => (i === bIdx ? { ...p, ...at } : p)), columns, gridColumns, { movedIndex: bIdx })[bIdx];
+    setLanding((cur) => (cur && ['colStart', 'colEnd', 'rowStart', 'rowEnd'].every((k) => cur[k] === next[k]) ? cur : next));
+  };
+  const landingBox = landing || incoming;
+
   /** Auto-grow: content outgrew the block → extend it and push blocks that
    *  sit below it (in overlapping columns) down by the same amount.
    *  Requests from one render (e.g. several blocks of a freshly inserted
    *  section fitting themselves at once) are batched into a single update —
-   *  applied one by one they'd each start from the same stale layout. */
+   *  applied one by one they'd each start from the same stale layout. Each
+   *  block has its own ResizeObserver, whose callbacks can each end up in a
+   *  batch of their own before React renders: a later batch starts from what
+   *  the earlier one wrote (`writtenRef`), or it would undo it. */
   const growQueueRef = useRef([]);
+  const writtenRef = useRef({ from: savedSection, placements: null });
+  if (writtenRef.current.from !== savedSection) writtenRef.current = { from: savedSection, placements: null };
   const growBlock = (bIdx, newRowEnd, { shrink = false } = {}) => {
     growQueueRef.current.push({ bIdx, newRowEnd, shrink });
     if (growQueueRef.current.length > 1) return; // flush already scheduled
     queueMicrotask(() => {
       const requests = growQueueRef.current;
       growQueueRef.current = [];
-      const next = placements.map((p, i) => ({ ...(blocks[i][layoutKey] ? blocks[i][layoutKey] : p) }));
+      const pending = writtenRef.current.from === savedSection ? writtenRef.current.placements : null;
+      const next = placements.map((p, i) => ({ ...(pending?.[i] || blocks[i][layoutKey] || p) }));
+      const write = (list) => { writtenRef.current = { from: savedSection, placements: list }; writePlacements(list, { auto: true }); };
       if (columns) {
         // Column stacks: change the heights, then re-derive the rows.
         let changedCols = false;
@@ -178,7 +215,7 @@ export default function FluidSection({
           const end = t.rowStart + (wanted - placements[i].rowStart);
           if (end > t.rowEnd || (shrink && end < t.rowEnd)) { t.rowEnd = Math.max(t.rowStart + 1, end); changedCols = true; }
         }
-        if (changedCols) writePlacements(restack(next, columns, gridColumns), { auto: true });
+        if (changedCols) write(restack(next, columns, gridColumns));
         return;
       }
       // Top-most first, so pushes cascade downwards correctly.
@@ -205,7 +242,7 @@ export default function FluidSection({
         });
         changed = true;
       }
-      if (changed) writePlacements(next, { auto: true });
+      if (changed) write(next);
     });
   };
 
@@ -219,7 +256,7 @@ export default function FluidSection({
     let cursor = Math.min(...placements.map((p) => p.rowStart), Infinity);
     if (!Number.isFinite(cursor)) cursor = 1;
     for (const i of flow.order) {
-      const minSpan = Math.max(1, placements[i].rowEnd - placements[i].rowStart);
+      const minSpan = setsOwnHeight(blocks[i]) ? 1 : Math.max(1, placements[i].rowEnd - placements[i].rowStart);
       const h = heights.get(i) || 0;
       const span = Math.max(minSpan, Math.ceil((h + gapV) / (rowHeight + gapV)));
       next[i] = { ...placements[i], rowStart: cursor, rowEnd: cursor + span };
@@ -233,14 +270,7 @@ export default function FluidSection({
    *  public site (invisible) and under the grid in the editor (unclickable). */
   const layerBlock = (bIdx, action) => {
     const current = placements.map((p, i) => ({ ...(blocks[i][layoutKey] ? blocks[i][layoutKey] : p) }));
-    const order = current.map((_, i) => i).sort((a, b) => ((current[a].zIndex ?? 0) - (current[b].zIndex ?? 0)) || (a - b));
-    const pos = order.indexOf(bIdx);
-    order.splice(pos, 1);
-    if (action === 'front') order.push(bIdx);
-    else if (action === 'back') order.unshift(bIdx);
-    else if (action === 'forward') order.splice(Math.min(pos + 1, order.length), 0, bIdx);
-    else order.splice(Math.max(pos - 1, 0), 0, bIdx); // backward
-    order.forEach((i, z) => { current[i].zIndex = z; });
+    layerOrder(current.map((p) => p.zIndex ?? 0), bIdx, action).forEach((z, i) => { current[i].zIndex = z; });
     writePlacements(current);
   };
 
@@ -249,8 +279,10 @@ export default function FluidSection({
   };
 
   // ── Rendering ───────────────────────────────────────────────────────────
-  // The divider shape shows on the canvas too, without tucking under the next section.
-  const sectionStyle = { ...sectionBoxStyle(section), minHeight: fluidSectionMinHeight(cfg), ...sectionDividerStyle(section, { overlap: false }) };
+  // The divider shape shows on the canvas too, without tucking under the next
+  // section. Its mask is off while dragging: it would cut the moving block off
+  // at the section's edge.
+  const sectionStyle = { ...sectionBoxStyle(section), minHeight: sectionHeight(cfg, { mobile: isMobile }).minHeight, ...align.box, ...(moving ? { paddingBottom: sectionDividerStyle(section, { overlap: false }).paddingBottom ?? section.paddingBottom ?? 0 } : sectionDividerStyle(section, { overlap: false })) };
   const flow = mobileAuto ? mobileAutoFlow(section) : null;
   // isolation: own stacking context, so blocks with a negative layer (older
   // data) still render above the section and stay clickable.
@@ -317,24 +349,31 @@ export default function FluidSection({
       onDuplicate={() => onDuplicateBlock(sectionIndex, bIdx)}
       onOpenInspector={onOpenInspector}
       onSelectSection={() => onSelectSection(sectionIndex)}
-      onShowGrid={() => setShowGrid(true)}
-      onHideGrid={() => { setShowGrid(false); setGuides({ vertical: [], horizontal: [] }); }}
+      onLanding={(at) => previewLanding(bIdx, at)}
+      onShowGrid={() => { setShowGrid(true); setMoving(true); }}
+      onHideGrid={() => { setShowGrid(false); setMoving(false); setGuides({ vertical: [], horizontal: [] }); }}
       onGuidesChange={setGuides}
       allBlocks={blocks}
       allPlacements={placements}
       viewport={viewport}
       autoFit={isJustAdded ? isJustAdded(block.id) : false}
+      prototype={prototype}
     />
   );
 
   // ── Drag a block in from the block picker ──────────────────────────────
-  // Drop preview: a full-width bar at the row under the cursor.
+  // Drop preview: a full-width bar at the row under the cursor. The whole
+  // section takes the drop, so the empty part of a tall one does too; how far
+  // down it lands is limited to the space the section has.
   const [dropRow, setDropRow] = useState(null);
   const DRAG_TYPE = 'application/x-site-block';
   const isBlockDrag = (e) => Array.from(e.dataTransfer?.types || []).includes(DRAG_TYPE);
   const rowFromEvent = (e) => {
-    const rect = gridRef.current.getBoundingClientRect();
-    return Math.max(1, Math.floor((e.clientY - rect.top) / (rowHeight + gapV)) + 1);
+    const top = gridRef.current.getBoundingClientRect().top;
+    const step = rowHeight + gapV;
+    const room = sectionRef.current.getBoundingClientRect().bottom - (Number(sectionStyle.paddingBottom) || 0) - top;
+    const lastRow = Math.max(metrics.rows, Math.floor((room + gapV) / step));
+    return Math.min(lastRow, Math.max(1, Math.floor((e.clientY - top) / step) + 1));
   };
   // Column mode: which column (0-based) the pointer is over.
   const [dropCol, setDropCol] = useState(null);
@@ -371,8 +410,13 @@ export default function FluidSection({
     },
   } : {};
 
+  const canResize = !readOnly && !bare && dropRow == null && !moving
+    && (tryHeight != null || ((controlsVisible || hovered) && !hasSelectedBlock));
+
   return (
     <div
+      ref={sectionRef}
+      {...dropHandlers}
       className="relative group"
       style={{
         ...sectionStyle,
@@ -388,7 +432,7 @@ export default function FluidSection({
         // transparent drag overlays (z 100+) can't cover toolbars/panels that
         // overflow from a neighbouring section. The active section is raised
         // so its overflowing chrome stays on top.
-        zIndex: controlsVisible ? 7 : (selected || hasSelectedBlock) ? 6 : hovered ? 5 : 0,
+        zIndex: moving ? 8 : controlsVisible ? 7 : (selected || hasSelectedBlock) ? 6 : hovered ? 5 : 0,
       }}
       onMouseEnter={() => setPointerIn(true)}
       onMouseLeave={() => { setPointerIn(false); setHoveredBlockId(null); }}
@@ -407,6 +451,7 @@ export default function FluidSection({
       role="group"
       data-section-index={sectionIndex}
       data-section-theme={cfg.theme || undefined}
+      data-text-tone={sectionTextTone(section)}
       aria-label={sectionAccessibleName}
       aria-current={selected ? 'true' : undefined}
     >
@@ -420,7 +465,21 @@ export default function FluidSection({
           index={sectionIndex}
           isLast={isLastSection}
           stepAside={dropRow != null}
+          prototype={prototype}
           {...controls}
+        />
+      )}
+
+      {/* Drag the bottom edge to change the height. */}
+      {canResize && (
+        <SectionHeightHandle
+          sectionRef={sectionRef}
+          value={tryHeight}
+          onPreview={setTryHeight}
+          onCommit={(px) => onUpdateSection(sectionIndex, { fluidConfig: { ...savedCfg, ...sectionHeightPatch(px, { mobile: isMobile }) } })}
+          onGrab={() => { if (!selected) onSelectSection(sectionIndex); }}
+          // Above a shaped bottom edge, which would cut the handle off.
+          lift={cfg.divider ? Math.max(0, (Number(sectionStyle.paddingBottom) || 0) - (section.paddingBottom ?? 0)) : 0}
         />
       )}
 
@@ -436,7 +495,7 @@ export default function FluidSection({
             <button
               onClick={(e) => { e.stopPropagation(); onAddBlock(sectionIndex, e.currentTarget); }}
               className="inline-flex items-center gap-1 h-9 px-2.5 rounded-full text-[12px] font-semibold hover:bg-surface-raised"
-              style={{ color: 'hsl(var(--editor-block))' }}
+              style={{ color: 'hsl(var(--editor-block-text))' }}
               title="Add block to this section"
             >
               <Plus className="w-3.5 h-3.5" /> Add Block
@@ -485,8 +544,7 @@ export default function FluidSection({
         data-columns={columns || ''}
         data-section-width={sectionWidthAttr(cfg)}
         // Content width, the video layer and the hidden look apply only when set.
-        style={{ ...gridStyle, ...sectionContentWidthStyle(cfg), ...(cfg.backgroundVideo ? { zIndex: 1 } : {}), ...(hidden ? { opacity: 0.45 } : {}) }}
-        {...dropHandlers}
+        style={{ ...gridStyle, ...align.grid, ...sectionContentWidthStyle(cfg), ...(cfg.backgroundVideo ? { zIndex: 1 } : {}), ...(hidden ? { opacity: 0.45 } : {}) }}
         className="relative"
         onMouseDown={(e) => {
           // Clicking the empty grid selects the section
@@ -518,13 +576,36 @@ export default function FluidSection({
         {/* Drop preview while dragging a block in from the picker */}
         {dropRow !== null && (
           <div
-            className="site-editor-chrome pointer-events-none z-[150] rounded-md border-2 border-dashed flex items-center justify-center text-xs font-semibold"
-            style={dropRow > 0
-              ? { gridColumn: columns && dropCol != null ? `${dropCol * colSpanCells + 1} / span ${colSpanCells}` : '1 / -1', gridRow: `${dropRow} / span 2`, borderColor: 'hsl(var(--admin-primary))', background: 'hsl(var(--admin-primary) / .08)', color: 'hsl(var(--admin-primary))' }
-              : { position: 'absolute', left: 0, right: 0, bottom: 0, height: 64, borderColor: 'hsl(var(--admin-primary))', background: 'hsl(var(--admin-primary) / .08)', color: 'hsl(var(--admin-primary))' }}
+            className="site-editor-chrome absolute pointer-events-none z-[150] rounded-md border-2 border-dashed flex items-center justify-center text-xs font-semibold"
+            // Drawn over the grid, not in it: a row more would move the content.
+            style={{
+              ...(dropRow > 0
+                ? {
+                  ...(columns && dropCol != null ? { left: dropCol * colSpanCells * colWidth, width: colSpanCells * colWidth - gapH } : { left: 0, right: 0 }),
+                  top: (dropRow - 1) * (rowHeight + gapV), height: 2 * (rowHeight + gapV) - gapV,
+                }
+                : { left: 0, right: 0, bottom: 0, height: 64 }),
+              borderColor: 'hsl(var(--admin-primary))', background: 'hsl(var(--admin-primary) / .08)', color: 'hsl(var(--admin-primary))',
+            }}
           >
             Drop to add block here
           </div>
+        )}
+
+        {/* Landing spot of the block being dragged or resized */}
+        {landingBox && (
+          <div
+            className="site-editor-chrome absolute pointer-events-none z-[150] rounded-md border-2 border-dashed"
+            data-landing-spot=""
+            style={{
+              left: (landingBox.colStart - 1) * colWidth,
+              width: (landingBox.colEnd - landingBox.colStart) * colWidth - gapH,
+              top: (landingBox.rowStart - 1) * (rowHeight + gapV),
+              height: (landingBox.rowEnd - landingBox.rowStart) * (rowHeight + gapV) - gapV,
+              borderColor: 'hsl(var(--editor-block))',
+              background: 'hsl(var(--editor-block) / 0.14)',
+            }}
+          />
         )}
 
         {/* Alignment guide lines — shown during drag/resize */}
@@ -537,7 +618,8 @@ export default function FluidSection({
 
         {/* Empty state */}
         {blocks.length === 0 && !readOnly && (
-          <div className="site-editor-chrome col-span-full flex flex-col items-center justify-center py-16 gap-3 border-2 border-dashed border-border rounded-lg">
+          // One row high when the section has its own height, so it can be low.
+          <div className={`site-editor-chrome col-span-full flex items-center justify-center gap-3 border-2 border-dashed border-border rounded-lg ${metrics.rows < 4 ? 'flex-wrap px-4' : 'flex-col py-16'}`}>
             <p className="text-muted text-sm">Empty section — add a block to begin</p>
             {/* Block-level action: block teal (sections are indigo). */}
             <button onClick={(e) => onAddBlock(sectionIndex, e.currentTarget)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white hover:opacity-90" style={{ background: 'hsl(var(--editor-block))' }} aria-label="Add Block">

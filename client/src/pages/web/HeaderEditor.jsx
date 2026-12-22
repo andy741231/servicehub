@@ -19,7 +19,7 @@
  * label/link/colors); the logo's title/subtitle carry font, size and color.
  * Colors render through --hf-* CSS vars (index.css .hf-nav), so the public
  * site and this canvas share one render path — empty values fall back to
- * the theme look exactly. Menu links come from pages, so they stay
+ * the theme look exactly. Menu links are managed on the Menu page, so they stay
  * read-only, and nothing on the canvas is draggable.
  *
  * Editor chrome lives in TWO layers: outlines ride on the header elements
@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ChromeDataContext, NavBlock } from '../../site/ChromeBlocks.jsx';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts, normalizeHex } from '../../site/siteTheme';
+import { dropdownColors } from '../../site/dropdownColors';
 import CanvasFrame from './editor/CanvasFrame.jsx';
 import { SiteEditProvider } from './editor/siteEditBridge.jsx';
 import { ImageField } from './editor/BlockSettingsPanel.jsx';
@@ -38,12 +39,13 @@ import { makeDefaultBlockContent, createBlock } from './editor/editorUtils.js';
 import { seedHeader } from './chromeSections.js';
 import ColorPicker from '../../components/ColorPicker.jsx';
 import useSiteColorPresets from './useSiteColorPresets.js';
+import { placePopover } from './popoverPlacement.js';
 
 // Regions: which part of the bar a click/hover belongs to, in priority order
 // (a dropdown parent and the CTA live INSIDE the nav, so they test first).
 const REGION_SEL = {
   cta: '.site-edit-link',
-  dropdown: 'nav .group',
+  dropdown: '[data-menu-item]',
   menu: 'nav',
   logo: '.public-brand',
   bar: 'header',
@@ -132,10 +134,13 @@ function FontRow({ label, font, size, onFont, onSize }) {
 
 export default function HeaderEditor({ header, onChange, pageData, breakpoint = 'desktop', styles, onStyleChange }) {
   const [canvasDoc, setCanvasDoc] = useState(null);
-  // Regions are { r, i } — i is the button index for 'cta', unused elsewhere.
+  // Regions are { r, i } — i is which button ('cta') or which menu item with a
+  // dropdown ('dropdown'), unused elsewhere.
   const [hover, setHover] = useState(null);
   const [active, setActive] = useState(null);
-  const [canvasBusy, setCanvasBusy] = useState(false); // a dialog is open inside the canvas
+  // How far down the open menu panel or in-canvas dialog reaches, in canvas px
+  // (0 = none open). A new object each time, so the popover is placed again.
+  const [overflow, setOverflow] = useState({ bottom: 0 });
   const wrapRef = useRef(null);
   // Desktop canvas lays out at the window's width and scales down when space
   // is tight (same rule as the Web Editor / footer) — the nav keeps its
@@ -211,7 +216,7 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
 
   const elFor = useCallback((reg) => {
     if (!canvasDoc || !reg) return null;
-    if (reg.r === 'cta') return canvasDoc.querySelectorAll('.site-edit-link')[reg.i] || null;
+    if (reg.r === 'cta' || reg.r === 'dropdown') return canvasDoc.querySelectorAll(REGION_SEL[reg.r])[reg.i] || null;
     return canvasDoc.querySelector(REGION_SEL[reg.r]);
   }, [canvasDoc]);
 
@@ -225,7 +230,8 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
       const links = Array.from(canvasDoc.querySelectorAll('.site-edit-link'));
       return { r: 'cta', i: Math.max(0, links.indexOf(link)) };
     }
-    if (t.closest('.hf-dd-panel') || t.closest('nav .group')) return { r: 'dropdown' };
+    const item = t.closest(REGION_SEL.dropdown);
+    if (item) return { r: 'dropdown', i: Array.from(canvasDoc.querySelectorAll(REGION_SEL.dropdown)).indexOf(item) };
     if (t.closest('nav')) return { r: 'menu' };
     if (t.closest('.public-brand')) return { r: 'logo' };
     if (t.closest('header')) return { r: 'bar' };
@@ -251,13 +257,16 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
     return () => canvasDoc.removeEventListener('dragstart', noDrag, true);
   }, [canvasDoc]);
 
-  // An in-canvas dialog (the CTA link-URL popover) renders inside the iframe
-  // — grow the canvas while one is open so it can't clip at the bottom edge.
+  // An in-canvas dialog (the CTA link-URL popover) and the menu panels render
+  // inside the iframe — grow the canvas to fit whichever is open.
   useEffect(() => {
     if (!canvasDoc) return undefined;
-    const check = () => setCanvasBusy(!!canvasDoc.querySelector('[role="dialog"]'));
+    const check = () => {
+      const open = [...canvasDoc.querySelectorAll('[role="dialog"], [data-menu-open] .hf-dd-panel')];
+      setOverflow({ bottom: Math.max(0, ...open.map((el) => Math.ceil(el.getBoundingClientRect().bottom))) });
+    };
     const mo = new MutationObserver(check);
-    mo.observe(canvasDoc.body, { childList: true, subtree: true });
+    mo.observe(canvasDoc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-menu-open'] });
     check();
     return () => mo.disconnect();
   }, [canvasDoc]);
@@ -345,6 +354,10 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
   // default translucent bar + bottom hairline entirely.
   const hasBg = !!styles?.backgroundColor;
   const chromeStyle = hasBg ? { backgroundColor: styles.backgroundColor, color: styles.textColor } : {};
+  const barUserText = styles?.textColor && !styles.textColor.includes('var(') && (typeof CSS === 'undefined' || CSS.supports('color', styles.textColor))
+    ? styles.textColor
+    : null;
+  if (barUserText) chromeStyle['--hf-bar-text'] = barUserText;
   const logo = navContent.logo || {};
   const menu = navContent.menu || {};
   const dropdown = navContent.dropdown || {};
@@ -356,19 +369,20 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
   const fb = useMemo(() => {
     const c = siteTokens.colors;
     const surface = '#fffefa';
+    const dd = dropdownColors(dropdown);
     return {
-      menuText: normalizeHex(c.muted),
+      menuText: (barUserText ? normalizeHex(barUserText) || barUserText : null) || normalizeHex(c.muted),
       menuBg: normalizeHex(styles?.backgroundColor) || surface,
       menuState: normalizeHex(c.text),
-      ddText: normalizeHex(c.muted),
+      ddText: dd.text || normalizeHex(c.muted),
       ddBg: surface,
-      ddState: normalizeHex(c.primary),
+      ddState: dd.state || normalizeHex(c.primary),
       ctaText: '#fffefa',
       ctaBg: normalizeHex(c.primary),
       barBg: surface,
       barText: normalizeHex(c.text),
     };
-  }, [siteTokens, styles?.backgroundColor]);
+  }, [siteTokens, styles?.backgroundColor, barUserText, dropdown]);
 
   // Popover content per region. `bar` edits the chrome element's styles (via
   // onStyleChange); logo/cta carry text+image fields; the rest are colors.
@@ -405,14 +419,13 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
     ? { top: iframeRect.top - wrapRect.top, left: iframeRect.left - wrapRect.left }
     : null;
 
-  const rawRect = active ? elFor(active)?.getBoundingClientRect() : null;
-  const activeRect = rawRect ? {
-    top: rawRect.top * canvasScale,
-    bottom: rawRect.bottom * canvasScale,
-    left: rawRect.left * canvasScale,
-    width: rawRect.width * canvasScale,
-    height: rawRect.height * canvasScale,
-  } : null;
+  const paintedRect = (el) => {
+    const r = el?.getBoundingClientRect();
+    return r && Object.fromEntries(['top', 'bottom', 'left', 'right', 'width', 'height'].map((k) => [k, r[k] * canvasScale]));
+  };
+  const activeEl = active ? elFor(active) : null;
+  const activeRect = paintedRect(activeEl);
+  const panelRect = active?.r === 'dropdown' ? paintedRect(activeEl?.querySelector('[data-menu-open] .hf-dd-panel')) : null;
   // Zero-size rect = hidden region (e.g. the nav under the mobile hamburger)
   // — no popover.
   const activeVisible = !!(off && activeRect && activeRect.width > 0 && activeRect.height > 0);
@@ -420,11 +433,12 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
 
   const POP_W = 264;
   const popStyle = activeVisible && wrapRect ? (() => {
-    const top = off.top + activeRect.bottom + 8;
+    const inWrap = (r) => r && { top: off.top + r.top, bottom: off.top + r.bottom, left: off.left + r.left, right: off.left + r.right };
+    const { top, left } = placePopover(inWrap(activeRect), inWrap(panelRect), { width: POP_W, room: wrapRect.width });
     const viewportTop = wrapRect.top + top;
     return {
       top,
-      left: Math.max(8, Math.min(off.left + activeRect.left, wrapRect.width - POP_W - 8)),
+      left,
       maxHeight: Math.max(220, window.innerHeight - viewportTop - 16),
     };
   })() : null;
@@ -434,14 +448,14 @@ export default function HeaderEditor({ header, onChange, pageData, breakpoint = 
       <CanvasFrame
         width={isMobile ? 375 : breakpoint === 'tablet' ? 768 : '100%'}
         layoutWidth={isMobile || breakpoint === 'tablet' ? undefined : windowWidth}
-        // Only grows while a dialog renders inside the canvas (the CTA
-        // link-URL popover) — admin-doc popovers need no extra room.
-        minHeight={canvasBusy ? '360px' : '110px'}
+        // Only grows while a dialog or menu panel is open inside the canvas —
+        // admin-doc popovers need no extra room.
+        minHeight={overflow.bottom ? `${Math.max(360, Math.ceil((overflow.bottom + 24) * canvasScale))}px` : '110px'}
         onDocument={setCanvasDoc}
         title="Header preview"
         className={isMobile || breakpoint === 'tablet' ? 'rounded-xl shadow-dropdown bg-surface' : 'bg-surface'}
       >
-        <ChromeDataContext.Provider value={{ nav: pageData.nav || [], title: pageData.title || '', currentPath: '/' }}>
+        <ChromeDataContext.Provider value={{ nav: pageData.nav || [], title: pageData.title || '', currentPath: '/', navSettings: pageData.navSettings }}>
           {/* Same field bridge the page editor uses: logo text/subtitle, the
               logo image, and the CTA label/link become click-to-edit in place. */}
           <SiteEditProvider

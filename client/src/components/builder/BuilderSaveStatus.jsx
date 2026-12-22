@@ -19,7 +19,7 @@ export default function BuilderSaveStatus({ status = 'idle', compact = false, la
   return (
     <span className={`inline-flex items-center gap-1.5 ${className}`} role="status" aria-live="polite">
       {Icon ? <Icon className={`h-3.5 w-3.5 ${status === 'saving' ? 'animate-spin' : ''}`} /> : <span className={`h-1.5 w-1.5 rounded-full ${status === 'dirty' ? 'bg-warning' : 'bg-border'}`} />}
-      {!compact && <span>{timeLabel}</span>}
+      <span className={compact ? 'sr-only' : undefined}>{timeLabel}</span>
       {status === 'error' && onRetry && (
         <button
           type="button"

@@ -1,9 +1,6 @@
 import prisma from '../db/client.js';
-
-const parseJsonField = (value) => (value == null ? null : typeof value === 'string' ? JSON.parse(value) : value);
-const stringifyJsonField = (value) => (value == null ? null : typeof value === 'string' ? value : JSON.stringify(value));
-const parseBlock = (block) => ({ ...block, content: parseJsonField(block.content) });
-const parseSection = (section) => ({ ...section, blocks: (section.blocks || []).map(parseBlock) });
+import { hasUnpublishedChanges } from './web.js';
+import { parseJsonField, stringifyJsonField, parseBlock, parseSection, serializeBlockContent, keepLiveContent } from './webPageContent.js';
 
 const snapshotPage = (page) => ({
   template: page.template,
@@ -25,6 +22,7 @@ const replacePageContent = async (tx, page, snapshot) => {
       template: snapshot.template,
       header: stringifyJsonField(snapshot.header),
       footer: stringifyJsonField(snapshot.footer),
+      ...keepLiveContent(page),
     },
   });
 
@@ -40,6 +38,7 @@ const replacePageContent = async (tx, page, snapshot) => {
     const newSection = await tx.webSection.create({
       data: {
         pageId: page.id, order: sectionIndex, columns: section.columns ?? 1, gap: section.gap ?? 24,
+        fluidConfig: stringifyJsonField(section.fluidConfig),
         paddingTop: section.paddingTop ?? 48, paddingBottom: section.paddingBottom ?? 48,
         paddingLeft: section.paddingLeft ?? 0, paddingRight: section.paddingRight ?? 0,
         marginTop: section.marginTop ?? 0, marginBottom: section.marginBottom ?? 0,
@@ -51,7 +50,7 @@ const replacePageContent = async (tx, page, snapshot) => {
       await tx.webBlock.createMany({
         data: blocks.map((block, blockIndex) => ({
           pageId: page.id, sectionId: newSection.id, type: block.type, order: blockIndex,
-          content: stringifyJsonField(block.content),
+          content: serializeBlockContent(block),
         })),
       });
     }
@@ -64,6 +63,8 @@ const serializePage = (page) => ({
   footer: parseJsonField(page.footer),
   sections: page.sections.map(parseSection),
   blocks: page.blocks.map(parseBlock),
+  hasPublishedSnapshot: !!page.publishedSnapshot,
+  hasUnpublishedChanges: hasUnpublishedChanges(page),
 });
 
 // Saved sections share this table: their snapshot is { kind: 'section',

@@ -6,8 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api, FIXTURE_SECTIONS,
-  canvas, sectionTools, openEditor, openEditorMoreMenu, clickEditorMoreMenuItem, block, section, selectBlock, selectSection, hoverSection, nextSave, pickBlock, inspectorTitle,
-} from './helpers.mjs';
+  canvas, sectionTools, openEditor, openEditorMoreMenu, clickEditorMoreMenuItem, block, section, selectBlock, selectSection, hoverSection, nextSave, pickBlock, inspectorTitle, openSettingsGroup } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -416,7 +415,7 @@ test('P5.4: section picker — new templates, Full width badges, thumbnails size
   await save;
   const last = (await saved()).at(-1);
   expect(last.fluidConfig).toMatchObject({ columns: 2, width: 'standard', name: 'Image and text' });
-  expect(last.blocks.map((b) => b.type)).toEqual(['image', 'text']);
+  expect(last.blocks.map((b) => b.type)).toEqual(['image', 'text', 'button']);
 });
 
 test('P5.5: outline — same names as the rail, rename in place, drag to reorder, actions on the selected row', async ({ page }) => {
@@ -490,7 +489,8 @@ test('P1 done-when: five tasks with no Esc, no ⋯ menu and no hover hunting', a
   save = nextSave(page, fixture.slug);
   await page.getByRole('dialog').getByRole('button', { name: 'Add Quote section' }).click();
   await save;
-  expect((await saved())[3].blocks[0].type).toBe('quote');
+  expect((await saved())[3].fluidConfig.name).toBe('Quote');
+  expect((await saved())[3].blocks.map((b) => b.type)).toEqual(['text', 'text']); // the quote and who said it
   // 5. Rename it — Rename in the inspector.
   await selectSection(page, section(page, 3));
   await inspector(page).getByRole('button', { name: 'Rename' }).click();
@@ -846,13 +846,14 @@ test('P2-8: block effects — corner radius, border, opacity, shadow — save an
   await openEditor(page, fixture.slug);
   await selectBlock(page, 'Trust bar');
   await inspector(page).getByRole('tab', { name: 'Design' }).click();
+  await openSettingsGroup(page, 'Corners, border and shadow');
   const fx = inspector(page).getByRole('group', { name: 'Effects' });
   const set = async (label, v) => { const s = nextSave(page, fixture.slug); await fx.getByLabel(label).fill(String(v)); await fx.getByLabel(label).press('Enter'); await s; };
   await set('Corner radius (px)', 12);
   await set('Border (px)', 2);
   await set('Opacity (%)', 80);
   const s = nextSave(page, fixture.slug);
-  await fx.getByLabel('Shadow').selectOption('medium');
+  await fx.getByRole('radiogroup', { name: 'Shadow' }).getByRole('radio', { name: 'Medium' }).click();
   await s;
   expect((await saved())[1].blocks[0].style).toMatchObject({ borderRadius: 12, borderWidth: 2, opacity: 80, shadow: 'medium' });
   const el = block(page, 'Trust bar').locator('.site-block').first();
@@ -865,12 +866,13 @@ test('P2-9: block animation — appear and hover presets save, play in Preview, 
   await openEditor(page, fixture.slug);
   await selectBlock(page, 'Trust bar');
   await inspector(page).getByRole('tab', { name: 'Design' }).click();
+  await openSettingsGroup(page, 'Animation');
   const anim = inspector(page).getByRole('group', { name: 'Animation' });
   let s = nextSave(page, fixture.slug);
-  await anim.getByLabel('On appear').selectOption('zoom');
+  await anim.getByRole('radiogroup', { name: 'On appear' }).getByRole('radio', { name: 'Zoom in' }).click();
   await s;
   s = nextSave(page, fixture.slug);
-  await anim.getByLabel('On hover').selectOption('grow');
+  await anim.getByRole('radiogroup', { name: 'On hover' }).getByRole('radio', { name: 'Grow' }).click();
   await s;
   expect((await saved())[1].blocks[0].style).toMatchObject({ appear: 'zoom', hover: 'grow' });
   // Edit: visible and untransformed.
@@ -927,7 +929,7 @@ test('P2-11: section height presets (S / M / L / Screen) and vertical alignment 
   await selectSection(page, section(page, 2));
   await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
   const height = inspector(page).getByRole('radiogroup', { name: 'Height' });
-  await expect(height.getByRole('radio')).toHaveText(['Auto', 'S', 'M', 'L', 'Screen']);
+  await expect(height.getByRole('radio')).toHaveText(['Auto', 'S', 'M', 'L', 'Screen', 'Custom']);
   let s = nextSave(page, fixture.slug);
   await height.getByRole('radio', { name: 'L' }).click();
   await s;

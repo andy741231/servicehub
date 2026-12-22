@@ -58,6 +58,7 @@ Service Hub is a **monorepo, single-backend, multi-frontend** web platform. All 
 | `md files/directory/` | Directory requirements (`directory-startup.md`) and migration plan/runbook (`directory-migration.md`, referenced by `§` in server code comments) |
 | `md files/web-editor/` | Web editor UX reviews, test plan, and Craft/Puck spike (see its `README.md` for status) |
 | `docs/web-editor-ux-plan.md` | Web editor UX plan (review 3 + Squarespace comparison): phases 0–5, decisions D1–D7, per-phase status notes |
+| `docs/email-todo.md` | Email: what's left to do before the first real campaign, checked 2026-12-22 (on hold) |
 | `md files/design/` | Modal/dialog system spec, Pushpay ChMS design reference |
 | `md files/guides/` | Beginner guides (Git/GitHub) |
 | `docs/manuals/` | End-user Church Directory manuals (HTML → PDF) |
@@ -362,10 +363,13 @@ model WebPage {
   order       Int        @default(0) // for drag-and-drop reordering
   isReserved  Boolean    @default(false) // reserved for system use
   hideFromNav Boolean    @default(false) // hide from main navigation
+  navConfig   String?    // JSON serialized navigation display config
+  navConfig   String?    // JSON serialized navigation display config
   blocks      WebBlock[]
   sections    WebSection[]
   updatedAt   DateTime   @updatedAt
 }
+
 
 model WebSection {
   id             String     @id @default(uuid())

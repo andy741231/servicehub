@@ -71,6 +71,7 @@ model WebPage {
   order       Int        @default(0) // for drag-and-drop reordering
   isReserved  Boolean    @default(false) // reserved for system use
   hideFromNav Boolean    @default(false) // hide from main navigation
+  navConfig   String?    @db.NVarChar(Max) // JSON serialized navigation display config
   blocks      WebBlock[]
   sections    WebSection[]
   versions    WebPageVersion[]
@@ -179,7 +180,7 @@ model EmailCampaign {
   id             String             @id @default(uuid())
   name           String
   subject        String
-  bodyHtml       String
+  bodyHtml       String             @db.NVarChar(Max)
   status         String             // "draft" | "scheduled" | "sent" | "paused"
   scheduledAt    DateTime?
   sentAt         DateTime?
@@ -274,6 +275,7 @@ model WebSiteStyle {
   id             String   @id @default(uuid())
   tokens         String   @db.NVarChar(Max) // JSON: { colors: { primary, secondary, accent, background, text }, fonts: { heading, body }, spacing: { base } }
   draftTemplates String?  @db.NVarChar(Max) // JSON: { homeDraft: {...}, pageDraft: {...} }
+  navSettings    String?  @db.NVarChar(Max) // JSON serialized navigation behavior settings
   updatedAt      DateTime @updatedAt
 }
 

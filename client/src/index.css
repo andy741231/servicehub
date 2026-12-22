@@ -48,6 +48,20 @@
   --color-info:               hsl(var(--info));
   --color-info-light:         hsl(var(--info-light));
 
+  /* Text needs more contrast than a fill: text-primary, text-success… use the
+     *-strong shades (4.5:1 and up, also on *-light), while bg-primary, border-…
+     and the like keep the color itself. Undone below for pages visitors see. */
+  --text-color-primary:       hsl(var(--primary-strong));
+  --text-color-success:       hsl(var(--success-strong));
+  --text-color-warning:       hsl(var(--warning-strong));
+  --text-color-danger:        hsl(var(--danger-strong));
+  --text-color-info:          hsl(var(--info-strong));
+  --color-primary-strong:     hsl(var(--primary-strong));
+  --color-success-strong:     hsl(var(--success-strong));
+  --color-warning-strong:     hsl(var(--warning-strong));
+  --color-danger-strong:      hsl(var(--danger-strong));
+  --color-info-strong:        hsl(var(--info-strong));
+
   /* --- Chart tokens (data visualization) --- */
   --color-chart-primary:      hsl(var(--chart-primary));
   --color-chart-success:      hsl(var(--chart-success));
@@ -117,8 +131,8 @@
 
     /* Text — dark teal-slate primary, slate secondaries */
     --text-base:          176 21% 14%;   /* #1C2B2A dark teal-slate */
-    --text-muted:         215 16% 47%;   /* #64748B slate-500 */
-    --text-subtle:        215 20% 65%;   /* #94A3B8 slate-400 */
+    --text-muted:         215 18% 40%;   /* #546378 4.5:1 and up, also on surface-tertiary */
+    --text-subtle:        215 16% 44%;   /* #5E6D82 4.5:1 and up, also on surface-tertiary */
     --text-inverse:       0 0% 100%;     /* #FFFFFF */
 
     /* Semantic states — emerald/amber/rose on soft tinted backgrounds */
@@ -130,6 +144,13 @@
     --danger-light:       356 100% 97%;  /* #FFF1F2 rose-50 */
     --info:               192 91% 36%;   /* #0891B2 cyan-600 */
     --info-light:         183 100% 96%;  /* #ECFEFF cyan-50 */
+
+    /* Small text on the matching *-light background (4.5:1 and up) */
+    --primary-strong:     175 77% 26%;   /* #0F766E teal-700 */
+    --success-strong:     163 94% 24%;   /* #047857 emerald-700 */
+    --warning-strong:     26 90% 37%;    /* #B45309 amber-700 */
+    --danger-strong:      345 83% 41%;   /* #BE123C rose-700 */
+    --info-strong:        193 82% 31%;   /* #0E7490 cyan-700 */
 
     /* Chart / data-visualization palette (light mode) — teal-led */
     --chart-primary:      175 84% 32%;   /* #0D9488 teal-600 */
@@ -161,7 +182,7 @@
        works in both light and dark app themes. */
     --editor-chrome:         225 21% 11%;     /* #171A23 dark bar background */
     --editor-chrome-text:    220 13% 91%;     /* #E5E7EB light text on dark chrome */
-    --editor-chrome-muted:   220 9% 55%;      /* #8a90a0 muted text on dark chrome */
+    --editor-chrome-muted:   220 10% 64%;     /* #9AA0AC muted text on dark chrome */
     --editor-canvas:         0 0% 100%;       /* #FFFFFF canvas background */
     --editor-selection:      175 84% 32%;     /* teal-600 — selection highlight */
     --editor-guide:          340 82% 52%;     /* pink — grid/drag guides */
@@ -173,6 +194,8 @@
        block = teal-600 (the selection colour blocks always had). */
     --editor-section:        243 75% 59%;     /* #4F46E5 */
     --editor-block:          175 84% 32%;     /* #0D9488 */
+    --editor-section-text:   243 75% 59%;     /* the same two, as small text */
+    --editor-block-text:     175 77% 24%;
     /* The desk the page sits on while editing (UX plan 2.1). Preview has no
        desk: the page runs edge to edge. */
     --editor-desk:           220 14% 91%;     /* #E5E7EB-ish neutral */
@@ -206,7 +229,8 @@
    (text-subtle, bg-surface…) pick up the theme's values, not the page's. */
 .public-site,
 .public-site [data-section-theme],
-.public-site .site-editor-chrome {
+.public-site .site-editor-chrome,
+.visitor-page {
   --color-primary:            hsl(var(--primary));
   --color-primary-hover:      hsl(var(--primary-hover));
   --color-primary-light:      hsl(var(--primary-light));
@@ -225,6 +249,36 @@
   --color-text-inverse:       hsl(var(--text-inverse));
   --color-inverse:            hsl(var(--text-inverse));
 }
+/* The site, its forms and the members' directory (App.jsx puts .visitor-page
+   on <body> there) keep the plain colours for text. The darker text shades are for
+   the admin, including its toolbars on the page being edited. */
+.visitor-page { --text-muted: 215 16% 47%; --text-subtle: 215 20% 65%; }
+.public-site,
+.public-site [data-section-theme],
+.visitor-page {
+  --text-color-primary:       hsl(var(--primary));
+  --text-color-success:       hsl(var(--success));
+  --text-color-warning:       hsl(var(--warning));
+  --text-color-danger:        hsl(var(--danger));
+  --text-color-info:          hsl(var(--info));
+}
+.public-site .site-editor-chrome {
+  --text-color-primary:       hsl(var(--primary-strong));
+  --text-color-success:       hsl(var(--success-strong));
+  --text-color-warning:       hsl(var(--warning-strong));
+  --text-color-danger:        hsl(var(--danger-strong));
+  --text-color-info:          hsl(var(--info-strong));
+}
+/* Text on the editor's bar, which is dark in the light theme too. */
+.on-editor-chrome {
+  --color-muted:              hsl(var(--editor-chrome-muted));
+  --text-color-primary:       hsl(var(--editor-chrome-text));
+  --text-color-success:       hsl(158 64% 52%);
+  --text-color-warning:       hsl(43 96% 56%);
+  --text-color-danger:        hsl(0 91% 71%);
+}
+/* Chart legends: the dot has the series' colour, its name reads as text. */
+.recharts-default-legend .recharts-legend-item-text { color: hsl(var(--text-muted)) !important; }
 /* A Forms-app form embedded in a site page (FormView ?embed=1). */
 .form-embed .min-h-screen { min-height: 0 !important; }
 .form-embed body { background: transparent; }
@@ -255,6 +309,57 @@
 .public-site [data-section-theme="accent"] { --background: var(--th-accent-background); --surface: var(--th-accent-surface); --surface-raised: var(--th-accent-surface-raised); --surface-tertiary: var(--th-accent-surface-tertiary); --text-base: var(--th-accent-text-base); --text-muted: var(--th-accent-text-muted); --text-subtle: var(--th-accent-text-subtle); --primary: var(--th-accent-primary); --primary-hover: var(--th-accent-primary-hover); --primary-foreground: var(--th-accent-primary-foreground); --primary-light: var(--th-accent-primary-light); --accent: var(--th-accent-accent); --border: var(--th-accent-border); --border-soft: var(--th-accent-border-soft); --border-strong: var(--th-accent-border-strong); }
 .public-site [data-section-theme="dark"] { --background: var(--th-dark-background); --surface: var(--th-dark-surface); --surface-raised: var(--th-dark-surface-raised); --surface-tertiary: var(--th-dark-surface-tertiary); --text-base: var(--th-dark-text-base); --text-muted: var(--th-dark-text-muted); --text-subtle: var(--th-dark-text-subtle); --primary: var(--th-dark-primary); --primary-hover: var(--th-dark-primary-hover); --primary-foreground: var(--th-dark-primary-foreground); --primary-light: var(--th-dark-primary-light); --accent: var(--th-dark-accent); --border: var(--th-dark-border); --border-soft: var(--th-dark-border-soft); --border-strong: var(--th-dark-border-strong); }
 .public-site [data-section-theme="darkest"] { --background: var(--th-darkest-background); --surface: var(--th-darkest-surface); --surface-raised: var(--th-darkest-surface-raised); --surface-tertiary: var(--th-darkest-surface-tertiary); --text-base: var(--th-darkest-text-base); --text-muted: var(--th-darkest-text-muted); --text-subtle: var(--th-darkest-text-subtle); --primary: var(--th-darkest-primary); --primary-hover: var(--th-darkest-primary-hover); --primary-foreground: var(--th-darkest-primary-foreground); --primary-light: var(--th-darkest-primary-light); --accent: var(--th-darkest-accent); --border: var(--th-darkest-border); --border-soft: var(--th-darkest-border-soft); --border-strong: var(--th-darkest-border-strong); }
+/* Rich text on coloured sections. The typography plugin's greys are fixed, so
+   on a dark section the text disappeared. Inside a themed section, or a
+   section / block whose own background colour was judged (data-text-tone,
+   site/textTone.js), they follow the background instead; the nearest one wins.
+   Text on a plain page keeps the plugin's colours. */
+.public-site [data-section-theme] {
+  --site-prose-body: hsl(var(--text-base));
+  --site-prose-heading: hsl(var(--text-base));
+  --site-prose-muted: hsl(var(--text-muted));
+  --site-prose-line: hsl(var(--border-strong));
+  --site-prose-link: hsl(var(--primary));
+}
+.public-site [data-text-tone="light"] {
+  --site-prose-body: hsl(40 100% 99% / .92);
+  --site-prose-heading: hsl(40 100% 99%);
+  --site-prose-muted: hsl(40 100% 99% / .75);
+  --site-prose-line: hsl(40 100% 99% / .3);
+  --site-prose-link: hsl(40 100% 99%);
+}
+.public-site [data-text-tone="dark"] { /* the plugin's own greys */
+  --site-prose-body: oklch(37.3% .034 259.733);
+  --site-prose-heading: oklch(21% .034 264.665);
+  --site-prose-muted: oklch(55.1% .027 264.364);
+  --site-prose-line: oklch(92.8% .006 264.531);
+  --site-prose-link: hsl(var(--th-lightest-primary, var(--primary)));
+}
+.public-site [data-text-tone="own"] {
+  --site-prose-body: currentColor;
+  --site-prose-heading: currentColor;
+  --site-prose-muted: currentColor;
+  --site-prose-line: color-mix(in srgb, currentColor 30%, transparent);
+  --site-prose-link: currentColor;
+}
+.public-site :is([data-section-theme], [data-text-tone]) .prose {
+  --tw-prose-body: var(--site-prose-body);
+  --tw-prose-headings: var(--site-prose-heading);
+  --tw-prose-lead: var(--site-prose-body);
+  --tw-prose-bold: var(--site-prose-heading);
+  --tw-prose-quotes: var(--site-prose-heading);
+  --tw-prose-code: var(--site-prose-heading);
+  --tw-prose-counters: var(--site-prose-muted);
+  --tw-prose-bullets: var(--site-prose-muted);
+  --tw-prose-captions: var(--site-prose-muted);
+  --tw-prose-hr: var(--site-prose-line);
+  --tw-prose-quote-borders: var(--site-prose-line);
+  --tw-prose-th-borders: var(--site-prose-line);
+  --tw-prose-td-borders: var(--site-prose-line);
+}
+.public-site :is([data-section-theme], [data-text-tone]) .prose a { color: var(--site-prose-link); }
+/* Links share the text's colour here, so underline them. */
+.public-site :is([data-text-tone="light"], [data-text-tone="own"]) .prose a { text-decoration: underline; }
 /* Scrolling text block (Squarespace comparison P2-13): two identical runs
    slide by half the track for a seamless loop; pauses on hover; still with
    reduced motion. */
@@ -281,6 +386,9 @@
 .public-site [data-section-width] .site-block .prose :is(p, ul, ol, blockquote) { max-width: 72ch; }
 .public-site [data-section-width] .site-block .prose :is(p, ul, ol, blockquote)[style*="text-align: center"] { margin-left: auto; margin-right: auto; }
 .public-site [data-section-width] .site-block .prose :is(p, ul, ol, blockquote)[style*="text-align: right"] { margin-left: auto; }
+/* …also when the whole block is aligned (Design → Text alignment). */
+.public-site [data-section-width] .site-block[style*="text-align: center"] .prose :is(p, ul, ol, blockquote):not([style*="text-align"]) { margin-left: auto; margin-right: auto; }
+.public-site [data-section-width] .site-block[style*="text-align: right"] .prose :is(p, ul, ol, blockquote):not([style*="text-align"]) { margin-left: auto; }
 .public-site .public-brand-mark {
   width: 38px;
   height: 38px;
@@ -338,17 +446,26 @@
 /* Header nav customization — NavBlock sets --hf-* vars from block content;
    the defaults below reproduce the original theme look exactly, so nothing
    changes until the header editor's Menu/Dropdown colors are set. */
+.public-site .hf-nav .public-brand {
+  color: var(--hf-bar-text, hsl(var(--text-base)));
+}
+.public-site .hf-nav .public-brand-subtitle {
+  color: var(--hf-bar-text, hsl(var(--text-muted)));
+}
 .public-site .hf-nav .public-nav-link {
-  color: var(--hf-m-text, hsl(var(--text-muted)));
+  color: var(--hf-m-text, var(--hf-bar-text, hsl(var(--text-muted))));
   background: var(--hf-m-bg, transparent);
 }
+.public-site .hf-nav [data-compact] .public-nav-link {
+  padding-inline: 8px; /* a crowded bar (NavBlock measures it) */
+}
 .public-site .hf-nav .public-nav-link:hover {
-  color: var(--hf-m-hover, hsl(var(--text-base)));
+  color: var(--hf-m-hover, var(--hf-bar-text, hsl(var(--text-base))));
   border-color: var(--hf-m-hover, hsl(var(--primary)));
   background: var(--hf-m-bg, transparent);
 }
 .public-site .hf-nav .public-nav-link.hf-active {
-  color: var(--hf-m-active, hsl(var(--text-base)));
+  color: var(--hf-m-active, var(--hf-bar-text, hsl(var(--text-base))));
   border-color: var(--hf-m-active, hsl(var(--primary)));
   background: var(--hf-m-bg, transparent);
 }
@@ -360,11 +477,11 @@
 }
 .public-site .hf-nav .hf-dd-link:hover {
   color: var(--hf-dd-hover, hsl(var(--primary)));
-  background: hsl(var(--surface-raised));
+  background: var(--hf-dd-tint, hsl(var(--surface-raised)));
 }
 .public-site .hf-nav .hf-dd-link.hf-active {
   color: var(--hf-dd-active, hsl(var(--primary)));
-  background: hsl(var(--primary-light));
+  background: var(--hf-dd-tint, hsl(var(--primary-light)));
 }
 /* Mobile-drawer child links — same dd colors, but the theme default is the
    dimmer `subtle` token they had before the hf-* vars existed. */
@@ -373,11 +490,325 @@
 }
 .public-site .hf-nav .hf-dd-sub:hover {
   color: var(--hf-dd-hover, hsl(var(--text-base)));
-  background: hsl(var(--surface-raised));
+  background: var(--hf-dd-tint, hsl(var(--surface-raised)));
 }
 .public-site .hf-nav .hf-dd-sub.hf-active {
   color: var(--hf-dd-active, hsl(var(--primary)));
+  background: var(--hf-dd-tint, hsl(var(--primary-light)));
+}
+/* Stored menu additions (mega panels, badges and icons) reuse the dropdown
+   color vars above so the existing Header → Dropdown settings style them.
+   --hf-dd-heading and --hf-dd-tint are set by NavBlock (dropdownColors.js)
+   once a dropdown color is chosen; unset, the theme look below applies. */
+.public-site .hf-nav :is(.hf-dd-panel, .hf-drawer) :focus-visible {
+  outline-color: var(--hf-dd-heading, hsl(var(--primary)));
+}
+/* Phone / tablet drawer: the dropdown colors, and its own scrolling. */
+.public-site .hf-nav .hf-drawer {
+  background: var(--hf-dd-bg, hsl(var(--surface)));
+}
+.public-site .hf-nav .hf-drawer-scroll {
+  max-height: calc(100dvh - var(--hf-drawer-top, 83px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.public-site .hf-nav .hf-drawer-toggle {
+  color: var(--hf-dd-text, hsl(var(--text-subtle)));
+}
+.public-site .hf-nav .hf-drawer-toggle:hover {
+  background: var(--hf-dd-tint, hsl(var(--surface-raised)));
+}
+.public-site .hf-nav .hf-drawer-promo {
+  background: var(--hf-dd-tint, hsl(var(--surface-raised) / .7));
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+}
+.public-site .hf-nav .hf-dd-strong {
+  color: var(--hf-dd-heading, hsl(var(--primary)));
+}
+.public-site .hf-nav .hf-dd-title {
+  color: var(--hf-dd-heading, hsl(var(--text-base)));
+}
+.public-site .hf-nav :is(.hf-drawer, .hf-drawer .border-border-soft, .hf-dd-panel) {
+  border-color: var(--hf-dd-tint, hsl(var(--border-soft)));
+}
+/* Desktop panels taller than the window scroll; both vars are measured when a
+   panel opens (SiteMenu.jsx). */
+.public-site .hf-nav .hf-panel-scroll {
+  max-height: max(180px, calc(100dvh - var(--hf-panel-top, 86px) - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* The wrapper spans the header, the panel may not: beside a narrow panel the
+   page stays clickable and the pointer counts as having left. */
+.public-site .hf-nav .hf-mega-wrap {
+  pointer-events: none;
+}
+.public-site .hf-nav .hf-mega-wrap > * {
+  pointer-events: auto;
+}
+.public-site .hf-nav .hf-menu-bridge {
+  position: absolute;
+  bottom: calc(100% - 4px); /* the wrapper's own 4px gap too */
+  left: var(--hf-bridge-left, 0);
+  width: var(--hf-bridge-width, 0);
+  height: calc(var(--hf-bridge-height, 0px) + 4px);
+}
+.public-site .hf-nav .hf-menu-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  opacity: .78;
+}
+.public-site .hf-nav .hf-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+.public-site .hf-nav .hf-badge-accent {
+  background: color-mix(in srgb, hsl(var(--accent)) 14%, hsl(var(--surface)));
+  color: hsl(var(--accent-ink, var(--accent)));
+}
+.public-site .hf-nav .hf-badge-primary {
   background: hsl(var(--primary-light));
+  color: hsl(var(--primary));
+}
+.public-site .hf-nav .hf-badge-neutral {
+  background: var(--hf-dd-tint, hsl(var(--surface-raised)));
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+}
+/* As wide as its columns need (SiteMenu.jsx sets --hf-panel-cols), up to the
+   content width. A narrower panel starts at its menu item, kept inside the
+   strip the widest panel would fill. */
+.public-site .hf-nav .hf-mega-panel {
+  --hf-panel-max: min(72rem, calc(100vw - 48px));
+  --hf-panel-w: min(var(--hf-panel-max), calc(var(--hf-panel-cols, 4) * 17.5rem + var(--hf-panel-rail, 0px) + 44px));
+  position: relative;
+  width: var(--hf-panel-w);
+  left: clamp(50% - var(--hf-panel-max) / 2, var(--hf-trigger-left, 0px), 50% + var(--hf-panel-max) / 2 - var(--hf-panel-w));
+}
+.public-site .hf-nav .hf-mega-full {
+  left: 50%;
+  width: 100vw;
+  max-width: none;
+  transform: translateX(-50%);
+}
+.public-site .hf-nav .hf-mega-inner,
+.public-site .hf-nav .hf-mega-tab-panel {
+  padding: 22px;
+}
+.public-site .hf-nav .hf-mega-grid {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+.public-site .hf-nav .hf-mega-column {
+  min-width: 0;
+}
+.public-site .hf-nav .hf-mega-plain {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px 24px;
+}
+.public-site .hf-nav .hf-mega-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+  color: var(--hf-dd-heading, hsl(var(--text-base)));
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+.public-site .hf-nav a.hf-mega-heading:hover {
+  color: var(--hf-dd-hover, hsl(var(--primary)));
+}
+.public-site .hf-nav :is(.hf-mega-heading, .hf-mega-tab-overview, .hf-mega-parent-link)[aria-current="page"] {
+  color: var(--hf-dd-active, hsl(var(--primary)));
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.public-site .hf-nav .hf-mega-description,
+.public-site .hf-nav .hf-mega-tab-description {
+  margin: 0 0 8px;
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+  font-size: 12px;
+  line-height: 1.45;
+}
+.public-site .hf-nav .hf-mega-links {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.public-site .hf-nav .hf-mega-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-inline: -10px; /* the label lines up with the heading above it */
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.public-site .hf-nav .hf-mega-link .hf-menu-icon {
+  margin-top: 2px;
+}
+.public-site .hf-nav .hf-mega-link .hf-badge {
+  margin-top: 1px;
+}
+.public-site .hf-nav .hf-mega-link-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+.public-site .hf-nav .hf-mega-link-copy small,
+.public-site .hf-nav .hf-dd-desc {
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+  font-size: 12px;
+  line-height: 1.4;
+}
+.public-site .hf-nav .hf-dd-desc {
+  display: block;
+  max-width: 260px;
+  margin-top: 2px;
+  font-weight: 400;
+  white-space: normal;
+}
+.public-site .hf-nav .hf-drawer .hf-dd-desc {
+  max-width: none;
+}
+.public-site .hf-nav .hf-dd-sub-note {
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+}
+.public-site .hf-nav .hf-mega-promo {
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  border-radius: 12px;
+  background: var(--hf-dd-tint, hsl(var(--surface-raised)));
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+  text-decoration: none;
+}
+.public-site .hf-nav .hf-mega-promo:hover {
+  color: var(--hf-dd-hover, hsl(var(--primary)));
+}
+.public-site .hf-nav .hf-mega-promo-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 220px;
+  object-fit: cover;
+}
+.public-site .hf-nav .hf-mega-promo-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 15px;
+}
+.public-site .hf-nav .hf-mega-eyebrow {
+  color: var(--hf-dd-heading, hsl(var(--accent-ink, var(--accent))));
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.public-site .hf-nav .hf-mega-promo-title {
+  color: var(--hf-dd-heading, hsl(var(--text-base)));
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.public-site .hf-nav .hf-mega-promo-text {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.public-site .hf-nav .hf-mega-promo-button {
+  margin-top: 5px;
+  color: var(--hf-dd-heading, hsl(var(--primary)));
+  font-size: 12px;
+  font-weight: 700;
+}
+.public-site .hf-nav .hf-mega-tabs {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  min-height: 220px;
+}
+.public-site .hf-nav .hf-mega-tab-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border-right: 1px solid var(--hf-dd-tint, hsl(var(--border-soft)));
+  background: var(--hf-dd-tint, hsl(var(--surface-raised) / .58));
+}
+.public-site .hf-nav .hf-mega-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 11px;
+  border-radius: 9px;
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.public-site .hf-nav .hf-mega-tab:hover,
+.public-site .hf-nav .hf-mega-tab.hf-active {
+  background: var(--hf-dd-bg, hsl(var(--surface)));
+  color: var(--hf-dd-hover, hsl(var(--primary)));
+}
+.public-site .hf-nav .hf-mega-parent-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 22px 0;
+  padding-block: 4px;
+  color: var(--hf-dd-heading, hsl(var(--primary)));
+  font-size: 13px;
+  font-weight: 700;
+}
+.public-site .hf-nav .hf-mega-tab-overview {
+  display: inline-flex;
+  margin-bottom: 8px;
+  padding-block: 4px;
+  color: var(--hf-dd-heading, hsl(var(--primary)));
+  font-size: 13px;
+  font-weight: 700;
+}
+.public-site .hf-nav .hf-dd-nested-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.public-site .hf-nav .hf-dd-nested-row > .hf-dd-link {
+  flex: 1;
+  min-width: 0;
+}
+.public-site .hf-nav .hf-dd-nested-toggle {
+  padding: 8px;
+  color: var(--hf-dd-text, hsl(var(--text-muted)));
+}
+.public-site .hf-nav .hf-dd-nested-panel {
+  z-index: 45;
+  padding-left: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-site .hf-nav [data-menu-panel],
+  .public-site .hf-nav [data-menu-trigger],
+  .public-site .hf-nav [data-mobile-menu] * {
+    transition: none !important;
+  }
 }
 .public-site .hf-nav .hf-cta {
   background: var(--hf-cta-bg, hsl(var(--primary)));
@@ -425,9 +856,18 @@
 .public-site:not(.site-editor) .site-block.anim-hover-lift:hover { transform: translateY(-6px); box-shadow: 0 16px 32px rgba(16, 20, 30, .16); }
 .public-site:not(.site-editor) .site-block.anim-hover-glow:hover { box-shadow: 0 0 0 3px hsl(var(--accent) / .45), 0 12px 32px hsl(var(--accent) / .25); }
 .public-site:not(.site-editor) .site-block.anim-hover-dim:hover { opacity: .82; }
+/* A Button block is wider than its button: the button moves, not the area
+   around it (Lift and Glow drew a shadow around empty space). */
+.public-site:not(.site-editor) .site-block--button[class*="anim-hover-"]:hover { transform: none; box-shadow: none; opacity: 1; }
+.public-site:not(.site-editor) .site-block--button[class*="anim-hover-"] .public-slider-button { transition: transform .25s ease, box-shadow .25s ease, opacity .25s ease; }
+.public-site:not(.site-editor) .site-block--button.anim-hover-grow .public-slider-button:hover { transform: scale(1.05); }
+.public-site:not(.site-editor) .site-block--button.anim-hover-lift .public-slider-button:hover { transform: translateY(-3px); box-shadow: 0 10px 22px rgba(16, 20, 30, .2) !important; }
+.public-site:not(.site-editor) .site-block--button.anim-hover-glow .public-slider-button:hover { box-shadow: 0 0 0 3px hsl(var(--accent) / .45), 0 8px 22px hsl(var(--accent) / .3) !important; }
+.public-site:not(.site-editor) .site-block--button.anim-hover-dim .public-slider-button:hover { opacity: .82; }
 @media (prefers-reduced-motion: reduce) {
   .public-site .public-reveal { opacity: 1; transform: none; transition: none; }
   .public-site .site-block[class*="anim-hover-"]:hover { transform: none; }
+  .public-site:not(.site-editor) .site-block--button[class*="anim-hover-"] .public-slider-button:hover { transform: none; }
 }
 .public-site .public-slider-button { display: inline-flex; align-items: center; gap: 9px; min-height: 45px; padding: 0 20px; border: 1px solid transparent; border-radius: 4px; font-size: 12px; font-weight: 600; letter-spacing: .03em; }
 .public-site .public-slider-button--gold { background: hsl(var(--accent, 38 43% 49%)); color: #fffefa; }
@@ -729,8 +1169,8 @@
 
     /* Text */
     --text-base:          220 13% 91%;   /* #E5E7EB primary copy */
-    --text-muted:         218 11% 65%;   /* #9CA3AF secondary labels, metadata */
-    --text-subtle:        220 9% 46%;    /* #6B7280 placeholder, disabled */
+    --text-muted:         218 11% 70%;   /* #AAB0BB secondary labels, metadata */
+    --text-subtle:        220 9% 60%;    /* #9096A2 placeholder, side notes */
     --text-inverse:       225 21% 7%;    /* near-black text on light/colored fills */
 
     /* Semantic states — hues kept, lightness raised for visibility;
@@ -743,6 +1183,13 @@
     --danger-light:       351 33% 12%;   /* dark rose tint */
     --info:               188 86% 53%;   /* #22D3EE cyan accent */
     --info-light:         191 52% 12%;   /* dark cyan tint */
+
+    /* Small text on the tints above; the state colors are bright enough here */
+    --primary-strong:     255 92% 76%;   /* #A78BFA */
+    --success-strong:     var(--success);
+    --warning-strong:     var(--warning);
+    --danger-strong:      var(--danger);
+    --info-strong:        var(--info);
 
     /* Chart / data-visualization palette (dark mode) — violet-led, cyan accent */
     --chart-primary:      258 90% 66%;   /* violet */
@@ -775,9 +1222,11 @@
     --editor-desk:           225 16% 14%;     /* dark desk; the page stays light */
     --editor-desk-edge:      225 14% 24%;
     --editor-chrome-text:    220 13% 91%;     /* #E5E7EB */
-    --editor-chrome-muted:   220 9% 55%;      /* #8a90a0 */
+    --editor-chrome-muted:   220 10% 64%;     /* #9AA0AC */
     --editor-chrome-raised:  225 18% 15%;
     --editor-chrome-active:  225 14% 24%;
+    --editor-section-text:   235 90% 80%;
+    --editor-block-text:     172 66% 50%;
     --editor-canvas:         225 21% 11%;     /* #171A23 — dark canvas */
     --editor-selection:      258 90% 66%;     /* violet — matches dark primary */
     --editor-guide:          340 82% 62%;     /* brighter pink for dark mode */
@@ -816,6 +1265,9 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
+
+  /* Fields without a placeholder colour of their own, in the admin */
+  :where(:not(.public-site *, .visitor-page *))::placeholder { color: hsl(var(--text-subtle)); }
 
   /* Focus ring — consistent across all interactive elements */
   :focus-visible {
@@ -904,10 +1356,10 @@
     font-weight: 500;
     line-height: 1.4;
   }
-  .badge-success { background-color: hsl(var(--success-light)); color: hsl(var(--success)); }
-  .badge-warning { background-color: hsl(var(--warning-light)); color: hsl(var(--warning)); }
-  .badge-danger  { background-color: hsl(var(--danger-light));  color: hsl(var(--danger));  }
-  .badge-info    { background-color: hsl(var(--info-light));    color: hsl(var(--info));    }
+  .badge-success { background-color: hsl(var(--success-light)); color: hsl(var(--success-strong)); }
+  .badge-warning { background-color: hsl(var(--warning-light)); color: hsl(var(--warning-strong)); }
+  .badge-danger  { background-color: hsl(var(--danger-light));  color: hsl(var(--danger-strong));  }
+  .badge-info    { background-color: hsl(var(--info-light));    color: hsl(var(--info-strong));    }
   .badge-neutral { background-color: hsl(var(--surface-raised)); color: hsl(var(--text-muted)); }
 
   /* Form card hover/focus reveal for quick actions */
@@ -917,7 +1369,7 @@
   @media (hover: none) {
     .form-card .quick-actions { opacity: 1; }
   }
-  .badge-primary { background-color: hsl(var(--primary-light)); color: hsl(var(--primary)); }
+  .badge-primary { background-color: hsl(var(--primary-light)); color: hsl(var(--primary-strong)); }
 
   /* Button system */
   .btn-primary {
@@ -984,7 +1436,7 @@
     font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.25rem;
-    color: hsl(var(--primary-foreground));
+    color: hsl(var(--text-inverse));
     background-color: hsl(var(--danger));
     border-radius: var(--radius-base-value);
     transition: all 150ms ease-out;
@@ -1208,9 +1660,24 @@
 
 /* Fluid Engine responsive grids — show desktop grid by default, mobile grid on small screens */
 .fluid-grid-mobile { display: none !important; }
+/* Between phone and desktop: rows grow with their content (growingRows in
+   site/SiteSections.jsx). !important because the grid's style is inline. */
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  .fluid-grid-desktop {
+    grid-template-rows: var(--grow-rows) !important;
+    min-height: var(--grow-min);
+    align-content: start !important;
+  }
+}
 @media (max-width: 767px) {
   .fluid-grid-desktop { display: none !important; }
   .fluid-grid-mobile { display: grid !important; }
+}
+/* A section whose height differs between wide screens and phones
+   (SiteSections.publicHeight). */
+.section-height { min-height: var(--section-height); }
+@media (max-width: 767px) {
+  .section-height { min-height: var(--section-height-phone); }
 }
 
 /* ─── Web editor canvas ──────────────────────────────────────────────────
@@ -1291,6 +1758,31 @@
 .site-edit-link:focus-within > .site-edit-link-btn { opacity: 1; }
 @media (hover: none) { .site-edit-link > .site-edit-link-btn { opacity: 1; } }
 /* Empty optional field: an editor chip, never site-styled content. */
-.site-edit-optional { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; min-height: 26px; border: 1px dashed hsl(var(--editor-block) / .7); border-radius: 999px; background: hsl(var(--editor-block) / .06); color: hsl(var(--editor-block)); font: 600 12px/1.2 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; vertical-align: middle; cursor: pointer; }
-.site-edit-optional:hover, .site-edit-optional:focus-visible { border-style: solid; background: hsl(var(--editor-block) / .12); outline: none; }
+.site-edit-optional { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; min-height: 26px; border: 1px dashed hsl(var(--editor-block) / .7); border-radius: 999px; background: hsl(0 0% 100% / .92); color: hsl(var(--editor-block-text)); font: 600 12px/1.2 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; vertical-align: middle; cursor: pointer; }
+.site-edit-optional:hover, .site-edit-optional:focus-visible { border-style: solid; background: #fff; outline: none; }
 .site-edit-optional:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px hsl(var(--editor-block)); }
+
+/* Settings panel: animation presets move when you point at (or tab to) one. */
+@keyframes motion-up { from { opacity: 0; transform: translateY(10px); } }
+@keyframes motion-fade { from { opacity: 0; } }
+@keyframes motion-zoom { from { opacity: 0; transform: scale(.6); } }
+@keyframes motion-slide { from { opacity: 0; transform: translateX(-16px); } }
+@keyframes motion-grow { 50% { transform: scale(1.3); } }
+@keyframes motion-lift { 50% { transform: translateY(-4px); box-shadow: 0 6px 8px rgba(16, 20, 30, .3); } }
+@keyframes motion-glow { 50% { box-shadow: 0 0 0 4px hsl(var(--primary) / .3); } }
+@keyframes motion-dim { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.group\/tile:hover, .group\/tile:focus-visible) .motion-tile { animation-duration: .7s; animation-timing-function: ease; animation-iteration-count: infinite; animation-delay: .05s; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) .motion-tile[data-motion^="appear"] { animation-duration: 1.2s; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="appear-up"] { animation-name: motion-up; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="appear-fade"] { animation-name: motion-fade; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="appear-zoom"] { animation-name: motion-zoom; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="appear-slide"] { animation-name: motion-slide; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="hover-grow"] { animation-name: motion-grow; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="hover-lift"] { animation-name: motion-lift; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="hover-glow"] { animation-name: motion-glow; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="hover-dim"] { animation-name: motion-dim; }
+}
+
+.no-spin::-webkit-inner-spin-button, .no-spin::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.no-spin { appearance: textfield; }

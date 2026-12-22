@@ -4,6 +4,7 @@
  * the editor canvas so both show the same fonts and colors.
  */
 import { useEffect } from 'react';
+import { contrastOf } from './textTone.js';
 
 export const DEFAULT_SITE_TOKENS = {
   colors: {
@@ -99,6 +100,26 @@ export const shade = (hex, lightness, maxSat = 100) => {
   const [h, sat, l] = hsl.split(' ').map(parseFloat);
   const L = typeof lightness === 'function' ? lightness(l) : lightness;
   return `${h} ${Math.min(sat, maxSat)}% ${Math.max(0, Math.min(100, Math.round(L)))}%`;
+};
+
+const hslToRgb = (triplet) => {
+  const [h, s, l] = triplet.split(' ').map(parseFloat);
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  return [0, 8, 4].map((n) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  });
+};
+const SURFACE_RGB = [255, 254, 250]; // --surface
+/** The accent as small text (menu badges, eyebrows): the same hue, darkened
+ *  until it reads (4.5:1) on the surface and on a pale tint of itself. */
+export const accentInk = (hex) => {
+  const start = hexToHsl(hex);
+  if (!start) return null;
+  const tint = hslToRgb(start).map((v, i) => v * 0.14 + SURFACE_RGB[i] * 0.86);
+  let l = parseFloat(start.split(' ')[2]);
+  while (l > 0 && contrastOf(hslToRgb(shade(hex, l)), tint) < 4.6) l -= 1;
+  return shade(hex, l);
 };
 
 const fontFamilyUrl = (font) => {
@@ -210,6 +231,7 @@ export function siteThemeStyle(siteTokens) {
   }
   return {
     ...colorVars,
+    '--accent-ink': accentInk(siteTokens.colors.accent) || colorVars['--accent'],
     ...themeVars,
     '--font-heading': siteTokens.fonts.heading,
     '--font-body': siteTokens.fonts.body,

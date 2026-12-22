@@ -4,6 +4,7 @@
  * at the same place in both.
  */
 import { useEffect, useRef } from 'react';
+import { sectionTextTone } from './textTone';
 import SiteBlock from './SiteBlock';
 import { resolveUrl } from './siteRichText';
 
@@ -138,11 +139,85 @@ export function sectionBoxStyle(section) {
 }
 
 /**
- * Section height presets (Squarespace comparison P2-11), as a share of the
- * window: S / M / L / Screen. --canvas-vh keeps them right on the editor
- * canvas (an iframe that grows to its content); 1vh on the site.
+ * Section height. Every setting is a minimum: a section always grows to fit
+ * its content.
+ *
+ *   fluidConfig.height        unset = automatic (its content, on a grid of at
+ *                             least 4 rows plus an empty one)
+ *                             's' | 'm' | 'l' | 'screen' = a share of the window
+ *                             'custom' = heightPx, set by dragging the section's
+ *                             bottom edge or in the panel
+ *   fluidConfig.heightPx      px, padding included (custom only)
+ *   fluidConfig.heightMobile  px, phones only. Phones have their own height, as
+ *                             in Squarespace: a custom height made for a wide
+ *                             screen doesn't apply to them; the presets do.
+ *
+ * Older sections store `fillScreen` + `minHeight` px, on wide screens and
+ * phones alike; they read as custom and keep their exact look until changed.
+ *
+ * --canvas-vh keeps the presets right on the editor canvas (an iframe that
+ * grows to its content); 1vh on the site.
  */
 export const SECTION_HEIGHTS = { s: 40, m: 60, l: 80, screen: 100 };
+export const SECTION_HEIGHT_RANGE = { min: 40, max: 3000 };
+
+const clampHeight = (px) => {
+  const n = Math.round(Number(px));
+  return n > 0 ? Math.min(SECTION_HEIGHT_RANGE.max, Math.max(SECTION_HEIGHT_RANGE.min, n)) : null;
+};
+
+/**
+ * { mode: 'auto'|'s'|'m'|'l'|'screen'|'custom', px, minHeight, older }
+ * for wide screens, or for phones (`mobile`).
+ */
+export function sectionHeight(cfg, { mobile = false } = {}) {
+  const c = cfg || {};
+  const own = clampHeight(mobile ? c.heightMobile : c.height === 'custom' ? c.heightPx : null);
+  if (own) return { mode: 'custom', px: own, minHeight: own, older: false };
+  const vh = SECTION_HEIGHTS[c.height];
+  if (vh) return { mode: c.height, px: null, minHeight: `calc(${vh} * var(--canvas-vh, 1vh))`, older: false };
+  if (c.fillScreen && c.height !== 'custom') return { mode: 'custom', px: c.minHeight || 320, minHeight: c.minHeight || 320, older: true };
+  return { mode: 'auto', px: null, minHeight: undefined, older: false };
+}
+
+/** The fluidConfig change that gives a section a height of `px`. */
+export const sectionHeightPatch = (px, { mobile = false } = {}) => (mobile
+  ? { heightMobile: clampHeight(px) }
+  : { height: 'custom', heightPx: clampHeight(px), fillScreen: false });
+
+const ALIGN = { center: 'center', bottom: 'flex-end' };
+
+/**
+ * The section's grid ends with its content — no empty row below, no 4-row
+ * floor — when it has its own height (or it couldn't be made shorter) and when
+ * its content is centred or at the bottom (or it wouldn't really be).
+ */
+function gridFitsContent(cfg, mobile) {
+  const h = sectionHeight(cfg, { mobile });
+  return (h.mode === 'custom' && !h.older) || (h.mode !== 'auto' && !!ALIGN[cfg?.verticalAlignment]);
+}
+
+/**
+ * Where the content sits in a section taller than it (vertical alignment):
+ * `box` for the section, `grid` for its grid. Nothing for top or automatic.
+ */
+export function sectionAlignStyle(cfg, { mobile = false } = {}) {
+  const justifyContent = ALIGN[cfg?.verticalAlignment];
+  if (!justifyContent || sectionHeight(cfg, { mobile }).mode === 'auto') return { box: {}, grid: {} };
+  return { box: { display: 'flex', flexDirection: 'column', justifyContent }, grid: { width: '100%', flexShrink: 0 } };
+}
+
+/**
+ * The same for the published page, where one element serves wide screens and
+ * phones: different heights go through CSS variables (index.css).
+ */
+function publicHeight(cfg) {
+  const wide = sectionHeight(cfg).minHeight;
+  const phone = sectionHeight(cfg, { mobile: true }).minHeight;
+  if (wide === phone) return { style: { minHeight: wide } };
+  const css = (v) => (typeof v === 'number' ? `${v}px` : v ?? 'auto');
+  return { className: 'section-height', style: { '--section-height': css(wide), '--section-height-phone': css(phone) } };
+}
 
 /**
  * Section divider (Squarespace comparison P3-19): the section's bottom edge
@@ -171,13 +246,6 @@ export function sectionDividerStyle(section, { overlap = true } = {}) {
     paddingBottom: (section.paddingBottom ?? 0) + H,
     ...(overlap ? { marginBottom: -H + (section.marginBottom ?? 0), position: 'relative', zIndex: 1 } : {}),
   };
-}
-
-/** min-height of a fluid section: a height preset, the older "Tall" px value, or none. */
-export function fluidSectionMinHeight(cfg) {
-  const vh = SECTION_HEIGHTS[cfg?.height];
-  if (vh) return `calc(${vh} * var(--canvas-vh, 1vh))`;
-  return cfg?.fillScreen ? (cfg.minHeight || 320) : undefined;
 }
 
 /**
@@ -225,7 +293,9 @@ export function fluidGridMetrics(section, { mobile = false, extraRows = 0 } = {}
   // Page sections keep a trailing empty row (drop room) and a 4-row floor.
   // Chrome sections (header/footer) opt into `trimTrailing` + `minRows` so
   // the bar is exactly as tall as its content — same math for the editor.
-  const rows = Math.max(maxRowEnd - (cfg.trimTrailing ? 1 : 0), cfg.minRows ?? 4) + extraRows;
+  // Sections with their own height end with their content too (gridFitsContent).
+  const fits = gridFitsContent(cfg, mobile);
+  const rows = Math.max(maxRowEnd - (cfg.trimTrailing || fits ? 1 : 0), fits ? 1 : cfg.minRows ?? 4) + extraRows;
   const vAlign = cfg.verticalAlignment === 'center' ? 'center' : cfg.verticalAlignment === 'bottom' ? 'end' : 'start';
   return {
     columns, rowHeight, gapH, gapV, rows, maxRowEnd, placements,
@@ -243,6 +313,24 @@ export function fluidGridMetrics(section, { mobile = false, extraRows = 0 } = {}
 }
 
 /** CSS grid placement of a block. */
+/**
+ * Rows for screens narrower than the desktop the page was laid out on
+ * (index.css `.fluid-grid-desktop`, 768–1199px). Rows are a fixed height on
+ * desktop, as on the editor canvas; narrower, text wraps and cards drop to
+ * fewer across, so a block can need more than its rows. The last row of each
+ * block may then grow, which pushes what follows down instead of letting the
+ * block run over it. The empty row below the content is only a minimum height
+ * here: growth uses it up before the section gets any taller.
+ */
+export function growingRows({ placements, rows, rowHeight, gapV, maxRowEnd }) {
+  const ends = new Set(placements.map((f) => (f.rowEnd || 3) - 1));
+  const used = Math.max(1, Math.min(rows, maxRowEnd - 1));
+  return {
+    '--grow-rows': Array.from({ length: used }, (_, i) => (ends.has(i + 1) ? `minmax(${rowHeight}px, auto)` : `${rowHeight}px`)).join(' '),
+    '--grow-min': `${rows * rowHeight + (rows - 1) * gapV}px`,
+  };
+}
+
 export function gridItemStyle(f, columns) {
   return {
     gridColumn: `${f.colStart || 1} / ${f.colEnd || columns + 1}`,
@@ -256,15 +344,28 @@ export function gridItemStyle(f, columns) {
 export const isMobileAuto = (blocks) => !(blocks || []).some((b) => b.fluidMobile);
 
 /**
+ * Blocks whose height doesn't come from their rows: a parallax hero is a share
+ * of the window; a slideshow follows its width (its picture shape) or the
+ * window — unless it is set to fill the block.
+ */
+export const setsOwnHeight = (block) => block?.type === 'parallax-hero'
+  || (block?.type === 'carousel' && (block.content?.heightMode === 'vh' || block.content?.aspect !== 'fill'));
+
+/**
  * Auto mobile layout as a flow: blocks stacked in reading order, each at
  * least its desktop height but free to grow with its (now narrower, taller)
- * content — so stacked blocks can never overlap. Used by the public site and
- * the editor's mobile view.
+ * content — so stacked blocks can never overlap. Slideshows and parallax heroes
+ * are shorter on a phone, so they take their own height instead
+ * (setsOwnHeight): kept at their desktop height, they left a blank band below.
+ * Used by the public site and the editor's mobile view.
  */
 export function mobileAutoFlow(section) {
   const blocks = section.blocks || [];
   const { rowHeight, gapV, rows } = fluidGridMetrics(section, { mobile: true });
   const placements = mobilePlacements(blocks);
+  const spanOf = (i) => placements[i].rowEnd - placements[i].rowStart;
+  // Rows the section keeps as its minimum height: all but those of blocks with their own height.
+  const kept = rows - blocks.reduce((sum, b, i) => sum + (setsOwnHeight(b) ? spanOf(i) : 0), 0);
   const order = blocks.map((_, i) => i).sort((a, b) => placements[a].rowStart - placements[b].rowStart);
   const firstRow = placements.length ? Math.min(...placements.map((p) => p.rowStart)) : 1;
   const vAlign = section.fluidConfig?.verticalAlignment === 'center' ? 'center' : section.fluidConfig?.verticalAlignment === 'bottom' ? 'end' : 'start';
@@ -276,13 +377,14 @@ export function mobileAutoFlow(section) {
       gridTemplateColumns: 'minmax(0, 1fr)',
       rowGap: `${gapV}px`,
       alignContent: vAlign,
-      // Same overall minimum as the fixed grid (it always has >= 4 rows)
-      minHeight: rows * rowHeight + (rows - 1) * gapV,
+      // Same overall minimum as the fixed grid (>= 4 rows, unless the section
+      // has its own height)
+      minHeight: kept > 0 ? kept * rowHeight + (kept - 1) * gapV : 0,
       paddingTop: (firstRow - 1) * (rowHeight + gapV),
     },
     itemStyle: (i) => {
-      const span = placements[i].rowEnd - placements[i].rowStart;
-      return { minHeight: span * rowHeight + (span - 1) * gapV, position: 'relative', zIndex: placements[i].zIndex ?? 0 };
+      const span = spanOf(i);
+      return { minHeight: setsOwnHeight(blocks[i]) ? undefined : span * rowHeight + (span - 1) * gapV, position: 'relative', zIndex: placements[i].zIndex ?? 0 };
     },
   };
 }
@@ -293,14 +395,18 @@ function FluidSectionView({ section }) {
   const desktop = fluidGridMetrics(section);
   const mobile = fluidGridMetrics(section, { mobile: true });
   const hasVideo = !!cfg?.backgroundVideo;
+  const height = publicHeight(cfg);
+  // Set on either screen: with no height to fill, it changes nothing.
+  const wideAlign = sectionAlignStyle(cfg);
+  const align = wideAlign.box.display ? wideAlign : sectionAlignStyle(cfg, { mobile: true });
   // Only sections that use these settings get extra styles.
-  const layer = { ...sectionContentWidthStyle(cfg), ...(hasVideo ? { position: 'relative', zIndex: 1 } : {}) };
+  const layer = { ...align.grid, ...sectionContentWidthStyle(cfg), ...(hasVideo ? { position: 'relative', zIndex: 1 } : {}) };
   const widthAttr = sectionWidthAttr(cfg);
   return (
-    <div data-section-theme={cfg?.theme || undefined} data-section-divider={cfg?.divider || undefined} style={{ ...sectionBoxStyle(section), minHeight: fluidSectionMinHeight(cfg), ...(hasVideo ? { position: 'relative' } : {}), ...sectionDividerStyle(section) }}>
+    <div className={height.className} data-section-theme={cfg?.theme || undefined} data-text-tone={sectionTextTone(section)} data-section-divider={cfg?.divider || undefined} style={{ ...sectionBoxStyle(section), ...height.style, ...align.box, ...(hasVideo ? { position: 'relative' } : {}), ...sectionDividerStyle(section) }}>
       <SectionVideo cfg={cfg} />
       {/* Desktop / tablet layout (>= 768px) */}
-      <div className="fluid-grid-desktop" data-section-width={widthAttr} style={{ ...desktop.gridStyle, ...layer }}>
+      <div className="fluid-grid-desktop" data-section-width={widthAttr} style={{ ...desktop.gridStyle, ...growingRows(desktop), ...layer }}>
         {blocks.map((block, bIdx) => (
           <div key={block.id || bIdx} style={gridItemStyle(block.fluid || {}, desktop.columns)}>
             <SiteBlock block={block} />
@@ -344,7 +450,7 @@ export default function SiteSections({ pageData }) {
       if (section.fluidConfig) return <FluidSectionView key={section.id || sIdx} section={section} />;
       // Legacy column-based section
       return (
-        <div key={section.id || sIdx} style={sectionBoxStyle(section)}>
+        <div key={section.id || sIdx} data-text-tone={sectionTextTone(section)} style={sectionBoxStyle(section)}>
           {section.columns > 1 ? (
             <div
               style={{

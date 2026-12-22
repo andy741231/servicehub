@@ -148,8 +148,11 @@ export function fitColumns(placements, gridColumns = 24) {
 
 /**
  * Where a natural-size block goes in a freeform section (Squarespace
- * comparison §10 P1-2): beside the blocks in the bottom row when there's
- * room there, else on a new row below everything. Never overlaps.
+ * comparison §10 P1-2): next to the last block when the two make a row —
+ * same height, side by side, like two buttons — else on a new row below
+ * everything, lined up with the left edge of what's above it. (Filling any
+ * gap in the bottom row put a Button at the far right, beside a tall block's
+ * last line.) Never overlaps.
  * `placements`: existing blocks' {colStart, colEnd, rowStart, rowEnd}.
  * With `at` ({ row, col }, 1-based row, 0-based grid col from a drop), the
  * block centres on that column at that row when the spot is free.
@@ -165,8 +168,12 @@ export function naturalSlot(placements, width, rows, gridColumns = 24, at = null
   }
   if (!placements.length) return slot(1, 1);
   const bottom = Math.max(...placements.map((f) => f.rowEnd));
-  const bandTop = Math.max(...placements.filter((f) => f.rowEnd === bottom).map((f) => f.rowStart));
-  for (let c = 1; c + w <= gridColumns + 1; c += 1) if (fits(c, bandTop)) return slot(c, bandTop);
-  return slot(1, bottom);
+  const last = placements.filter((f) => f.rowEnd === bottom);
+  const row = last.filter((f) => f.rowStart === bottom - rows);
+  if (row.length === last.length) {
+    const c = Math.max(...row.map((f) => f.colEnd));
+    if (fits(c, bottom - rows)) return slot(c, bottom - rows);
+  }
+  return slot(Math.max(1, Math.min(gridColumns + 1 - w, ...last.map((f) => f.colStart))), bottom);
 }
 

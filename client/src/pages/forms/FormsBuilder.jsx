@@ -982,7 +982,7 @@ export default function FormsBuilder() {
                     aria-pressed={isActive}
                   >
                     {cat === 'all' ? 'All' : cat}
-                    <span className={`ml-1.5 text-xs ${isActive ? 'text-primary-foreground/70' : 'text-subtle'}`}>{count}</span>
+                    <span className={`ml-1.5 text-xs ${isActive ? 'text-primary-foreground' : 'text-subtle'}`}>{count}</span>
                   </button>
                 );
               })}

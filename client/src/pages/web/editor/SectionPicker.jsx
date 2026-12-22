@@ -81,7 +81,7 @@ export default function SectionPicker({ siteTokens, onAdd, onClose, confirm }) {
       <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-4">
         <div>
           <h3 id="section-picker-title" className="text-lg font-semibold text-text-base">Add section</h3>
-          <p className="text-sm text-muted">Start from a ready-made section — everything stays editable.</p>
+          <p className="text-sm text-muted">A section is a band of your page. These come with blocks already in them — change, move or delete any of them.</p>
         </div>
         <button onClick={onClose} className="p-2 hover:bg-surface-raised rounded-lg" aria-label="Close" title="Close"><X className="w-5 h-5 text-muted" /></button>
       </div>
@@ -111,7 +111,7 @@ export default function SectionPicker({ siteTokens, onAdd, onClose, confirm }) {
                 <button
                   type="button"
                   onClick={() => removeSaved(t)}
-                  className="absolute right-1 top-1 z-10 w-8 h-8 flex items-center justify-center rounded-md bg-white/95 text-danger shadow hover:bg-danger-light"
+                  className="absolute right-1 top-1 z-10 w-8 h-8 flex items-center justify-center rounded-md bg-surface/95 text-danger shadow hover:bg-danger-light"
                   aria-label={`Delete saved section ${t.name}`}
                   title="Delete saved section"
                 >

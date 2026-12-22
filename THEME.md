@@ -64,8 +64,8 @@ below are the source of truth and must match `:root` / `.dark` exactly.
 | Token | HSL (`:root`) | Hex | Usage |
 |-------|---------------|-----|-------|
 | `text-base` | `176 21% 14%` | `#1C2B2A` | Body copy, headings — dark teal-slate (utility class `text-text-base`) |
-| `text-muted` | `215 16% 47%` | `#64748B` (slate-500) | Secondary labels, metadata (utility class `text-muted`) |
-| `text-subtle` | `215 20% 65%` | `#94A3B8` (slate-400) | Placeholder text, disabled (utility class `text-subtle`) |
+| `text-muted` | `215 18% 40%` | `#546378` | Secondary labels, metadata (utility class `text-muted`) |
+| `text-subtle` | `215 16% 44%` | `#5E6D82` | Placeholder text, side notes, disabled (utility class `text-subtle`) |
 | `text-inverse` | `0 0% 100%` | `#FFFFFF` | Text on dark/colored backgrounds (`text-inverse`) |
 
 ### Semantic States
@@ -79,6 +79,24 @@ below are the source of truth and must match `:root` / `.dark` exactly.
 | `danger-light` | `356 100% 97%` | `#FFF1F2` (rose-50) | Error backgrounds |
 | `info` | `192 91% 36%` | `#0891B2` (cyan-600) | Informational callouts |
 | `info-light` | `183 100% 96%` | `#ECFEFF` (cyan-50) | Info backgrounds |
+| `primary-strong` | `175 77% 26%` | `#0F766E` (teal-700) | Text: `text-primary` already uses it |
+| `success-strong` | `163 94% 24%` | `#047857` (emerald-700) | Text: `text-success` already uses it |
+| `warning-strong` | `26 90% 37%` | `#B45309` (amber-700) | Text: `text-warning` already uses it |
+| `danger-strong` | `345 83% 41%` | `#BE123C` (rose-700) | Text: `text-danger` already uses it |
+| `info-strong` | `193 82% 31%` | `#0E7490` (cyan-700) | Text: `text-info` already uses it |
+
+**Readable text (admin).** Text is at least 4.5:1 against what is behind it, in
+both themes. `text-primary`, `text-success`, `text-warning`, `text-danger` and
+`text-info` use the `*-strong` shades for this (`--text-color-*` in `index.css`);
+`bg-*` and `border-*` keep the color itself. Two things to watch:
+
+- On a solid `bg-danger` or `bg-warning-strong`, use `text-inverse`: it turns
+  dark in dark mode, where those fills are light.
+- A window or menu is `bg-surface`, not `bg-white`: white stays white in dark
+  mode while its text turns light.
+
+Visitor pages (`.visitor-page` on `<body>`, set in `App.jsx`, and `.public-site`)
+keep the plain colors. `e2e/readable-text.spec.mjs` checks both rules.
 
 ### Chart / Data Visualization
 Charts render to SVG where CSS `var()` does not resolve inside `stroke`/`fill`
@@ -450,6 +468,7 @@ other `--editor-*` tokens.
 |---|---|---|
 | `--editor-section` | indigo-600 `#4F46E5` | Everything about a **section**: the rail bar and its toolbar, the section outline, the "+ Section" line and tab, the Add Block target outline (dashed). |
 | `--editor-block` | teal-600 `#0D9488` | Everything about a **block**: selection outline and handles, the block toolbar and type tag, "+ Block", empty optional-field chips ("+ Button"). |
+| `--editor-section-text`, `--editor-block-text` | darker in light mode, lighter in dark mode | The same two colors when they are small **text** (panel headings, the selected row in the outline, “+ Block”) |
 | `--editor-desk` / `--editor-desk-edge` | neutral grey / its edge | The desk the page sits on in Edit (rail gutter, device frames). Preview on Desktop has no desk. Redefined for the dark admin theme. |
 
 Rules: the two levels never share a colour, and canvas chrome never uses
@@ -586,13 +605,14 @@ surfaces. All text meets 4.5:1 contrast on dark surfaces.
 | `border-soft` | `225 19% 16%` | `#222632` | Subtle dividers |
 | `border-strong` | `221 16% 27%` | `#3A4150` | Input borders (default) |
 | `text-base` | `220 13% 91%` | `#E5E7EB` | Primary text |
-| `text-muted` | `218 11% 65%` | `#9CA3AF` | Secondary labels, metadata |
-| `text-subtle` | `220 9% 46%` | `#6B7280` | Placeholder, disabled |
+| `text-muted` | `218 11% 70%` | `#AAB0BB` | Secondary labels, metadata |
+| `text-subtle` | `220 9% 60%` | `#9096A2` | Placeholder, disabled |
 | `text-inverse` | `225 21% 7%` | `#0F1117` | Text on light/colored fills |
 | `success` / `success-light` | `158 64% 52%` / `156 47% 11%` | `#34D399` / dark tint | State hue kept, lightness raised; `-light` becomes a dark tint |
 | `warning` / `warning-light` | `43 96% 56%` / `46 45% 11%` | `#FBBF24` / dark tint | |
 | `danger` / `danger-light` | `0 91% 71%` / `351 33% 12%` | `#F87171` / dark tint | |
 | `info` / `info-light` | `188 86% 53%` / `191 52% 12%` | `#22D3EE` (cyan) / dark tint | Cyan doubles as the secondary accent |
+| `primary-strong` | `255 92% 76%` | `#A78BFA` | The other `*-strong` colors equal their state color in dark mode |
 | `chart-primary` | `258 90% 66%` | `#8B5CF6` | Violet |
 | `chart-success` | `158 64% 52%` | `#34D399` | |
 | `chart-warning` | `43 96% 56%` | `#FBBF24` | |

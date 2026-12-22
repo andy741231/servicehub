@@ -19,14 +19,14 @@ export default function PortalDashboard() {
             <div className="absolute top-4 right-4 w-9 h-9 rounded-lg bg-primary-foreground/20 flex items-center justify-center">
               <Rocket className="h-5 w-5" />
             </div>
-            <div className="text-sm text-primary-foreground/75 mb-1">Portal Status</div>
+            <div className="text-sm text-primary-foreground mb-1">Portal Status</div>
             <div className="text-4xl font-bold tracking-tight">Coming Soon</div>
             <div className="mt-1 opacity-50">
               <Sparkline data={devProgress} color={cc.onPrimary} height={32} />
             </div>
             <div className="mt-auto flex items-center gap-1.5 text-sm font-semibold">
               <TrendingUp className="h-3.5 w-3.5" />
-              <span className="text-primary-foreground/60 font-normal">In active development</span>
+              <span className="text-primary-foreground font-normal">In active development</span>
             </div>
           </div>
 

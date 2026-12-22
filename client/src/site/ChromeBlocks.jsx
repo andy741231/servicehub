@@ -20,10 +20,13 @@
  * default ''; the legacy header markup, still rendered under the
  * {header, footer}-shaped provider for un-migrated data, passes 'header.'.
  */
-import { createContext, useContext, useState } from 'react';
-import { ChevronDown, Menu, X, Plus } from 'lucide-react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Menu, X, Plus } from 'lucide-react';
 import { resolveUrl } from './siteRichText';
 import { Text, Image, Link, ListAdd, useSiteEdit } from './fields';
+import { DesktopMenu, MobileMenu } from './SiteMenu';
+import { dropdownColors } from './dropdownColors';
+import { isActivePath } from './menuShape';
 
 export const ChromeDataContext = createContext({ nav: [], title: '', currentPath: '/' });
 
@@ -73,24 +76,63 @@ export function LogoBlock({ c, cc = '', sStyle, base = '' }) {
   );
 }
 
+const BAR_GAP = 16; // the least room between the logo, the menu and the buttons
+
+/**
+ * Do the logo, menu and buttons fit side by side? Measured, because labels,
+ * fonts and logo are the admin's choice: a crowded bar used to push the header
+ * button off the screen. When they don't fit the menu items move closer
+ * together ('compact'), and if that isn't enough the menu button takes over
+ * ('collapsed').
+ */
+function useMenuFit(rowRef, enabled, content) {
+  const [fit, setFit] = useState('full');
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const view = row?.ownerDocument?.defaultView;
+    const nav = row?.querySelector(':scope > nav');
+    if (!enabled || !nav || !view?.ResizeObserver) { setFit('full'); return undefined; }
+    const measure = () => {
+      if (!row.clientWidth) return; // the copy for another screen size
+      const css = view.getComputedStyle(row);
+      const room = row.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      const fits = (compact) => {
+        nav.toggleAttribute('data-compact', compact);
+        const parts = [...row.children].filter((el) => el.offsetWidth && !el.matches('[data-menu-toggle]'));
+        return parts.reduce((sum, el) => sum + el.offsetWidth, BAR_GAP * (parts.length - 1)) <= room;
+      };
+      nav.style.display = 'flex'; // its natural width, also while collapsed
+      const next = fits(false) ? 'full' : fits(true) ? 'compact' : 'collapsed';
+      nav.style.display = '';
+      nav.toggleAttribute('data-compact', next === 'compact');
+      setFit(next);
+    };
+    measure();
+    const watch = new view.ResizeObserver(measure);
+    watch.observe(row);
+    const logo = row.querySelector('.public-brand');
+    if (logo) watch.observe(logo);
+    let live = true;
+    row.ownerDocument.fonts?.ready.then(() => { if (live) measure(); });
+    return () => { live = false; watch.disconnect(); };
+  }, [enabled, content]); // eslint-disable-line react-hooks/exhaustive-deps
+  return fit;
+}
+
 export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'public-container flex items-center justify-between max-w-7xl mx-auto px-6' }) {
   const edit = useSiteEdit();
-  const { nav = [], currentPath = '/' } = useContext(ChromeDataContext);
+  const { nav = [], currentPath = '/', navSettings } = useContext(ChromeDataContext);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const toggleRef = useRef(null);
+  const rowRef = useRef(null);
   // Up to 3 header buttons; `cta` reads the pre-multi-button shape.
   const ctas = (c?.ctas || (c?.cta ? [c.cta] : [])).slice(0, 3);
 
-  const isActive = (href) => {
-    if (!href) return false;
-    if (href === '/') return currentPath === '/';
-    return currentPath.startsWith(href);
-  };
 
-  const drawerLink = (item, active, className, key, sub) => (
-    <a key={key} href={item.href || '#'} className={`${sub ? 'hf-dd-sub' : 'hf-dd-link'} ${active ? 'hf-active' : ''} ${className}`} onClick={(e) => { if (edit) e.preventDefault(); setMobileOpen(false); }}>
-      {item.label}
-    </a>
-  );
+  const isActive = (href) => isActivePath(href, currentPath);
+  // Not in the editor: a hidden menu couldn't be clicked to style it.
+  const fit = useMenuFit(rowRef, !edit && nav.length > 0, nav);
+  const collapsed = fit === 'collapsed';
 
   // Menu/dropdown/CTA colors live on content and arrive as --hf-* CSS vars
   // (see index.css .hf-nav rules — unset vars fall back to the theme look).
@@ -109,55 +151,39 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
   if (ok(dd.background)) vars['--hf-dd-bg'] = dd.background;
   if (ok(dd.active)) vars['--hf-dd-active'] = dd.active;
   if (ok(dd.hover)) vars['--hf-dd-hover'] = dd.hover;
+  // Everything else in the panels follows the chosen colors, so a dark
+  // dropdown never keeps the theme's dark headings or pale cards.
+  const derived = dropdownColors(dd, ok);
+  if (derived.text) {
+    vars['--hf-dd-text'] = derived.text;
+    vars['--hf-dd-heading'] = derived.text;
+    vars['--hf-dd-tint'] = `color-mix(in srgb, ${derived.text} 10%, transparent)`;
+  }
+  if (derived.state) {
+    vars['--hf-dd-active'] ??= derived.state;
+    vars['--hf-dd-hover'] ??= derived.state;
+  }
 
   return (
-    <div className={`hf-nav ${cc}`} style={{ ...vars, ...sStyle }}>
-      <div className={containerClass} style={{ minHeight: '82px' }}>
+    <div
+      className={`hf-nav ${cc}`}
+      style={{ ...vars, ...sStyle }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !mobileOpen) return;
+        setMobileOpen(false);
+        toggleRef.current?.focus();
+      }}
+    >
+      <div ref={rowRef} className={`${containerClass} relative`} style={{ minHeight: '82px' }}>
         <LogoBlock c={c?.logo} base={`${base}logo.`} />
 
         {/* Desktop nav — collapses to the drawer below lg so the buttons
-            (up to 3) and logo still fit at tablet widths. */}
-        {nav.length > 0 && (
-          <nav className="hidden lg:flex items-center gap-1">
-            {nav.map((item, i) => {
-              const active = isActive(item.href);
-              if (item.children?.length) {
-                return (
-                  <div key={i} className="relative group">
-                    <button
-                      className={`public-nav-link flex items-center gap-1 px-3.5 py-2 text-sm font-medium transition-colors ${active ? 'hf-active' : ''}`}
-                    >
-                      {item.label}
-                      <ChevronDown className="w-3.5 h-3.5 opacity-60 group-hover:rotate-180 transition-transform duration-200" />
-                    </button>
-                    <div className="absolute left-0 top-full hidden group-hover:block pt-1">
-                      <div className="hf-dd-panel rounded-xl shadow-xl border border-border-soft py-1.5 min-w-[180px] overflow-hidden">
-                        {item.children.map((child, ci) => (
-                          <a key={ci} href={child.href || '#'} className={`hf-dd-link flex items-center px-4 py-2.5 text-sm transition-colors ${dd.active && isActive(child.href) ? 'hf-active' : ''}`} onClick={(e) => edit && e.preventDefault()}>
-                            {child.label}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-              return (
-                <a
-                  key={i}
-                  href={item.href || '#'}
-                  className={`public-nav-link px-3.5 py-2 text-sm font-medium transition-colors ${active ? 'hf-active' : ''}`}
-                  onClick={(e) => edit && e.preventDefault()}
-                >
-                  {item.label}
-                </a>
-              );
-            })}
-          </nav>
-        )}
+            (up to 3) and logo still fit at tablet widths, and at any width
+            where they don't. */}
+        {nav.length > 0 && <DesktopMenu nav={nav} isActive={isActive} edit={edit} navSettings={navSettings} fit={fit} />}
 
         {(ctas.length > 0 || edit) && (
-          <div className="hidden md:flex items-center gap-2 shrink-0">
+          <div className={`hidden md:flex items-center gap-2 shrink-0 ${collapsed ? 'ml-auto mr-3' : 'max-lg:ml-auto max-lg:mr-3'}`}>
             {ctas.map((b, i) => (
               <Link
                 key={i}
@@ -194,7 +220,9 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
         {/* Mobile hamburger */}
         {nav.length > 0 && (
           <button
-            className="lg:hidden p-2 rounded-lg text-subtle hover:bg-surface-raised transition"
+            ref={toggleRef}
+            data-menu-toggle=""
+            className={`${collapsed ? '' : 'lg:hidden'} p-3 rounded-lg text-subtle hover:bg-surface-raised transition`}
             onClick={() => setMobileOpen(o => !o)}
             aria-label="Toggle menu"
             aria-expanded={mobileOpen}
@@ -206,20 +234,31 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
 
       {/* Mobile drawer */}
       {mobileOpen && nav.length > 0 && (
-        <div className="lg:hidden border-t border-border-soft bg-surface px-4 pb-4 pt-2 space-y-1">
-          {nav.map((item, i) => (
-            <div key={i}>
-              {drawerLink(item, isActive(item.href), 'block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors', `nav-${i}`)}
-              {item.children?.map((child, ci) => drawerLink(
-                child,
-                !!dd.active && isActive(child.href),
-                'block pl-8 py-2 text-sm rounded-lg transition-colors',
-                `nav-${i}-${ci}`,
-                true,
+        <MobileMenu
+          nav={nav}
+          isActive={isActive}
+          edit={edit}
+          collapsed={collapsed}
+          onNavigate={() => setMobileOpen(false)}
+          footer={ctas.some((b) => b.text) && (
+            <div className="flex flex-col gap-2 pt-3 md:hidden">
+              {ctas.filter((b) => b.text).map((b, i) => (
+                <a
+                  key={i}
+                  href={b.href || '#'}
+                  className="public-header-cta hf-cta min-h-[44px] w-full justify-center"
+                  style={{
+                    '--hf-cta-text': ok(b.textColor) ? b.textColor : undefined,
+                    '--hf-cta-bg': ok(b.backgroundColor) ? b.backgroundColor : undefined,
+                  }}
+                  onClick={(e) => { if (edit) e.preventDefault(); setMobileOpen(false); }}
+                >
+                  {b.text}
+                </a>
               ))}
             </div>
-          ))}
-        </div>
+          )}
+        />
       )}
     </div>
   );

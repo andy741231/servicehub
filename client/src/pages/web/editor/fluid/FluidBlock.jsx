@@ -1,7 +1,8 @@
 import { useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react';
 import { Rnd } from 'react-rnd';
 import {
-  Trash2, Copy, GripVertical, ChevronDown, BringToFront, SendToBack, ArrowUpToLine, ArrowDownToLine, Scissors, ClipboardCopy, ClipboardPaste, Paintbrush, PaintBucket, CornerLeftUp, Link2, Check, Palette, AlignLeft, AlignCenter, AlignRight,
+  Trash2, Copy, GripVertical, ChevronDown, BringToFront, SendToBack, ArrowUpToLine, ArrowDownToLine, Scissors, ClipboardCopy, ClipboardPaste, Paintbrush, PaintBucket, CornerLeftUp, Link2, Check, Palette, AlignLeft, AlignCenter, AlignRight, PencilLine, MoreHorizontal,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useBlockClipboard } from '../blockClipboard.js';
 import SiteBlock from '../../../../site/SiteBlock.jsx';
@@ -52,15 +53,19 @@ export default function FluidBlock({
   onShowGrid,
   onHideGrid,
   onGuidesChange,
+  onLanding, // ({ sectionIndex, colStart, … } | null) where a drag / resize will land
   allBlocks,
   allPlacements,
   blockIndex,
   sectionIndex,
   autoFit = false,
+  prototype = false,
 }) {
   const interactive = !flowStyle; // drag/resize available
   const [isHovered, setIsHovered] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const draggingRef = useRef(false);
   // Tell the section (it hides its own hover preview while a block has one).
   const hoverRef = useRef(onHoverChange);
   hoverRef.current = onHoverChange;
@@ -73,6 +78,7 @@ export default function FluidBlock({
   // the block is selected (in mobile auto-layout, clicking text directly
   // enters editing without hitting the grid click handler).
   const startEditing = useCallback(() => {
+    if (draggingRef.current) return;
     setIsEditing(true);
     if (!selected) onSelect?.(false);
   }, [selected, onSelect]);
@@ -108,9 +114,15 @@ export default function FluidBlock({
   // Whether the block renders inline-editable text (Image, Spacer, Divider,
   // Code… have none): Enter on the selected block edits it.
   const [hasText, setHasText] = useState(true);
+  const [hasImage, setHasImage] = useState(false);
   useEffect(() => {
-    if (selected) setHasText(!!itemRef.current?.querySelector('[contenteditable]'));
+    if (!selected) return;
+    setHasText(!!itemRef.current?.querySelector('[contenteditable]'));
+    setHasImage(!!itemRef.current?.querySelector('[data-editable-image-trigger]'));
   }, [selected, block.content]);
+  const getTextField = () => itemRef.current?.querySelector('[contenteditable="true"]');
+  const editText = () => getTextField()?.focus({ preventScroll: true });
+  const replaceImage = () => itemRef.current?.querySelector('[data-editable-image-trigger]')?.click();
   const focusBlock = () => {
     setTimeout(() => {
       if (!itemRef.current) return;
@@ -224,85 +236,111 @@ export default function FluidBlock({
   const edge = 'calc(12px * var(--ui-scale, 1))';
 
   // Column mode snaps horizontally to whole columns.
-  const dragGrid = [Math.round(cellW * (columnCells || 1)), Math.round(cellH)];
   const resizeGrid = [Math.round(cellW * (columnCells || 1)), Math.round(cellH)];
 
-  // ── Drag handlers ───────────────────────────────────────────────────────
-  const handleDragStart = useCallback(() => {
-    onSelect();
-    onShowGrid();
-  }, [onSelect, onShowGrid]);
+  // ── Drag ────────────────────────────────────────────────────────────────
+  // The block itself follows the pointer (moved with a transform, straight on
+  // the element — no render per mouse move) and the section marks where it
+  // will land (onLanding). A press that doesn't travel is a click: react-rnd
+  // reports a drag start on every mousedown.
+  const spanCols = fluid.colEnd - fluid.colStart;
+  const spanRows = fluid.rowEnd - fluid.rowStart;
+  // Pixel position → grid placement, kept inside the grid (same width).
+  const placementAt = (d) => {
+    const colStart = Math.min(Math.max(1, Math.round(d.x / cellW) + 1), gridColumns + 1 - spanCols);
+    const rowStart = Math.max(1, Math.round(d.y / cellH) + 1);
+    return { colStart, colEnd: colStart + spanCols, rowStart, rowEnd: rowStart + spanRows };
+  };
+  // Over a different section? → { sectionIndex, colStart, rowStart } there.
+  const otherSectionAt = (e) => {
+    if (!onMoveToSection) return null;
+    const pt = e?.touches?.[0] || e?.changedTouches?.[0] || e;
+    const doc = itemRef.current?.ownerDocument;
+    if (!doc || !pt || !Number.isFinite(pt.clientX)) return null;
+    const target = doc.elementsFromPoint(pt.clientX, pt.clientY).find((el) => el.dataset?.sectionIndex != null);
+    if (!target || Number(target.dataset.sectionIndex) === sectionIndex) return null;
+    const grid = target.querySelector('[data-fluid-grid]');
+    if (!grid) return null;
+    const r = grid.getBoundingClientRect();
+    const cols = Number(grid.dataset.gridColumns) || 24;
+    const step = Number(grid.dataset.rowStep) || cellH;
+    const colStart = Math.min(cols + 1 - Math.min(spanCols, cols), Math.max(1, Math.floor(((pt.clientX - r.left) / r.width) * cols) + 1));
+    return { sectionIndex: Number(target.dataset.sectionIndex), colStart, rowStart: Math.max(1, Math.floor((pt.clientY - r.top) / step) + 1) };
+  };
 
-  // Check alignment during drag and show guide lines
-  const handleDrag = useCallback((e, d) => {
+  const updateGuides = ({ colStart, colEnd, rowStart, rowEnd }) => {
     if (!onGuidesChange || !allPlacements) return;
-    const dragColStart = Math.round(d.x / cellW) + 1;
-    const dragColEnd = dragColStart + (fluid.colEnd - fluid.colStart);
-    const dragRowStart = Math.round(d.y / cellH) + 1;
-    const dragRowEnd = dragRowStart + (fluid.rowEnd - fluid.rowStart);
-    const dragCenter = Math.round((dragColStart + dragColEnd) / 2);
-
+    const center = Math.round((colStart + colEnd) / 2);
     const verticalGuides = new Set();
     const horizontalGuides = new Set();
     allPlacements.forEach((of, i) => {
       if (i === blockIndex || !of) return;
-      const otherCenter = Math.round((of.colStart + of.colEnd) / 2);
-      if (dragColStart === of.colStart || dragColStart === of.colEnd) verticalGuides.add(dragColStart);
-      if (dragColEnd === of.colStart || dragColEnd === of.colEnd) verticalGuides.add(dragColEnd);
-      if (dragCenter === otherCenter) verticalGuides.add(dragCenter);
-      if (dragRowStart === of.rowStart || dragRowStart === of.rowEnd) horizontalGuides.add(dragRowStart);
-      if (dragRowEnd === of.rowStart || dragRowEnd === of.rowEnd) horizontalGuides.add(dragRowEnd);
+      if (colStart === of.colStart || colStart === of.colEnd) verticalGuides.add(colStart);
+      if (colEnd === of.colStart || colEnd === of.colEnd) verticalGuides.add(colEnd);
+      if (center === Math.round((of.colStart + of.colEnd) / 2)) verticalGuides.add(center);
+      if (rowStart === of.rowStart || rowStart === of.rowEnd) horizontalGuides.add(rowStart);
+      if (rowEnd === of.rowStart || rowEnd === of.rowEnd) horizontalGuides.add(rowEnd);
     });
     onGuidesChange({
       vertical: [...verticalGuides].map((col) => Math.round((col - 1) * cellW)),
       horizontal: [...horizontalGuides].map((row) => Math.round((row - 1) * cellH)),
     });
-  }, [onGuidesChange, allPlacements, blockIndex, cellW, cellH, fluid.colStart, fluid.colEnd, fluid.rowStart, fluid.rowEnd]);
-
-  const handleDragStop = (e, d) => {
-    onHideGrid();
-    onGuidesChange?.({ vertical: [], horizontal: [] });
-    // Released over a different section? Move the block there (the target
-    // section places it at the column/row under the pointer).
-    if (onMoveToSection) {
-      const pt = e?.changedTouches?.[0] || e;
-      const doc = itemRef.current?.ownerDocument;
-      if (doc && pt && Number.isFinite(pt.clientX)) {
-        const target = doc.elementsFromPoint(pt.clientX, pt.clientY)
-          .find((el) => el.dataset?.sectionIndex != null && Number(el.dataset.sectionIndex) !== sectionIndex);
-        const grid = target?.querySelector('[data-fluid-grid]');
-        if (grid) {
-          const r = grid.getBoundingClientRect();
-          const cols = Number(grid.dataset.gridColumns) || 24;
-          const step = Number(grid.dataset.rowStep) || cellH;
-          const span = fluid.colEnd - fluid.colStart;
-          const col = Math.min(cols + 1 - Math.min(span, cols), Math.max(1, Math.floor(((pt.clientX - r.left) / r.width) * cols) + 1));
-          onMoveToSection({ sectionIndex: Number(target.dataset.sectionIndex), colStart: col, rowStart: Math.max(1, Math.floor((pt.clientY - r.top) / step) + 1) });
-          return;
-        }
-      }
-    }
-    // Keep the block inside the grid (same width, shifted back if needed).
-    const span = fluid.colEnd - fluid.colStart;
-    const newColStart = Math.min(Math.max(1, Math.round(d.x / cellW) + 1), gridColumns + 1 - span);
-    const newRowStart = Math.max(1, Math.round(d.y / cellH) + 1);
-    commitPlacement({ colStart: newColStart, colEnd: newColStart + span, rowStart: newRowStart, rowEnd: newRowStart + (fluid.rowEnd - fluid.rowStart) });
   };
 
-  // ── Resize handlers ─────────────────────────────────────────────────────
+  const handleDrag = (e, d) => {
+    if (!draggingRef.current) {
+      if (Math.abs(d.x - pxX) < 4 && Math.abs(d.y - pxY) < 4) return;
+      draggingRef.current = true;
+      setDragging(true);
+      onShowGrid();
+    }
+    if (itemRef.current) itemRef.current.style.transform = `translate(${d.x - pxX}px, ${d.y - pxY}px)`;
+    const other = otherSectionAt(e);
+    if (other) {
+      onLanding?.(other);
+      onGuidesChange?.({ vertical: [], horizontal: [] });
+      return;
+    }
+    const next = placementAt(d);
+    onLanding?.({ sectionIndex, ...next });
+    updateGuides(next);
+  };
+
+  const endGesture = () => {
+    onHideGrid();
+    onLanding?.(null);
+    onGuidesChange?.({ vertical: [], horizontal: [] });
+  };
+
+  const handleDragStop = (e, d) => {
+    if (!draggingRef.current) return; // a click
+    draggingRef.current = false;
+    setDragging(false);
+    if (itemRef.current) itemRef.current.style.transform = '';
+    endGesture();
+    // Released over a different section? Move the block there.
+    const other = otherSectionAt(e);
+    if (other) onMoveToSection(other);
+    else commitPlacement(placementAt(d));
+  };
+
+  // ── Resize ──────────────────────────────────────────────────────────────
   const handleResizeStart = useCallback(() => {
     onSelect();
     onShowGrid();
   }, [onSelect, onShowGrid]);
 
+  const resizedPlacement = (ref, position) => {
+    const colStart = Math.min(Math.max(1, Math.round(position.x / cellW) + 1), gridColumns);
+    const cols = Math.min(Math.max(1, Math.round((ref.offsetWidth + gapH) / cellW)), gridColumns + 1 - colStart);
+    const rows = Math.max(1, Math.round((ref.offsetHeight + gapV) / cellH));
+    const rowStart = Math.max(1, Math.round(position.y / cellH) + 1);
+    return { colStart, colEnd: colStart + cols, rowStart, rowEnd: rowStart + rows };
+  };
+
   const handleResizeStop = (e, dir, ref, delta, position) => {
-    onHideGrid();
-    onGuidesChange?.({ vertical: [], horizontal: [] });
-    const newColStart = Math.min(Math.max(1, Math.round(position.x / cellW) + 1), gridColumns);
-    const colSpan = Math.min(Math.max(1, Math.round((ref.offsetWidth + gapH) / cellW)), gridColumns + 1 - newColStart);
-    const rowSpan = Math.max(1, Math.round((ref.offsetHeight + gapV) / cellH));
-    const newRowStart = Math.max(1, Math.round(position.y / cellH) + 1);
-    commitPlacement({ colStart: newColStart, colEnd: newColStart + colSpan, rowStart: newRowStart, rowEnd: newRowStart + rowSpan });
+    endGesture();
+    commitPlacement(resizedPlacement(ref, position));
   };
 
   // ── Layering ────────────────────────────────────────────────────────────
@@ -329,10 +367,35 @@ export default function FluidBlock({
   ] : null;
   // The block-name menu: clipboard and style, then the layer order for
   // freeform sections (Arrange used to be its own look-alike Layers button).
+  // The prototype also folds the structural row actions in here — its toolbar
+  // keeps only the direct edit action, Settings and this one menu.
   const arrange = interactive && onLayer ? ARRANGE : [];
-  const MENU = MORE || arrange.length
-    ? [...(MORE || []), ...(MORE && arrange.length ? [{ separator: true }] : []), ...arrange]
-    : null;
+  const MENU = (() => {
+    const base = MORE || arrange.length
+      ? [...(MORE || []), ...(MORE && arrange.length ? [{ separator: true }] : []), ...arrange]
+      : [];
+    if (!prototype) return base.length ? base : null;
+    const structural = [
+      ...(onSelectSection ? [{ label: 'Select section', Icon: CornerLeftUp, onSelect: onSelectSection }] : []),
+      ...(onDuplicate ? [{ label: 'Duplicate block', Icon: Copy, onSelect: onDuplicate }] : []),
+      ...(onDelete ? [{ label: 'Delete block', Icon: Trash2, onSelect: onDelete }] : []),
+    ];
+    const all = [...base, ...(base.length && structural.length ? [{ separator: true }] : []), ...structural];
+    return all.length ? all : null;
+  })();
+
+  // Near the page's right edge the toolbar ran off the screen: slide the whole
+  // row (grip + toolbar) left until it fits. Measured after every render; the
+  // current shift is added back, so it settles in one step.
+  const toolbarRef = useRef(null);
+  const [toolbarShift, setToolbarShift] = useState(0);
+  useLayoutEffect(() => {
+    const el = toolbarRef.current;
+    if (!el || chromeInside) { if (toolbarShift) setToolbarShift(0); return; }
+    const over = el.getBoundingClientRect().right + toolbarShift - (el.ownerDocument.documentElement.clientWidth - 8);
+    const next = over > 0 ? Math.ceil(over) : 0;
+    if (next !== toolbarShift) setToolbarShift(next);
+  });
 
   // ── Read-only (no editor chrome) ────────────────────────────────────────
   if (readOnly) {
@@ -354,14 +417,52 @@ export default function FluidBlock({
   const btn = 'w-8 h-8 flex items-center justify-center rounded-md text-text-base hover:bg-surface-raised';
   const textBtn = 'inline-flex items-center gap-1 h-8 px-2 rounded-md text-[12px] font-semibold text-text-base hover:bg-surface-raised whitespace-nowrap';
 
-  const toolbar = selected && !isEditing && (
+  const toolbar = selected && !isEditing && !dragging && (
     <div
-      className="site-editor-chrome site-editor-ui absolute z-[100] flex items-center gap-0.5 bg-white rounded-lg shadow-[0_2px_8px_rgba(16,20,30,0.15),0_1px_2px_rgba(16,20,30,0.08)] p-1"
-      style={{ ...(chromeInside ? { top: 8, right: 8, transformOrigin: 'top right' } : { top: -46, left: 'calc(42px * var(--ui-scale, 1))', transformOrigin: 'bottom left' }), pointerEvents: 'auto' }}
+      ref={toolbarRef}
+      className={`site-editor-chrome site-editor-ui absolute z-[100] flex items-center gap-0.5 bg-white rounded-lg shadow-[0_2px_8px_rgba(16,20,30,0.15),0_1px_2px_rgba(16,20,30,0.08)] p-1 ${prototype ? 'prototype-block-actions' : ''}`}
+      style={{ ...(chromeInside ? { top: 8, right: 8, transformOrigin: 'top right' } : { top: -46, left: 'calc(42px * var(--ui-scale, 1))', transformOrigin: 'bottom left', translate: `${-toolbarShift}px 0` }), pointerEvents: 'auto' }}
       role="toolbar"
       aria-label="Block actions"
       onMouseDown={(e) => e.stopPropagation()}
     >
+      {prototype ? (
+        <>
+          {/* Prototype: one direct action first (edit the text / replace the
+              image), then Settings, then a single ⋯ menu for everything else. */}
+          {hasText && (
+            <button type="button" onClick={editText} aria-label="Edit text" title="Edit text" className={textBtn}>
+              <PencilLine className="w-3.5 h-3.5" aria-hidden="true" /> Edit text
+            </button>
+          )}
+          {hasImage && (
+            <button type="button" onClick={replaceImage} aria-label="Replace image" title="Replace image"
+              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-[12px] font-semibold text-white whitespace-nowrap"
+              style={{ background: 'hsl(var(--editor-block))' }}>
+              <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" /> Replace image
+            </button>
+          )}
+          {onOpenInspector && (
+            <button onClick={() => onOpenInspector?.()} title="Content, design and position" aria-label="Block settings" className={textBtn}>
+              Settings
+            </button>
+          )}
+          {MENU && (
+            <ToolbarMenu
+              label="More block actions"
+              title="Section, clipboard, style and arrange actions"
+              Icon={MoreHorizontal}
+              items={MENU}
+              btn={btn}
+              wide
+              open={openMenu === 'more'}
+              onOpenChange={(v) => setOpenMenu(v ? 'more' : null)}
+              restoreFocus={prototype}
+            />
+          )}
+        </>
+      ) : (
+        <>
       {/* One pill (UX plan 1.7): the block's name opens its menu (clipboard,
           style, arrange); "Section" walks up to the parent section; Settings
           opens the inspector. Words for the rare/ambiguous actions, icons
@@ -425,6 +526,8 @@ export default function FluidBlock({
       <span className="w-px h-5 bg-border mx-0.5" aria-hidden="true" />
       <button onClick={onDuplicate} title="Duplicate" aria-label="Duplicate block" className={btn}><Copy className="w-4 h-4" /></button>
       <button onClick={onDelete} title="Delete" aria-label="Delete block" className={btn} style={{ color: 'hsl(var(--danger, 0 84% 60%))' }}><Trash2 className="w-4 h-4" /></button>
+        </>
+      )}
     </div>
   );
 
@@ -448,7 +551,12 @@ export default function FluidBlock({
         ref={itemRef}
         data-block-index={blockIndex}
         data-block-id={block.id}
-        style={{ ...itemStyle, ...outlineStyle }}
+        data-dragging={dragging ? '' : undefined}
+        style={{
+          ...itemStyle,
+          ...outlineStyle,
+          ...(dragging ? { zIndex: 900, opacity: 0.85, pointerEvents: 'none', boxShadow: '0 16px 40px rgba(16,20,30,0.28)' } : {}),
+        }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         onMouseDown={(e) => {
@@ -467,7 +575,7 @@ export default function FluidBlock({
             e.stopPropagation();
             // Enter on a selected block starts editing its text (UX plan
             // 4.3 — the toolbar's pencil is gone); otherwise it selects.
-            const field = e.key === 'Enter' && selected && hasText && itemRef.current?.querySelector('[contenteditable="true"]');
+            const field = e.key === 'Enter' && selected && hasText && getTextField();
             if (field) field.focus(); else onSelect(e.metaKey || e.ctrlKey);
           }
         }}
@@ -501,17 +609,17 @@ export default function FluidBlock({
         <Rnd
           position={{ x: pxX, y: pxY }}
           size={{ width: pxW, height: pxH }}
-          dragGrid={dragGrid}
           resizeGrid={resizeGrid}
           // No `bounds`: react-rnd only computes them when the parent passes
           // `instanceof HTMLElement` — false for elements inside the canvas
           // iframe (different realm), which left the bounds at 0 and blocks
           // impossible to drag. Placement is clamped to the grid on drop.
           dragHandleClassName={selected ? 'fluid-drag-handle' : undefined}
-          onDragStart={handleDragStart}
+          onDragStart={() => onSelect()}
           onDrag={handleDrag}
           onDragStop={handleDragStop}
           onResizeStart={handleResizeStart}
+          onResize={(e, dir, ref, delta, position) => onLanding?.({ sectionIndex, ...resizedPlacement(ref, position) })}
           onResizeStop={handleResizeStop}
           enableResizing={(selected && !isEditing) && {
             top: true, right: true, bottom: true, left: true,
@@ -561,7 +669,11 @@ export default function FluidBlock({
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
             onMouseDown={(e) => {
-              // Don't stopPropagation — let react-draggable also handle it for drag
+              // Don't stopPropagation — let react-draggable also handle it for drag.
+              // preventDefault: otherwise the press starts a text selection, and
+              // dragging it into the block's text opened text editing mid-drag.
+              // (focusBlock does the focusing.)
+              e.preventDefault();
               onSelect(e.metaKey || e.ctrlKey);
               focusBlock();
             }}
@@ -577,8 +689,9 @@ export default function FluidBlock({
           {selected && !isEditing && (
             <div
               className="fluid-drag-handle site-editor-chrome site-editor-ui absolute flex items-center justify-center w-9 h-10 text-white rounded-lg shadow-lg cursor-grab active:cursor-grabbing"
-              style={{ background: 'hsl(var(--editor-block))', pointerEvents: 'auto', ...(chromeInside ? { top: 56, left: 8, transformOrigin: 'top left' } : { top: -46, left: 0, transformOrigin: 'bottom left' }) }}
+              style={{ background: 'hsl(var(--editor-block))', pointerEvents: 'auto', ...(chromeInside ? { top: 56, left: 8, transformOrigin: 'top left' } : { top: -46, left: 0, transformOrigin: 'bottom left', translate: `${-toolbarShift}px 0` }) }}
               title="Drag to move"
+              onMouseDown={(e) => e.preventDefault()} // no text selection while dragging
             >
               <GripVertical className="w-4 h-4" />
             </div>
@@ -660,7 +773,7 @@ function QuickLink({ value, onChange, open, onOpenChange, textBtn }) {
   );
 }
 
-function ToolbarMenu({ label, title, Icon, text, items, btn, open, onOpenChange, wide = false }) {
+function ToolbarMenu({ label, title, Icon, text, items, btn, open, onOpenChange, wide = false, restoreFocus = false }) {
   const boxRef = useRef(null);
   const menuRef = useRef(null);
   const alignRight = useMenuFlip(open, menuRef);
@@ -708,7 +821,7 @@ function ToolbarMenu({ label, title, Icon, text, items, btn, open, onOpenChange,
               type="button"
               role="menuitem"
               disabled={item.disabled}
-              onClick={() => { onOpenChange(false); item.onSelect(); }}
+              onClick={() => { onOpenChange(false); if (restoreFocus) boxRef.current?.querySelector('[aria-haspopup]')?.focus({ preventScroll: true }); item.onSelect(); }}
               className="w-full flex items-center gap-2 px-2.5 min-h-[32px] rounded-md text-xs font-medium text-text-base text-left hover:bg-surface-raised focus:bg-surface-raised focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent"
             >
               <item.Icon className="w-4 h-4 text-muted" aria-hidden="true" />

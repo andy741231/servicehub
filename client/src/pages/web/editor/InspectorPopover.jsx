@@ -8,7 +8,8 @@
  * "Dock" button pins it on the right like before (remembered per browser).
  *
  * Placement: right of the selection when there's room, else left of it, else
- * against the window's right edge; always below the top bar and on screen.
+ * against the window's right edge; always below the top bar and on screen,
+ * and never over the selection's own toolbar (`anchor.avoid`).
  * Drag the handle to move it; it stays where you put it until it closes.
  * It closes when the selection changes, so it never shows settings for
  * something you're no longer editing.
@@ -25,13 +26,25 @@ export default function InspectorPopover({ anchor, children }) {
 
   useLayoutEffect(() => {
     const vw = window.innerWidth; const vh = window.innerHeight;
-    const height = Math.min(640, vh - TOP - MARGIN);
+    let height = Math.min(640, vh - TOP - MARGIN);
     let left;
     if (!anchor) left = vw - WIDTH - MARGIN;
     else if (anchor.right + MARGIN + WIDTH <= vw - MARGIN) left = anchor.right + MARGIN;
     else if (anchor.left - MARGIN - WIDTH >= 56) left = anchor.left - MARGIN - WIDTH; // clear of the rail
     else left = vw - WIDTH - MARGIN;
-    const top = Math.max(TOP, Math.min(anchor ? anchor.top : TOP, vh - MARGIN - height));
+    let top = Math.max(TOP, Math.min(anchor ? anchor.top : TOP, vh - MARGIN - height));
+    // Never over the selection's own toolbar: start below it instead.
+    const bar = anchor?.avoid;
+    if (bar && left < bar.right + MARGIN && left + WIDTH > bar.left && top < bar.bottom + 8 && top + height > bar.top) {
+      const below = Math.max(TOP, bar.bottom + 8);
+      if (vh - below - MARGIN >= 260) {
+        top = below;
+        height = Math.min(640, vh - top - MARGIN);
+      } else { // no room below: sit above it
+        height = Math.max(200, Math.min(640, bar.top - 8 - TOP));
+        top = Math.max(TOP, bar.top - 8 - height);
+      }
+    }
     setPos({ left, top, height });
   }, [anchor?.left, anchor?.top, anchor?.right]); // eslint-disable-line react-hooks/exhaustive-deps
 

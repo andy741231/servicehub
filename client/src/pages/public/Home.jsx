@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../utils/api';
 import { Globe, FileX } from 'lucide-react';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
@@ -13,6 +13,7 @@ import SiteSections from '../../site/SiteSections';
  */
 export default function PublicHome({ previewData = null, previewMode = false }) {
   const { slug } = useParams();           // undefined on /, set on /:slug
+  const navigate = useNavigate();
 
   const [loading,        setLoading]        = useState(!previewMode);
   const [pageData,       setPageData]       = useState(null);
@@ -39,18 +40,24 @@ export default function PublicHome({ previewData = null, previewMode = false }) 
       return;
     }
     const pageSlug = slug || 'home';
-    api.get(`/web/${pageSlug}`)
-      .then(({ data }) => setPageData(data))
-      .catch(async () => {
+    api.get(`/web/page/${pageSlug}`)
+      .then(({ data }) => { setPageData(data); setLoading(false); })
+      .catch(async (error) => {
+        // The page has a new address: go there (this effect then loads it).
+        const movedTo = error.response?.data?.movedTo;
+        if (movedTo) {
+          navigate(`${movedTo === 'home' ? '/' : `/${movedTo}`}${window.location.search}${window.location.hash}`, { replace: true });
+          return;
+        }
         try {
           const { data } = await api.get('/web/draft-templates');
           setDraftTemplates(data);
         } catch (e) {
           console.error('Failed to fetch draft templates:', e);
         }
-      })
-      .finally(() => setLoading(false));
-  }, [previewMode, previewData, slug]);
+        setLoading(false);
+      });
+  }, [previewMode, previewData, slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const siteTokens = resolveSiteTokens(pageData?.siteStyle);
   useSiteFonts(siteTokens, !!pageData);

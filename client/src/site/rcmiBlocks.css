@@ -1147,6 +1147,13 @@ a.rcmi-fc-cta--button:hover{
 .public-site .rcmi-parallax-inner{ position:relative; z-index:4; height:100%; min-height:100%; display:flex; align-items:center; box-sizing:border-box; padding:48px 24px; }
 .public-site .rcmi-parallax-hero--motion .rcmi-parallax-inner{ overflow:hidden; }
 .public-site .rcmi-parallax-hero--edit .rcmi-parallax-inner{ overflow:auto; }
+/* Phones: the hero's share of the window is a minimum, so it grows when its
+   text needs more room instead of cutting it off or running over what
+   follows. !important because the height is inline. */
+@media (max-width:767px){
+  .public-site .rcmi-parallax-hero{ display:grid; height:auto !important; }
+  .public-site .rcmi-parallax-inner{ height:auto; min-height:0; min-width:0; }
+}
 .public-site .rcmi-ph-content{ transform:translateY(var(--parallax-y,0px)); width:min(920px,100%); margin-inline:auto; color:hsl(var(--text-inverse)); }
 .public-site .rcmi-parallax-hero--align-left .rcmi-ph-content{ margin-inline:0 auto; text-align:left; }
 .public-site .rcmi-parallax-hero--align-center .rcmi-ph-content{ text-align:center; }
