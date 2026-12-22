@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Plus, Upload, Download, Trash2, Edit, Users, Search, MoreVertical, UserPlus } from 'lucide-react';
 import Papa from 'papaparse';
 import useEmailStore from './store/emailStore';
-import { useConfirm } from '../../components/Dialog';
+import { csvContacts } from './csvContacts';
+import { useAlert, useConfirm } from '../../components/Dialog';
 
 export default function MailingLists() {
   const { mailingLists, loading, error, fetchMailingLists, createMailingList, deleteMailingList, importRecipients, createRecipient } = useEmailStore();
   const { confirmDialog, ConfirmDialogMount } = useConfirm();
+  const { alertDialog, AlertDialogMount } = useAlert();
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -17,6 +19,8 @@ export default function MailingLists() {
   const [newList, setNewList] = useState({ name: '', description: '' });
   const [csvFile, setCsvFile] = useState(null);
   const [importPreview, setImportPreview] = useState([]);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState('');
   const [newRecipient, setNewRecipient] = useState({ email: '', firstName: '', lastName: '' });
 
   useEffect(() => {
@@ -53,7 +57,9 @@ export default function MailingLists() {
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
+    e.target.value = ''; // so the same file can be chosen again after a correction
     if (file) {
+      setImportError('');
       setCsvFile(file);
       Papa.parse(file, {
         header: true,
@@ -66,29 +72,44 @@ export default function MailingLists() {
     }
   };
 
-  const handleImport = async () => {
-    if (csvFile && selectedList) {
-      try {
-        Papa.parse(csvFile, {
-          header: true,
-          skipEmptyLines: true,
-          complete: async (results) => {
-            try {
-              await importRecipients(selectedList, results.data);
-              setShowImportModal(false);
-              setCsvFile(null);
-              setImportPreview([]);
-              setSelectedList(null);
-              await fetchMailingLists(); // Refresh lists to show updated counts
-            } catch (error) {
-              console.error('Failed to import recipients:', error);
-            }
-          }
-        });
-      } catch (error) {
-        console.error('Failed to parse CSV:', error);
-      }
-    }
+  const closeImport = () => {
+    setShowImportModal(false);
+    setCsvFile(null);
+    setImportPreview([]);
+    setSelectedList(null);
+    setImportError('');
+  };
+
+  const handleImport = () => {
+    if (!csvFile || !selectedList || importing) return;
+    const fail = (message) => { setImportError(message); setImporting(false); };
+    setImporting(true);
+    setImportError('');
+    Papa.parse(csvFile, {
+      header: true,
+      skipEmptyLines: true,
+      error: () => fail('This file can’t be read. Choose it again, or save it once more as CSV.'),
+      complete: async ({ data: rows }) => {
+        const { contacts, hasEmailColumn } = csvContacts(rows);
+        if (!hasEmailColumn) return fail('This file has no Email column. Its first row needs the headings: Email, First Name, Last Name.');
+        if (!contacts.length) return fail('There are no email addresses in this file.');
+        try {
+          const added = await importRecipients(selectedList, contacts);
+          const listName = mailingLists.find((list) => list.id === selectedList)?.name || 'the list';
+          const skipped = rows.length - added;
+          closeImport();
+          setImporting(false);
+          await fetchMailingLists(); // Refresh lists to show updated counts
+          alertDialog({
+            title: 'Import finished',
+            message: `${added} ${added === 1 ? 'contact' : 'contacts'} added to “${listName}”.${skipped ? ` ${skipped} ${skipped === 1 ? 'row was' : 'rows were'} skipped: already on the list, or without an email address.` : ''}`,
+          });
+        } catch (error) {
+          console.error('Failed to import recipients:', error);
+          fail('The contacts couldn’t be added. Try again: those already on the list are skipped.');
+        }
+      },
+    });
   };
 
   const handleAddRecipient = async () => {
@@ -216,7 +237,7 @@ export default function MailingLists() {
           onKeyDown={e => { if (e.key === 'Escape') setShowCreateModal(false); }}
         >
           <div 
-            className="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 overflow-hidden animate-[fadeInScale_0.15s_ease-out]"
+            className="bg-surface rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 overflow-hidden animate-[fadeInScale_0.15s_ease-out]"
             onMouseDown={e => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -272,7 +293,7 @@ export default function MailingLists() {
           onKeyDown={e => { if (e.key === 'Escape') setShowImportModal(false); }}
         >
           <div 
-            className="bg-white rounded-2xl shadow-2xl p-6 max-w-lg w-full mx-4 overflow-hidden animate-[fadeInScale_0.15s_ease-out]"
+            className="bg-surface rounded-2xl shadow-2xl p-6 max-w-lg w-full mx-4 overflow-hidden animate-[fadeInScale_0.15s_ease-out]"
             onMouseDown={e => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -288,7 +309,7 @@ export default function MailingLists() {
                   className="w-full h-11 px-3 border border-border-strong rounded-base bg-surface focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 text-body"
                 >
                   <option value="">Choose a list...</option>
-                  {lists.map((list) => (
+                  {mailingLists.map((list) => (
                     <option key={list.id} value={list.id}>
                       {list.name}
                     </option>
@@ -346,24 +367,20 @@ export default function MailingLists() {
                   </div>
                 </div>
               )}
+              {importError && <p role="alert" className="text-body text-danger">{importError}</p>}
               <div className="flex justify-end gap-2 pt-4">
                 <button
-                  onClick={() => {
-                    setShowImportModal(false);
-                    setCsvFile(null);
-                    setImportPreview([]);
-                    setSelectedList(null);
-                  }}
+                  onClick={closeImport}
                   className="px-4 py-2.5 bg-surface border border-border rounded-base hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 min-h-[44px] font-medium transition-colors duration-150"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleImport}
-                  disabled={!csvFile || !selectedList}
+                  disabled={!csvFile || !selectedList || importing}
                   className="px-4 py-2.5 bg-primary text-inverse rounded-base hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 min-h-[44px] font-medium transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Import
+                  {importing ? 'Importing…' : 'Import'}
                 </button>
               </div>
             </div>
@@ -379,7 +396,7 @@ export default function MailingLists() {
           onKeyDown={e => { if (e.key === 'Escape') setShowAddRecipientModal(false); }}
         >
           <div 
-            className="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 overflow-hidden animate-[fadeInScale_0.15s_ease-out]"
+            className="bg-surface rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 overflow-hidden animate-[fadeInScale_0.15s_ease-out]"
             onMouseDown={e => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -458,6 +475,7 @@ export default function MailingLists() {
       
       {/* Confirm Dialog Mount */}
       {ConfirmDialogMount}
+      {AlertDialogMount}
     </div>
   );
 }

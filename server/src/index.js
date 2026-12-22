@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'fs';
 import routes from './routes/index.js';
 import prisma from './db/client.js';
 import { startDirectoryJobs } from './jobs/index.js';
+import { startScheduledCampaigns } from './jobs/scheduledCampaigns.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -122,6 +123,8 @@ const warmUpPrisma = async (attempt = 1) => {
     console.log('Prisma connected');
     // Directory jobs only tick when DIRECTORY_JOBS_ENABLED=true (prod slot).
     startDirectoryJobs();
+    // Scheduled emails only go out when EMAIL_SCHEDULE_ENABLED=true (prod slot).
+    startScheduledCampaigns();
   } catch (err) {
     console.error(`Prisma connect attempt ${attempt} failed: ${err.message}`);
     if (attempt < 10) {

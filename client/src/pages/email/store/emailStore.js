@@ -146,16 +146,16 @@ const useEmailStore = create((set, get) => ({
     }
   },
 
-  importRecipients: async (listId, recipients) => {
-    set({ loading: true, error: null });
-    try {
-      const response = await api.post(`/email/lists/${listId}/import`, { recipients });
-      set({ loading: false });
-      return response.data;
-    } catch (error) {
-      set({ error: error.message, loading: false });
-      throw error;
+  // Returns how many were added. In parts, as the server refuses very large
+  // requests. The import window shows its own progress and errors, so this
+  // leaves the page's `loading` and `error` alone.
+  importRecipients: async (listId, contacts) => {
+    let added = 0;
+    for (let i = 0; i < contacts.length; i += 500) {
+      const { data } = await api.post(`/email/lists/${listId}/import`, { recipients: contacts.slice(i, i + 500) });
+      added += data.count;
     }
+    return added;
   },
 
   createRecipient: async (listId, recipientData) => {

@@ -1,5 +1,9 @@
 import prisma from '../db/client.js';
-import { sendTestEmail, sendCampaignToMailingList } from '../services/emailService.js';
+import { sendTestEmail } from '../services/emailService.js';
+import { deliverCampaign, LOCKED, pauseInterrupted } from '../services/campaignSender.js';
+import { scheduledSendingOn } from '../jobs/scheduledCampaigns.js';
+
+const SCHEDULE_OFF = 'Scheduled sending is turned off on this server, so this campaign would never go out. Use Send Now, or save it as a draft.';
 
 export const getEmailTemplates = async (req, res) => {
   try {
@@ -107,6 +111,7 @@ export const getCampaignById = async (req, res) => {
 export const createCampaign = async (req, res) => {
   try {
     const { name, subject, bodyHtml, mailingListId, scheduledAt } = req.body;
+    if (scheduledAt && !scheduledSendingOn()) return res.status(409).json({ error: SCHEDULE_OFF });
 
     const campaign = await prisma.emailCampaign.create({
       data: {
@@ -139,18 +144,31 @@ export const createCampaign = async (req, res) => {
 export const updateCampaign = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, subject, bodyHtml, mailingListId, scheduledAt, status } = req.body;
+    const { name, subject, bodyHtml, mailingListId, scheduledAt } = req.body;
 
-    const campaign = await prisma.emailCampaign.update({
-      where: { id },
+    const before = await prisma.emailCampaign.findFirst({ where: { id, deletedAt: null }, select: { status: true, scheduledAt: true } });
+    if (!before) return res.status(404).json({ error: 'Campaign not found' });
+    const time = scheduledAt ? new Date(scheduledAt) : null;
+    if (time && time.getTime() !== before.scheduledAt?.getTime() && !scheduledSendingOn()) {
+      return res.status(409).json({ error: SCHEDULE_OFF });
+    }
+
+    // Not once it's going out: a page left open must not put a sent campaign back in line.
+    const { count } = await prisma.emailCampaign.updateMany({
+      where: { id, deletedAt: null, status: { notIn: Object.keys(LOCKED) } },
       data: {
         name,
         subject,
         bodyHtml,
         mailingListId,
-        scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
-        status: status || 'draft'
-      },
+        scheduledAt: time,
+        status: time ? 'scheduled' : before.status === 'paused' ? 'paused' : 'draft'
+      }
+    });
+    if (!count) return res.status(409).json({ error: LOCKED[before.status] || LOCKED.sending });
+
+    const campaign = await prisma.emailCampaign.findUnique({
+      where: { id },
       include: {
         mailingList: true,
         metrics: true
@@ -184,50 +202,17 @@ export const sendCampaign = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const campaign = await prisma.emailCampaign.findUnique({
+    await pauseInterrupted();
+    const result = await deliverCampaign(id);
+    const updated = await prisma.emailCampaign.findUnique({
       where: { id },
-      include: { mailingList: true }
-    });
-
-    if (!campaign) {
-      return res.status(404).json({ error: 'Campaign not found' });
-    }
-
-    if (!campaign.mailingListId) {
-      return res.status(400).json({ error: 'Campaign has no mailing list assigned' });
-    }
-
-    const recipients = await prisma.recipient.findMany({
-      where: { mailingListId: campaign.mailingListId, status: 'active' },
-    });
-
-    if (recipients.length === 0) {
-      return res.status(400).json({ error: 'Mailing list has no active recipients' });
-    }
-
-    await prisma.emailCampaign.update({
-      where: { id },
-      data: { status: 'sending' },
-    });
-
-    const result = await sendCampaignToMailingList(campaign, recipients);
-
-    const updated = await prisma.emailCampaign.update({
-      where: { id },
-      data: {
-        status: 'sent',
-        sentAt: new Date(),
-      },
       include: { metrics: true, mailingList: true },
     });
 
     res.json({ ...updated, sendResult: result });
   } catch (error) {
     console.error('Error sending campaign:', error);
-    await prisma.emailCampaign.update({
-      where: { id: req.params.id },
-      data: { status: 'draft' },
-    }).catch(() => {});
+    if (error.status) return res.status(error.status).json({ error: error.message });
     res.status(500).json({ error: 'Failed to send campaign: ' + error.message });
   }
 };
@@ -353,20 +338,28 @@ export const importRecipients = async (req, res) => {
   try {
     const { listId } = req.params;
     const { recipients } = req.body; // Array of { email, firstName, lastName, customFields }
+    if (!Array.isArray(recipients)) return res.status(400).json({ error: 'recipients array required' });
 
-    const created = await prisma.recipient.createMany({
-      data: recipients.map(r => ({
-        ...r,
-        mailingListId: listId,
-        customFields: r.customFields ? JSON.stringify(r.customFields) : null
-      })),
-      skipDuplicates: true
-    });
+    // SQL Server has no skipDuplicates, so leave out who is on the list already.
+    // They keep their status: importing never signs up someone who unsubscribed.
+    const current = await prisma.recipient.findMany({ where: { mailingListId: listId }, select: { email: true } });
+    const known = new Set(current.map((r) => r.email.toLowerCase()));
+    const data = [];
+    for (const r of recipients) {
+      const email = String(r?.email || '').trim();
+      if (!email || known.has(email.toLowerCase())) continue;
+      known.add(email.toLowerCase());
+      data.push({
+        email,
+        firstName: r.firstName || null,
+        lastName: r.lastName || null,
+        customFields: r.customFields ? JSON.stringify(r.customFields) : null,
+        mailingListId: listId
+      });
+    }
+    const { count } = data.length ? await prisma.recipient.createMany({ data }) : { count: 0 };
 
-    res.status(201).json({ 
-      message: `Successfully imported ${created.count} recipients`,
-      count: created.count
-    });
+    res.status(201).json({ message: `Successfully imported ${count} recipients`, count });
   } catch (error) {
     console.error('Error importing recipients:', error);
     res.status(500).json({ error: 'Failed to import recipients' });

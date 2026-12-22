@@ -162,14 +162,14 @@ export default function EmailDashboard() {
             <div className="absolute top-4 right-4 w-9 h-9 rounded-lg bg-primary-foreground/20 flex items-center justify-center">
               <Megaphone className="h-5 w-5" />
             </div>
-            <div className="text-sm text-primary-foreground/75 mb-1">Total Campaigns</div>
+            <div className="text-sm text-primary-foreground mb-1">Total Campaigns</div>
             <div className="text-4xl font-bold tracking-tight">{campaigns.length}</div>
             <div className="mt-1 opacity-50">
               <Sparkline data={campaignsSparkData} color={cc.onPrimary} height={32} />
             </div>
             <div className="mt-auto flex items-center gap-1.5 text-sm font-semibold">
               <TrendingUp className="h-3.5 w-3.5" />
-              {trend > 0 ? '+' : ''}{trend}% <span className="text-primary-foreground/60 font-normal">vs last week</span>
+              {trend > 0 ? '+' : ''}{trend}% <span className="text-primary-foreground font-normal">vs last week</span>
             </div>
           </div>
 
@@ -283,7 +283,7 @@ export default function EmailDashboard() {
                   {campaign.status === 'scheduled' ? (
                     <div className="flex items-center gap-1">
                       <Clock className="h-3 w-3" />
-                      {formatDate(campaign.scheduledAt)}
+                      {campaign.scheduledAt ? new Date(campaign.scheduledAt).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'}
                     </div>
                   ) : campaign.status === 'sent' ? (
                     formatDate(campaign.sentAt)
@@ -378,8 +378,8 @@ function QuickAction({ icon: Icon, label, desc, color, onClick }) {
   const colorMap = {
     primary:   'bg-primary text-primary-foreground',
     secondary: 'bg-surface-tertiary text-text-base',
-    success:   'bg-success text-primary-foreground',
-    warning:   'bg-warning text-primary-foreground',
+    success:   'bg-success text-inverse',
+    warning:   'bg-warning text-inverse',
   };
   return (
     <button
