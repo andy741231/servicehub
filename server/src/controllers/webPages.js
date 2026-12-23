@@ -2,6 +2,7 @@ import prisma from '../db/client.js';
 import { analyzeNavConfig, isSafeMenuHref } from 'shared/webNav.js';
 import { forwardAddress } from './webForwards.js';
 import { hasUnpublishedChanges } from './web.js';
+import { startSection } from './webPageStart.js';
 
 const parseJsonField = (v) => (v == null ? null : typeof v === 'string' ? JSON.parse(v) : v);
 const stringifyJsonField = (v) => (v == null ? null : typeof v === 'string' ? v : JSON.stringify(v));
@@ -40,9 +41,9 @@ async function subtreeHeight(id) {
   return height;
 }
 
-function navConfigData(input, level) {
+function navConfigData(input) {
   if (input === undefined) return null;
-  const { config, errors } = analyzeNavConfig(input, { level });
+  const { config, errors } = analyzeNavConfig(input);
   if (errors.length) return { errors };
   return { value: stringifyJsonField(config) };
 }
@@ -121,7 +122,7 @@ export const createPage = async (req, res) => {
     if (depth == null) return res.status(400).json({ error: 'Parent page not found' });
     const level = levelForParent(depth);
     if (level > 2) return res.status(400).json({ error: 'Navigation supports at most three levels' });
-    const nav = navConfigData(navConfig, level);
+    const nav = navConfigData(navConfig);
     if (nav?.errors) return res.status(400).json({ error: 'Navigation config validation failed', details: nav.errors });
     // Get max order for items at the same level
     const maxOrder = await prisma.webPage.findFirst({
@@ -131,15 +132,16 @@ export const createPage = async (req, res) => {
     });
     const nextOrder = (maxOrder?.order ?? -1) + 1;
 
-    const page = await prisma.webPage.create({
-      data: {
-        slug, title, navLabel, isPublished, href, parentId, template: 'default',
-        order: nextOrder, isReserved, hideFromNav, navConfig: nav?.value,
-        // Only seed a hero block for real pages, not link nav items
-        ...(!isMenuOnly(slug) && {
-          blocks: { create: [{ type: 'hero', order: 0, content: JSON.stringify({ title, subtitle: '' }) }] }
-        }),
-      },
+    const page = await prisma.$transaction(async (tx) => {
+      const created = await tx.webPage.create({
+        data: {
+          slug, title, navLabel, isPublished, href, parentId, template: 'default',
+          order: nextOrder, isReserved, hideFromNav, navConfig: nav?.value,
+        },
+      });
+      // Links and headings in the menu have nothing on them.
+      if (!isMenuOnly(slug)) await tx.webSection.create({ data: startSection(created.id, title) });
+      return created;
     });
     res.status(201).json(page);
   } catch (e) {
@@ -171,7 +173,7 @@ export const updatePageMeta = async (req, res) => {
     const level = levelForParent(depth);
     const height = await subtreeHeight(id);
     if (level > 2 || level + height > 2) return res.status(400).json({ error: 'Navigation supports at most three levels' });
-    const nav = navConfigData(navConfig, level);
+    const nav = navConfigData(navConfig);
     if (nav?.errors) return res.status(400).json({ error: 'Navigation config validation failed', details: nav.errors });
     const save = (db) => db.webPage.update({
       where: { id },
@@ -228,17 +230,44 @@ export const deletePage = async (req, res) => {
   }
 };
 
-// PUT /api/web/pages/reorder — bulk update order for pages
+// What would be wrong with the menu once these items are in their new places, or null.
+async function placeProblem(items) {
+  const parents = new Map((await prisma.webPage.findMany({ select: { id: true, parentId: true } })).map((page) => [page.id, page.parentId || null]));
+  for (const { id, parentId } of items) {
+    if (!parents.has(id)) return 'An item in this list no longer exists. Reload the page and try again.';
+    if (parentId !== undefined) parents.set(id, parentId || null);
+  }
+  for (const id of parents.keys()) {
+    let depth = 0;
+    for (let up = parents.get(id); up; up = parents.get(up)) {
+      if (!parents.has(up)) return 'Parent page not found';
+      depth += 1;
+      if (depth > 2) return 'Navigation supports at most three levels'; // also an item under itself
+    }
+  }
+  return null;
+}
+
+const isPlace = (item) => typeof item?.id === 'string'
+  && (item.order === undefined || Number.isInteger(item.order))
+  && (item.hideFromNav === undefined || typeof item.hideFromNav === 'boolean')
+  && (item.parentId == null || typeof item.parentId === 'string');
+
+// PUT /api/web/pages/reorder — where items sit in the menu, saved all or nothing:
+// [{ id, order?, parentId?, hideFromNav? }, ...]. What isn't given stays as it is.
 export const reorderPages = async (req, res) => {
   try {
-    const { items } = req.body; // [{ id, order }, ...]
+    const { items } = req.body;
     if (!Array.isArray(items)) return res.status(400).json({ error: 'items array required' });
+    if (!items.every(isPlace)) return res.status(400).json({ error: 'Each item needs an id and a valid place' });
+    const problem = await placeProblem(items);
+    if (problem) return res.status(400).json({ error: problem });
 
     await prisma.$transaction(
-      items.map(({ id, order }) =>
+      items.map(({ id, order, parentId, hideFromNav }) =>
         prisma.webPage.update({
           where: { id },
-          data: { order },
+          data: { order, parentId, hideFromNav },
         })
       )
     );

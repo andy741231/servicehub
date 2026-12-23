@@ -1,0 +1,37 @@
+/* Widgets of the settings panel (inspectorControls.jsx), in the web editor and in
+   Header & Footer. */
+.web-editor-range {
+  height: 20px; /* easy to grab */
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+.web-editor-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, hsl(var(--primary)) var(--at), hsl(var(--text-muted) / .22) var(--at));
+}
+.web-editor-range::-moz-range-track { height: 4px; border-radius: 2px; background: hsl(var(--text-muted) / .22); }
+.web-editor-range::-moz-range-progress { height: 4px; border-radius: 2px; background: hsl(var(--primary)); }
+.web-editor-range::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 2px solid hsl(var(--surface));
+  border-radius: 50%;
+  appearance: none;
+  background: hsl(var(--primary));
+  box-shadow: 0 0 0 1px hsl(var(--primary) / .4), 0 1px 3px rgb(0 0 0 / .25);
+}
+.web-editor-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid hsl(var(--surface));
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  box-shadow: 0 0 0 1px hsl(var(--primary) / .4), 0 1px 3px rgb(0 0 0 / .25);
+}
+.web-editor-range:focus { outline: none; }
+.web-editor-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px hsl(var(--surface)), 0 0 0 3px hsl(var(--primary)); }
+.web-editor-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 1px hsl(var(--surface)), 0 0 0 3px hsl(var(--primary)); }

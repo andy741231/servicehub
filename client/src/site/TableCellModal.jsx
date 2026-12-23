@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bold, Italic, Underline, Strikethrough, Link2, List, ListOrdered, Indent, Outdent, Undo2, Redo2, X, Check, Table2, Trash2 } from 'lucide-react';
-import { hasNestedTableInTable, isSafeUrl, renderTableCellHtml } from './siteRichText';
+import { cleanTableCellHtml, hasNestedTableInTable, isSafeUrl, renderTableCellHtml } from './siteRichText';
 import { innerTableHtml } from './tableHelpers';
 
 const inputCls = 'px-2 py-1.5 text-sm border border-border rounded-md bg-surface text-text-base focus:outline-none focus:ring-2 focus:ring-primary';
@@ -42,7 +42,7 @@ export default function TableCellModal({ initialHtml, row, col, onApply, onCance
   const [, forceTick] = useState(0);
 
   useEffect(() => {
-    if (editorRef.current) editorRef.current.innerHTML = initialHtml || '';
+    if (editorRef.current) editorRef.current.innerHTML = cleanTableCellHtml(initialHtml);
     setTimeout(() => editorRef.current?.focus(), 0);
   }, [initialHtml]);
   useEffect(() => {

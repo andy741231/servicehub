@@ -14,24 +14,20 @@ import LayersPanel from './LayersPanel';
 import EditorInspector from './EditorInspector';
 import { layerOrder } from './blockPanelRules';
 import { withoutButtonColors } from '../../../site/buttonStyle';
-import InspectorPopover from './InspectorPopover';
 import EditorTooltips from './EditorTooltips';
 import LayoutsPopover from './LayoutsPopover';
 import CanvasFrame from './CanvasFrame';
 import EditorErrorBoundary from './EditorErrorBoundary';
 import WebVersionHistoryPanel from '../WebVersionHistoryPanel';
-import { DEFAULT_SECTION, LEGACY_TEXT_STARTER, makeDefaultBlockContent, createBlock, createSection, duplicateBlock as duplicateBlockEntity, duplicateSection as duplicateSectionEntity, autoStackFluid, blockCatalogEntry, naturalCols, wantsFullSection, newSectionConfig, fullBleedPatch, sectionName, sectionLabel } from './editorUtils';
+import { DEFAULT_SECTION, LEGACY_TEXT_STARTER, makeDefaultBlockContent, createBlock, createSection, duplicateBlock as duplicateBlockEntity, duplicateSection as duplicateSectionEntity, autoStackFluid, blockCatalogEntry, naturalCols, isUntouchedSection, newSectionConfig, sectionName, sectionLabel } from './editorUtils';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../../site/siteTheme';
 import SiteSections, { mobilePlacements, isMobileAuto, MOBILE_GRID_COLUMNS } from '../../../site/SiteSections';
 import { SiteHeader, SiteFooter } from '../../../site/SiteChrome';
 import FluidSection from './fluid/FluidSection.jsx';
 import SectionGap from './fluid/SectionGap.jsx';
 import { copyBlocks, copyStyle as copyBlockStyle, pasteBlocks, BlockClipboardContext } from './blockClipboard';
-import { isTypingTarget, isTextEntryTarget } from './editorUtils';
-import { blockTypeLabel } from './BlockSettingsPanel';
-// New-layout chrome styles: scoped to [data-editor-prototype] / .prototype-*
-// so importing them in the real app is inert unless the layout is mounted.
-import './prototype/prototype.css';
+import { blockTypeLabel, isTypingTarget, isTextEntryTarget } from './editorUtils';
+import './editor.css';
 
 // Save / restore responses carry the page only. Keep the site context loaded
 // with it (theme, nav, and the shared header/footer the canvas shows) — the
@@ -43,14 +39,29 @@ const keepSiteContext = (prev, data) => ({
   ...Object.fromEntries(SITE_CONTEXT_KEYS.map((k) => [k, data?.[k] ?? prev?.[k]])),
 });
 
-// Which layout the editor opens in, and whether its side panels were left
-// collapsed. Remembered per browser (a convenience — storage may be missing).
-const LAYOUT_KEY = 'webEditor.layout'; // 'classic' = opted out of the default layout
-const OUTLINE_KEY = 'webEditor.outlinePanel'; // '0' = collapsed
+/** What the editor keeps free for its scrollbar (editor.css): nothing where those float over the page. */
+const scrollbarWidth = () => {
+  const box = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:absolute;width:100px;overflow-y:auto;scrollbar-gutter:stable;visibility:hidden' }));
+  const width = box.offsetWidth - box.clientWidth;
+  box.remove();
+  return width;
+};
+
+// How much of the editor fits (editor.css lays it out by the same value): both
+// panels beside the page, one of them, or — small windows — a panel that comes
+// up from the bottom, under a top bar of two rows.
+const sizeOf = (width) => (width >= 1200 ? 'wide' : width >= 768 ? 'medium' : 'small');
+const BAR_HEIGHT = { wide: 56, medium: 56, small: 104 };
+const SETTINGS_WIDTH = 304;
+
+// Whether a side panel was left open. Remembered per browser (a convenience —
+// storage may be missing).
+const OUTLINE_KEY = 'webEditor.outlinePanel'; // '0' = shut
 const SETTINGS_KEY = 'webEditor.settingsPanel'; // '1' = open
 const readPref = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const writePref = (key, value) => { try { localStorage.setItem(key, value); } catch { /* ignore */ } };
-const WIDE = 1050; // narrower, the side panels stack above the page (prototype.css)
+// Left behind by the time there were two layouts to choose from.
+const OLD_KEYS = ['webEditor.layout', 'webEditor.inspectorOpen', 'webEditor.inspectorPinned'];
 
 const MAX_HISTORY = 50; // Bound undo history to prevent memory growth
 
@@ -59,11 +70,11 @@ const MAX_HISTORY = 50; // Bound undo history to prevent memory growth
  * shared by every page and edited on the Header & Footer screen; hovering
  * offers a link there (new tab, so unsaved canvas edits are never lost).
  */
-function SiteFrame({ label, note, prototype = false, children }) {
+function SiteFrame({ label, note, link = true, children }) {
   return (
     <div className="site-editor-frame">
       <div className="site-editor-frame-content" inert="" aria-hidden="true">{children}</div>
-      {!prototype && (
+      {link && (
         <div className="site-editor-frame-cta site-editor-chrome">
           <a
             href="/hub-admin/web/header-footer"
@@ -79,22 +90,52 @@ function SiteFrame({ label, note, prototype = false, children }) {
   );
 }
 
-export default function WebEditor({ prototype: sandbox = false } = {}) {
+export default function WebEditor({ demo = false } = {}) {
   const { slug: routeSlug } = useParams();
-  // sandbox = the standalone demo (editor-preview.html): fake adapter, demo
-  // slug, simulated publish. `prototype` below is the flag for the default
-  // layout (outline, page and settings side by side; it began as that demo).
-  // The classic layout stays available from the ⋯ menu: "Use classic layout".
-  const allowLayoutSwitch = !sandbox;
-  const [newLayoutEnabled, setNewLayoutEnabled] = useState(() => readPref(LAYOUT_KEY) !== 'classic');
-  const prototype = sandbox || newLayoutEnabled;
-  const pageSlug = sandbox ? 'editor-demo' : routeSlug || 'home';
-  const prototypeWide = prototype && document.documentElement.clientWidth >= WIDE;
-  // Panel choices only stick in the real editor, at widths where they dock.
-  // The outline starts open; Settings stays shut until you ask for it (a
-  // block's or section's Settings button, or the one in the top bar).
-  const panelPref = (key) => sandbox || (key === SETTINGS_KEY ? readPref(key) === '1' : readPref(key) !== '0');
-  const rememberPanel = (key, open) => { if (prototype && !sandbox && windowWidth >= WIDE) writePref(key, open ? '1' : '0'); };
+  // demo = the standalone demo page (editor-preview.html): a made-up page kept
+  // in the tab, and a simulated Publish.
+  const pageSlug = demo ? 'editor-demo' : routeSlug || 'home';
+
+  // The window's width decides what fits (sizeOf). The Desktop canvas is laid
+  // out at what a visitor's scrollbar leaves of it, and scales down when side
+  // panels take room (U40).
+  const [windowWidth, setWindowWidth] = useState(() => document.documentElement.clientWidth);
+  const [scrollbar] = useState(scrollbarWidth);
+  useEffect(() => {
+    const onResize = () => setWindowWidth(document.documentElement.clientWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const size = sizeOf(windowWidth);
+  const barHeight = BAR_HEIGHT[size];
+
+  // The side panels. On a wide window the outline starts open, and Settings
+  // stays shut until you ask for it (the Settings button of a block or section,
+  // or the one in the top bar); then both stay the way you leave them.
+  const leftOpen = (key) => demo || (key === SETTINGS_KEY ? readPref(key) === '1' : readPref(key) !== '0');
+  const [outlineOpen, setOutlineOpen] = useState(() => size === 'wide' && leftOpen(OUTLINE_KEY));
+  const [settingsOpen, setSettingsOpen] = useState(() => size === 'wide' && leftOpen(SETTINGS_KEY));
+  /** Open or shut a panel; where only one fits, the other makes way for it. */
+  const showPanel = (key, open, lookingAt) => keepPlace(() => {
+    const [set, setOther] = key === OUTLINE_KEY ? [setOutlineOpen, setSettingsOpen] : [setSettingsOpen, setOutlineOpen];
+    set(open);
+    if (size !== 'wide') { if (open) setOther(false); } else if (!demo) writePref(key, open ? '1' : '0');
+  }, lookingAt);
+  // The window got wider or narrower: put away what no longer fits, or bring
+  // back what was left open.
+  const sizeRef = useRef(size);
+  useEffect(() => {
+    if (sizeRef.current === size) return;
+    sizeRef.current = size;
+    if (size === 'wide') {
+      setOutlineOpen((open) => open || leftOpen(OUTLINE_KEY));
+      setSettingsOpen((open) => open || leftOpen(SETTINGS_KEY));
+    } else {
+      setOutlineOpen(false);
+      if (size === 'small') setSettingsOpen(false);
+    }
+  }, [size]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { OLD_KEYS.forEach((key) => localStorage.removeItem(key)); } catch { /* ignore */ } }, []);
 
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null); // { status, message } | null
@@ -109,6 +150,10 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
   const [blockPaletteTarget, setBlockPaletteTarget] = useState(null);
   // Section modal: null = closed, number = insert after that index (-1 = at top)
   const [addSectionAfterIndex, setAddSectionAfterIndex] = useState(null);
+  // The section list was opened from the block list, for that section: chosen
+  // there, a ready-made section takes the place of an untouched empty one.
+  const [sectionListFills, setSectionListFills] = useState(false);
+  useEffect(() => { if (addSectionAfterIndex === null) setSectionListFills(false); }, [addSectionAfterIndex]);
   const [saveStatus, setSaveStatus] = useState('clean'); // 'clean' | 'dirty' | 'saving' | 'saved' | 'error'
   const [lastSavedAt, setLastSavedAt] = useState(null);
   // Why the last save failed: { transient, code, message, blockId, blockType }.
@@ -166,7 +211,6 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
   useEffect(() => () => clearTimeout(historyTimerRef.current), []);
   const [showKeyboardHelp, setShowKeyboardHelp] = useState(false);
   const [showVersionHistory, setShowVersionHistory] = useState(false);
-  const [showLayersPanel, setShowLayersPanel] = useState(() => prototypeWide && panelPref(OUTLINE_KEY));
   const [announcement, setAnnouncement] = useState(''); // screen-reader-only live region
   const [templateSaving, setTemplateSaving] = useState(false);
   const [lastChangeTime, setLastChangeTime] = useState(0);
@@ -185,105 +229,35 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
   // Draft differs from what visitors see (server-computed; UX plan 5.3).
   const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState(false);
   const [publishSaving, setPublishSaving] = useState(false);
-  const [viewport, setViewport] = useState(() => (
-    prototype && document.documentElement.clientWidth < 600 ? 'mobile' : 'desktop'
-  )); // 'desktop' | 'mobile'
+  // 'desktop' | 'mobile' — on a phone you start on the phone layout.
+  const [viewport, setViewport] = useState(() => (windowWidth < 600 ? 'mobile' : 'desktop'));
   const saveRef = useRef();
-  const exitButtonRef = useRef(null);
-  const moreActionsRef = useRef(null);
   const outlineButtonRef = useRef(null);
-  // Classic panel open states remembered while the new layout is opted in —
-  // switching back restores them without touching the stored prefs.
-  const classicPanelsRef = useRef(null);
   const [selectedBlockIds, setSelectedBlockIds] = useState(() => new Set());
   // Selected section (null when a block — or nothing — is selected). Block and
   // section selection are mutually exclusive; the inspector shows whichever.
   const [selectedSectionIndex, setSelectedSectionIndex] = useState(null);
-  // Remembered per browser (a convenience — storage may be unavailable).
-  const readInspectorOpenPref = () => {
-    try { return localStorage.getItem('webEditor.inspectorOpen') !== '0'; } catch { return true; }
-  };
-  const [inspectorOpen, setInspectorOpenState] = useState(() => (prototype ? prototypeWide && panelPref(SETTINGS_KEY) : readInspectorOpenPref()));
-  const setInspectorOpen = useCallback((open) => {
-    setInspectorOpenState(open);
-    if (prototype) return;
-    try { localStorage.setItem('webEditor.inspectorOpen', open ? '1' : '0'); } catch { /* ignore */ }
-  }, [prototype]);
-  // Settings beside the selection (Squarespace comparison P1-1): by default
-  // the inspector is a popover opened by "Settings" / "Background & layout" /
-  // the page title; "Dock" pins it on the right (the old panel), remembered
-  // per browser. `popoverKey` says what the popover is for — "block:<id>",
-  // "section:<i>" or "page" — so it closes when the selection moves on.
-  // classicInspectorPinned is the classic layout's stored preference only —
-  // the new layout always docks the inspector.
-  const [classicInspectorPinned, setClassicInspectorPinnedState] = useState(() => {
-    try { return localStorage.getItem('webEditor.inspectorPinned') === '1'; } catch { return false; }
-  });
-  const inspectorPinned = prototype || classicInspectorPinned;
-  const setInspectorPinned = useCallback((pinned) => {
-    setClassicInspectorPinnedState(pinned);
-    if (prototype) return;
-    try { localStorage.setItem('webEditor.inspectorPinned', pinned ? '1' : '0'); } catch { /* ignore */ }
-  }, [prototype]);
-  const [popoverKey, setPopoverKey] = useState(null);
   // View Layouts (Squarespace comparison P3-18): { sIdx, anchor } while open.
   const [layoutsFor, setLayoutsFor] = useState(null);
   const closeLayouts = useCallback(() => setLayoutsFor(null), []);
   // A block being dragged over another section: { sectionIndex, placement }.
   const [movePreview, setMovePreviewState] = useState(null);
   const setMovePreview = (next) => setMovePreviewState((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
-  const openSettings = (key) => {
+  /** Settings of what is selected (`lookingAt`: of what is about to be). */
+  const openSettings = (lookingAt) => {
     // One floating panel at a time: they used to open on top of each other.
     closeLayouts();
     setBlockPaletteTarget(null);
-    if (inspectorPinned) { setInspectorOpen(true); rememberPanel(SETTINGS_KEY, true); }
-    else setPopoverKey(key);
-    if (prototype && windowWidth < 1050) setShowLayersPanel(false);
+    showPanel(SETTINGS_KEY, true, lookingAt);
   };
-  // The docked column is showing (and taking room from the canvas).
-  const dockedInspector = inspectorPinned && inspectorOpen;
-  // Desktop canvas lays out at the window's width (what a visitor with this
-  // window sees) and scales down when side panels take room (U40).
-  const [windowWidth, setWindowWidth] = useState(() => document.documentElement.clientWidth);
-  useEffect(() => {
-    const onResize = () => setWindowWidth(document.documentElement.clientWidth);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  // Narrowing the window stacks the docked panels over the page: fold them
-  // away then, and bring back the ones that were open when it widens again.
-  const wideWindow = windowWidth >= WIDE;
-  const wasWideRef = useRef(wideWindow);
-  useEffect(() => {
-    if (wasWideRef.current === wideWindow) return;
-    wasWideRef.current = wideWindow;
-    if (!prototype) return;
-    setShowLayersPanel(wideWindow && panelPref(OUTLINE_KEY));
-    setInspectorOpenState(wideWindow && panelPref(SETTINGS_KEY));
-  }, [wideWindow, prototype]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Stacked (narrow windows), an opening Settings panel can land on the very
-  // block it is for: scroll the page so the block shows below the panel.
   const selectionKeyRef = useRef('page');
+  // On a small window Settings cover the lower half of the page: bring the
+  // block they are for into the part that still shows.
   useEffect(() => {
-    if (!prototype || wideWindow || !dockedInspector) return undefined;
-    const raf = requestAnimationFrame(() => {
-      const key = selectionKeyRef.current;
-      const scroller = editorScrollRef.current;
-      const panel = scroller?.querySelector('.prototype-inspector-panel');
-      const iframe = scroller?.querySelector('iframe[title="Page canvas"]');
-      const block = key.startsWith('block:') && iframe?.contentDocument?.querySelector(`[data-block-id="${key.slice(6)}"]`);
-      if (!panel || !block) return;
-      const k = Number(iframe.dataset.canvasScale) || 1;
-      const r = block.getBoundingClientRect();
-      const frameTop = iframe.getBoundingClientRect().top;
-      const clear = panel.getBoundingClientRect().bottom + 56; // room for the block's toolbar
-      const bottom = frameTop + r.bottom * k;
-      // Enough of the block already shows under the panel: leave the page be.
-      if (bottom >= clear + Math.min(r.height * k, 120)) return;
-      scroller.scrollBy({ top: frameTop + r.top * k - clear, behavior: 'instant' });
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [prototype, wideWindow, dockedInspector]);
+    const [kind, id] = selectionKeyRef.current.split(/:(.*)/s);
+    if (size !== 'small' || !settingsOpen || kind === 'page') return;
+    revealAfterRender(kind === 'block' ? `[data-block-id="${CSS.escape(id)}"]` : `[data-section-index="${id}"]`, { ifHidden: true });
+  }, [size, settingsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Document inside the canvas iframe (CanvasFrame) — keyboard shortcuts and
   // DOM lookups must also cover it.
   const [canvasDoc, setCanvasDoc] = useState(null);
@@ -373,11 +347,18 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
     setSelectedSectionIndex(sIdx);
   }, []);
 
+  // Only the last question's answer counts: React asks twice in development,
+  // and "Try again" can be pressed twice. A late one would throw away what was
+  // done since.
+  const askedRef = useRef(0);
   const fetchPage = useCallback(async () => {
+    askedRef.current += 1;
+    const mine = askedRef.current;
     try {
       setLoading(true);
       setFetchError(null);
       const { data } = await api.get(`/web/admin/${pageSlug}`);
+      if (mine !== askedRef.current) return;
       setPageData(data);
       const loadedSections = data.sections && data.sections.length > 0
         ? data.sections
@@ -400,6 +381,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
       };
       resetHistory(initialState);
     } catch (error) {
+      if (mine !== askedRef.current) return;
       console.error('Failed to fetch page data:', error);
       const status = error?.response?.status;
       let message = 'Something went wrong while loading this page.';
@@ -409,7 +391,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
       else if (error?.code === 'ERR_NETWORK' || error?.message?.includes('Network')) message = 'Network error — check your connection and try again.';
       setFetchError({ status, message });
     } finally {
-      setLoading(false);
+      if (mine === askedRef.current) setLoading(false);
     }
   }, [pageSlug]);
 
@@ -417,8 +399,11 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
     fetchPage();
   }, [fetchPage]);
 
+  // The keyboard starts in the editor, so Tab goes to its first button and the
+  // one-key shortcuts work. (Not on that button: a ring around Exit was the
+  // first thing you saw.)
   useEffect(() => {
-    if (!loading && !fetchError) exitButtonRef.current?.focus({ preventScroll: true });
+    if (!loading && !fetchError) editorScrollRef.current?.focus({ preventScroll: true });
   }, [loading, fetchError]);
 
   // ── Saving ─────────────────────────────────────────────────────────────
@@ -534,13 +519,13 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
     if (publishSaving) return;
     const hasStarterText = latestRef.current.sections.some(section => (section.blocks || []).some(block => block.type === 'text' && [LEGACY_TEXT_STARTER, `<p>${LEGACY_TEXT_STARTER}</p>`].includes(block.content?.content?.trim?.())));
     const ok = await confirmDialog({
-      title: sandbox ? 'Publish in this demo?' : 'Publish this page?',
-      message: sandbox
-        ? 'This simulates publishing inside the prototype. No live site or database changes.'
+      title: demo ? 'Publish in this demo?' : 'Publish this page?',
+      message: demo
+        ? 'This only simulates publishing. No live site or database changes.'
         : hasStarterText
           ? 'Your draft still contains the starter text "Start writing your content here...". It will appear on the public page if you publish.'
           : 'Your saved changes will go live on the public site immediately.',
-      confirmLabel: sandbox ? 'Publish in demo' : hasStarterText ? 'Publish anyway' : 'Publish',
+      confirmLabel: demo ? 'Publish in demo' : hasStarterText ? 'Publish anyway' : 'Publish',
     });
     if (!ok) return;
     setPublishSaving(true);
@@ -551,7 +536,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
       setHasPublishedSnapshot(true);
       setIsPublished(true);
       setHasUnpublishedChanges(false);
-      toast(sandbox ? 'Published in demo' : 'Page published', 'success');
+      toast(demo ? 'Published in demo' : 'Page published', 'success');
     } catch (error) {
       console.error('Failed to publish page:', error);
       toast('Failed to publish page. Please try again.', 'error');
@@ -590,24 +575,68 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
     }
     return from && typeof from.left === 'number' ? from : null;
   };
+  /**
+   * `change()` opens or shuts a panel: the page gets another width, so another
+   * scale and other line breaks, and would jump by a screen or so further down.
+   * Keep what you are looking at where it is: `lookingAt` (a selector), else
+   * the selected block or section, else what is in the middle of the window.
+   */
+  const keepPlaceRef = useRef(null); // stops the one still at it
+  const keepPlace = (change, lookingAt) => {
+    keepPlaceRef.current?.();
+    const scroller = editorScrollRef.current;
+    const iframe = canvasIframe();
+    const doc = iframe?.contentDocument;
+    // Small windows: the panel lies over the page. At the very top you stay there.
+    if (!doc || size === 'small' || viewMode !== 'edit' || !scroller.scrollTop) { change(); return; }
+    const boxOf = (el) => toWindowRect(el.getBoundingClientRect());
+    const inView = (el) => { const box = el && boxOf(el); return !!box && box.bottom > barHeight && box.top < scroller.clientHeight; };
+    const selected = [lookingAt, selectedBlockIds.size && `[data-block-id="${CSS.escape([...selectedBlockIds][0])}"]`, selectedSectionIndex !== null && `[data-section-index="${selectedSectionIndex}"]`]
+      .filter(Boolean).map((selector) => doc.querySelector(selector)).find(inView);
+    const middle = (barHeight + scroller.clientHeight) / 2;
+    const frame = iframe.getBoundingClientRect();
+    const el = selected || doc.elementFromPoint(iframe.offsetWidth / 2, ((middle - frame.top) / frame.height) * doc.documentElement.clientHeight)?.closest('[data-block-id], [data-section-index]') || doc.body;
+    const box = boxOf(el);
+    const at = selected ? Math.max(box.top, barHeight) : middle; // the line that stays where it is
+    const share = (at - box.top) / (box.bottom - box.top || 1); // … how far down the element
+    change();
+    let stopped = false;
+    const stop = () => { stopped = true; scroller.removeEventListener('wheel', stop); keepPlaceRef.current = null; };
+    keepPlaceRef.current = stop;
+    scroller.addEventListener('wheel', stop, { passive: true }); // you scroll yourself: that goes first
+    let quiet = 0;
+    let frames = 0;
+    const follow = () => {
+      if (stopped) return;
+      const now = boxOf(el);
+      const off = now.top + share * (now.bottom - now.top) - at;
+      if (Math.abs(off) >= 1) scroller.scrollTop += off;
+      quiet = Math.abs(off) < 1 ? quiet + 1 : 0;
+      frames += 1;
+      if (quiet < 6 && frames < 40 && el.isConnected) requestAnimationFrame(follow); else stop();
+    };
+    requestAnimationFrame(follow);
+  };
   const openBlockPicker = (sIdx, from) => {
     let rect = elementWindowRect(from);
     const iframe = canvasIframe();
     const toWindow = toWindowRect;
     if (!rect && iframe && canvasDoc) {
       const el = canvasDoc.querySelector(`[data-section-index="${sIdx}"]`);
-      if (el) { const r = toWindow(el.getBoundingClientRect()); rect = { left: r.left + 16, right: r.left + 16, top: Math.max(r.top, 60), bottom: Math.max(r.top, 60) + 8 }; }
+      if (el) { const r = toWindow(el.getBoundingClientRect()); rect = { left: r.left + 16, right: r.left + 16, top: Math.max(r.top, barHeight + 8), bottom: Math.max(r.top, barHeight + 8) + 8 }; }
     }
     setBlockPaletteTarget({
       sectionIndex: sIdx,
-      anchor: rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : { left: 64, top: 60, right: 64, bottom: 68 },
-      // The element that opened the picker — focus goes back to it on
-      // Esc/Close in the prototype (undefined elsewhere).
+      anchor: rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : { left: 64, top: barHeight + 8, right: 64, bottom: barHeight + 16 },
+      // The element that opened the picker: the keyboard goes back to it.
       returnFocus: from?.nodeType === 1 ? from : null,
     });
   };
+  // Tablet opened the preview by itself: another device ends it again.
+  const tabletPreviewRef = useRef(false);
   const transitionToViewMode = useCallback((nextMode) => {
     if (nextMode === viewMode) return;
+    tabletPreviewRef.current = false;
     const iframe = canvasIframe();
     const scale = Number(iframe?.dataset.canvasScale) || 1;
     carryScrollRef.current = nextMode === 'live'
@@ -676,7 +705,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
       });
       if (!ok) return;
     }
-    navigate(sandbox ? '/editor-preview.html?closed=1' : '/hub-admin/web/pages');
+    navigate(demo ? '/editor-preview.html?closed=1' : '/hub-admin/web/pages');
   };
 
   const applyHistoryEntry = (state) => {
@@ -761,14 +790,9 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
       // (text editing → block is handled by the text field itself;
       //  block → its section → nothing).
       if (e.key === 'Escape') {
-        if (blockPaletteTarget || addSectionAfterIndex !== null) {
+        if (document.querySelector('[aria-modal="true"]')) return; // a window on top (the section list, a question) closes itself
+        if (blockPaletteTarget) {
           setBlockPaletteTarget(null);
-          setAddSectionAfterIndex(null);
-        } else if (popoverKey) {
-          // Settings beside the block: Esc closes them and keeps the block.
-          setPopoverKey(null);
-          const id = selectedBlockIds.size ? [...selectedBlockIds][0] : null;
-          if (id) canvasDoc?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
         } else if (selectedBlockIds.size > 0) {
           const sIdx = sections.findIndex((sec) => (sec.blocks || []).some((b) => selectedBlockIds.has(b.id)));
           if (sIdx >= 0) selectSection(sIdx); else clearSelection();
@@ -859,7 +883,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
       document.removeEventListener('keydown', handleKeyDown);
       canvasDoc?.removeEventListener('keydown', handleKeyDown);
     };
-  }, [sections, selectedBlockIds, selectedSectionIndex, blockPaletteTarget, addSectionAfterIndex, header, footer, viewport, canvasDoc, blockClipboard, styleClipboard, hoveredSectionIndex, viewMode, previewDevice, transitionToViewMode, showVersionHistory, popoverKey]);
+  }, [sections, selectedBlockIds, selectedSectionIndex, blockPaletteTarget, addSectionAfterIndex, header, footer, viewport, canvasDoc, blockClipboard, styleClipboard, hoveredSectionIndex, viewMode, previewDevice, transitionToViewMode, showVersionHistory]);
 
   const saveToHistory = (newSections, newHeader, newFooter) => {
     flushPendingHistory(); // keep typing entries ordered before this one
@@ -892,43 +916,75 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
   };
   const isJustAdded = useCallback((id) => justAddedRef.current.has(id), []);
 
-  /** Bring a freshly inserted block/section into view. */
-  const revealAfterRender = (selector) => {
+  /**
+   * Bring a block or section into view: in the middle of the room under the
+   * top bar, or from its start if it is taller than that. It can be brand new:
+   * wait until the canvas has grown to hold it, as before that there is
+   * nowhere to scroll to. `ifHidden`: leave the page be if it shows already.
+   */
+  const revealAfterRender = (selector, { ifHidden = false } = {}) => {
     const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
-    setTimeout(() => (canvasDoc || document).querySelector(selector)?.scrollIntoView({ block: 'center', behavior }), 60);
+    let last = '';
+    let looks = 0;
+    const look = () => {
+      const scroller = editorScrollRef.current;
+      const canvasWindow = canvasIframe()?.contentWindow;
+      if (!canvasWindow) return;
+      const box = canvasWindow.document.querySelector(selector)?.getBoundingClientRect();
+      const now = box && box.bottom <= canvasWindow.innerHeight + 1 ? `${box.top} ${box.bottom}` : '';
+      looks += 1;
+      if ((!now || now !== last) && looks < 14) { last = now; setTimeout(look, 50); return; }
+      if (!box) return;
+      const { top, bottom } = toWindowRect(box);
+      // On a small window an open panel covers the lower part of the page.
+      const sheet = size === 'small' && scroller.querySelector('.web-editor-panel');
+      const until = sheet ? sheet.getBoundingClientRect().top : scroller.clientHeight;
+      if (ifHidden && top >= barHeight && Math.min(bottom, top + 160) <= until) return;
+      const spare = until - barHeight - (bottom - top);
+      const above = selector.startsWith('[data-block-id') ? 64 : 24; // a block's buttons sit above it
+      keepPlaceRef.current?.();
+      scroller.scrollBy({ top: top - barHeight - Math.max(spare / 2, above), behavior });
+    };
+    setTimeout(look, 60);
   };
 
-  /** Insert a ready-made section (from the section picker) after `afterIndex`. */
-  const addSectionFromTemplate = (template, afterIndex) => {
+  /**
+   * Insert a ready-made section after `afterIndex` — or, chosen from the block
+   * list (`fill`) for an empty section nobody has touched, in its place.
+   */
+  const addSectionFromTemplate = (template, afterIndex, { fill = false } = {}) => {
     let newSection = sectionFromTemplate(template);
     // Column layout: new sections use columns (default 3). A ready-made
-    // section gets the count that represents its layout exactly (halves → 2),
-    // or stays freeform if none does. Saved sections keep their own setting.
+    // section says how many, or gets the count that represents its layout
+    // exactly (halves → 2), or stays freeform if none does. Saved sections
+    // keep their own setting.
     if (!template.saved) {
-      const n = fitColumns((newSection.blocks || []).map((b) => b.fluid || {}), newSection.fluidConfig?.gridColumns || 24);
+      const n = template.columns ?? fitColumns((newSection.blocks || []).map((b) => b.fluid || {}), newSection.fluidConfig?.gridColumns || 24);
       if (n) {
         newSection = { ...newSection, fluidConfig: { ...newSection.fluidConfig, columns: n } };
         newSection = { ...newSection, blocks: restackSection(newSection) };
       }
     }
-    const insertAt = afterIndex == null ? sections.length : afterIndex + 1;
-    const newSections = [...sections.slice(0, insertAt), newSection, ...sections.slice(insertAt)];
+    const replace = fill && isUntouchedSection(sections[afterIndex]) ? 1 : 0;
+    const insertAt = afterIndex == null ? sections.length : afterIndex + 1 - replace;
+    const newSections = [...sections.slice(0, insertAt), newSection, ...sections.slice(insertAt + replace)];
     markJustAdded(newSection.blocks.map((b) => b.id));
     setSections(newSections);
     saveToHistory(newSections, header, footer);
     setAddSectionAfterIndex(null);
+    setBlockPaletteTarget(null);
     selectSection(insertAt);
     revealAfterRender(`[role="group"][aria-label^="Section ${insertAt + 1}"]`);
   };
 
-  // Rename a section (fluidConfig.name — shown in the rail, inspector and
-  // Layers; editor only). Empty = back to "Section N".
+  // Rename a section (fluidConfig.name — shown on the section, in its settings
+  // and in the outline; editor only). Empty = back to "Section N".
   const renameSection = async (sIdx) => {
     const sec = sections[sIdx];
     if (!sec) return;
     const name = await promptDialog({
       title: 'Rename section',
-      message: 'The name is for you — it shows in the editor (section rail, settings and Layers), not on the site. Leave it empty to call it "Section ' + (sIdx + 1) + '".',
+      message: 'The name is for you — it shows here in the editor, not on the site. Leave it empty to call it "Section ' + (sIdx + 1) + '".',
       defaultValue: sectionName(sec),
       placeholder: 'e.g. Welcome, Service times',
       confirmLabel: 'Rename',
@@ -1056,7 +1112,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
     selectSection(at);
     setAnnouncement(`${sectionLabel(moved, from)} moved to position ${at + 1}`);
   };
-  // Inline rename from the outline (the rail / inspector use renameSection's dialog).
+  // Inline rename from the outline (elsewhere: renameSection's dialog).
   const setSectionName = (sIdx, name) => {
     const sec = sections[sIdx];
     if (!sec) return;
@@ -1111,32 +1167,17 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
    * one column wide — a third of a new section). Dropped next to other blocks
    * in a column section, it fills the free columns of that row.
    *
-   * Parallax hero and Slideshow are made to run edge to edge: into an empty
-   * section they turn it Full width with no padding; into a section that
-   * already has content they get a new Full-width section right after it.
+   * Every block lands where it is added, a Slideshow too. For one from edge to
+   * edge there is a ready-made section (or "Make edge-to-edge" in the settings).
    */
   const addBlockToSection = (sIdx, type, row = null, col = null) => {
     let targetIdx = sIdx;
     let workingSections = sections;
-    let ownSection = false;
     if (!sections[targetIdx]) {
       // No sections yet — create a blank one to hold the block.
       const blank = createSection({ fluidConfig: newSectionConfig({ columns: DEFAULT_COLUMNS }) });
       workingSections = [...sections, blank];
       targetIdx = workingSections.length - 1;
-    }
-    if (wantsFullSection(type)) {
-      const target = workingSections[targetIdx];
-      if ((target.blocks || []).length === 0) {
-        workingSections = workingSections.map((s, i) => (i === targetIdx ? { ...s, ...fullBleedPatch(s) } : s));
-      } else {
-        const own = createSection({ ...fullBleedPatch(null), fluidConfig: newSectionConfig({ width: 'full', columns: 1 }) });
-        workingSections = [...workingSections.slice(0, targetIdx + 1), own, ...workingSections.slice(targetIdx + 1)];
-        targetIdx += 1;
-        ownSection = true;
-        row = null;
-        col = null;
-      }
     }
     const sec = workingSections[targetIdx];
     const blocks = sec.blocks || [];
@@ -1217,11 +1258,6 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
     setBlockPaletteTarget((t) => (t ? { ...t, sectionIndex: targetIdx, lastAdded: blockCatalogEntry(type)?.name || type } : t));
     handleSelectBlock(newBlock.id);
     revealAfterRender(`[data-block-id="${newBlock.id}"]`);
-    if (ownSection) {
-      const name = blockCatalogEntry(type)?.name || 'Block';
-      toast(`${name} added in its own full-width section`, { type: 'info', duration: 6000, action: { label: 'Undo', onClick: () => handleUndo() } });
-      setAnnouncement(`${name} added in a new full-width section (section ${targetIdx + 1})`);
-    }
   };
 
   const updateBlock = (sIdx, bIdx, updates) => {
@@ -1430,19 +1466,19 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
   // Not in the section whose block is being edited: the block's toolbar is
   // the chrome there, and the two would sit on top of each other.
   const controlsIndex = (() => {
-    const i = prototype ? selectedSectionIndex : hoveredSectionIndex ?? selectedSectionIndex;
+    const i = hoveredSectionIndex ?? selectedSectionIndex;
     return i != null && !sectionHasSelectedBlock(i) ? i : null;
   })();
   const sectionControls = {
     onAddBlock: (i, el) => openBlockPicker(i, el),
-    onOpenSettings: (i) => { selectSection(i); openSettings(`section:${i}`); },
-    onLayouts: (i, el) => { selectSection(i); setPopoverKey(null); setLayoutsFor({ sIdx: i, anchor: elementWindowRect(el) }); },
+    onOpenSettings: (i) => { selectSection(i); openSettings(`[data-section-index="${i}"]`); },
+    onLayouts: (i, el) => { selectSection(i); setLayoutsFor({ sIdx: i, anchor: elementWindowRect(el) }); },
     onMove: (i, dir) => { moveSection(i, dir); selectSection(i + dir); },
     onDuplicate: (i) => { duplicateSection(i); selectSection(i + 1); },
     onDelete: async (i) => { if (await confirmDeleteSection(i)) clearSelection(); },
     onToggleHidden: (i) => updateSection(i, { fluidConfig: { ...(sections[i]?.fluidConfig || DEFAULT_SECTION.fluidConfig), hidden: !sections[i]?.fluidConfig?.hidden } }),
     onRename: renameSection,
-    onSave: sandbox ? null : saveSection,
+    onSave: demo ? null : saveSection,
     onPaste: (i) => clipboardActions.pasteIntoSection(i),
     canPaste: !!blockClipboard?.length,
   };
@@ -1578,13 +1614,13 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
             >
               Retry
             </button>
-            {sandbox ? (
+            {demo ? (
               <button
                 type="button"
                 onClick={() => navigate('/editor-preview.html?closed=1')}
                 className="px-4 py-2 text-sm font-medium text-text-base bg-surface border border-border rounded-lg hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary min-h-[44px] inline-flex items-center"
               >
-                Back to prototype
+                Close the demo
               </button>
             ) : (
               <a
@@ -1637,14 +1673,10 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
     return null;
   })();
 
-  // What the settings popover is for (see popoverKey).
   const selectionKey = inspectorSelection
     ? (inspectorSelection.kind === 'block' ? `block:${inspectorSelection.block.id}` : `section:${inspectorSelection.sIdx}`)
     : 'page';
   selectionKeyRef.current = selectionKey;
-  // The popover belongs to one selection. Forget it when the selection moves
-  // on — kept, it popped open again on the next click on that block.
-  if (popoverKey && popoverKey !== selectionKey) setPopoverKey(null);
   // A section as drawn on the canvas: its height, and the height of its content.
   const measureSection = (sIdx) => {
     const el = canvasDoc?.querySelector(`[data-section-index="${sIdx}"]`);
@@ -1653,75 +1685,30 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
     const css = el.ownerDocument.defaultView.getComputedStyle(el);
     return { el, height: el.offsetHeight, content: Math.round(grid.offsetHeight + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom)) };
   };
-  // The popover sits beside the selected block / section (window coords;
-  // canvas boxes mapped out of the scaled iframe). Page settings: under the title.
-  const selectionAnchor = (() => {
-    if (!popoverKey || selectionKey !== popoverKey || selectionKey === 'page' || !canvasDoc) return null;
-    const iframe = canvasIframe();
-    const el = inspectorSelection.kind === 'block'
-      ? canvasDoc.querySelector(`[data-block-id="${inspectorSelection.block.id}"]`)
-      : canvasDoc.querySelector(`[data-section-index="${inspectorSelection.sIdx}"]`);
-    if (!el || !iframe) return null;
-    const fr = iframe.getBoundingClientRect();
-    const k = Number(iframe.dataset.canvasScale) || 1;
-    const r = el.getBoundingClientRect();
-    // `avoid`: the selection's own toolbar, which the panel must not cover.
-    const bar = canvasDoc.querySelector(inspectorSelection.kind === 'block'
-      ? '[role="toolbar"][aria-label="Block actions"]'
-      : `[data-toolbar-for="${inspectorSelection.sIdx}"] > :last-child`);
-    return {
-      left: fr.left + r.left * k, right: fr.left + r.right * k, top: fr.top + r.top * k, bottom: fr.top + r.bottom * k,
-      avoid: bar ? toWindowRect(bar.getBoundingClientRect()) : null,
-    };
-  })();
-
   // ── Editor: full-screen overlay. Edit and Preview share the top bar and
   // the canvas iframe; Preview swaps the editing tree for the public
   // renderer and drops every editor layer (UX plan 2.3). ────────────────
   const previewing = viewMode === 'live';
-  const closeVersionHistory = () => {
-    setShowVersionHistory(false);
-    requestAnimationFrame(() => moreActionsRef.current?.focus({ preventScroll: true }));
-  };
+  const closeVersionHistory = () => setShowVersionHistory(false);
 
-  // Switch chrome layouts in place: same page, same draft
-  // state, selection, undo stack, save queue and URL — only the chrome and
-  // panels rearrange. Entering arranges panels like a fresh mount of the new
-  // layout; leaving restores the classic layout's panel state (or its
-  // defaults) through the raw state setters, so the classic localStorage
-  // prefs aren't rewritten by the round trip.
-  const toggleEditorLayout = () => {
-    const next = !newLayoutEnabled;
-    if (next) {
-      classicPanelsRef.current = { outline: showLayersPanel, inspector: inspectorOpen };
-    }
-    writePref(LAYOUT_KEY, next ? 'default' : 'classic');
-    setNewLayoutEnabled(next);
-    setPopoverKey(null);
-    setBlockPaletteTarget(null);
-    closeLayouts();
-    if (next) {
-      const wide = document.documentElement.clientWidth >= WIDE;
-      setShowLayersPanel(wide && panelPref(OUTLINE_KEY));
-      setInspectorOpenState(wide && panelPref(SETTINGS_KEY));
-    } else {
-      const restored = classicPanelsRef.current;
-      setShowLayersPanel(restored ? restored.outline : false);
-      setInspectorOpenState(restored ? restored.inspector : readInspectorOpenPref());
-    }
-    requestAnimationFrame(() => moreActionsRef.current?.focus({ preventScroll: true }));
-  };
   const mobileUnseen = mobileSeenSig != null && viewport !== 'mobile' && layoutSig !== mobileSeenSig;
-  const deviceFrame = viewport === 'mobile' || previewDevice === 'tablet';
-  const toolbarHeight = prototype ? (windowWidth >= 1050 ? 64 : 104) : 52;
-  const prototypeCompact = prototype && windowWidth < 1050;
-  const prototypePhone = prototype && (windowWidth < 600 || viewport === 'mobile');
+  // The phone and tablet views show the page as a device on the desk; on a
+  // phone it simply fills the screen.
+  const phone = windowWidth <= 440;
+  const deviceView = viewport === 'mobile' || previewDevice === 'tablet';
+  const framed = deviceView && !phone;
   return (
     <div
       ref={editorScrollRef}
-      className={`fixed inset-0 z-[100] bg-surface-raised overflow-y-auto ${prototype ? 'prototype-editor' : ''}`}
-      data-editor-prototype={prototype ? '' : undefined}
-      style={prototype ? { '--prototype-toolbar-height': `${toolbarHeight}px` } : undefined}
+      role="region"
+      aria-label="Page editor"
+      tabIndex={-1}
+      className="fixed inset-0 z-[100] bg-surface-raised overflow-y-auto focus:outline-none"
+      data-web-editor=""
+      data-previewing={previewing ? '' : undefined}
+      data-size={size}
+      data-panel-open={!previewing && (outlineOpen || settingsOpen) ? '' : undefined}
+      style={{ '--web-editor-bar': `${barHeight}px` }}
     >
       <EditorTooltips rootRef={editorScrollRef} canvasDoc={canvasDoc} />
       <EditorToolbar
@@ -1729,38 +1716,37 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
         lastSavedAt={lastSavedAt}
         saveRef={saveRef}
         onExit={handleExitEdit}
-        exitButtonRef={exitButtonRef}
         mode={viewMode}
         onModeChange={transitionToViewMode}
         canvasScale={canvasScale}
-        onZoomFull={() => { setInspectorOpen(false); setShowLayersPanel(false); setBlockPaletteTarget(null); }}
+        onZoomFull={outlineOpen || settingsOpen ? () => keepPlace(() => { setOutlineOpen(false); setSettingsOpen(false); setBlockPaletteTarget(null); }) : undefined}
         pageTitle={pageData?.title}
         pageSlug={pageSlug}
         hasPublishedSnapshot={hasPublishedSnapshot}
         isPublished={isPublished}
         // Unsaved edits on a published page are unpublished changes too.
         hasUnpublishedChanges={(isPublished || hasPublishedSnapshot) && (hasUnpublishedChanges || isDirty)}
-        onOpenPageSettings={() => { clearSelection(); openSettings('page'); }}
+        onOpenPageSettings={() => { clearSelection(); openSettings(); }}
         viewport={viewport}
         previewDevice={previewDevice}
         mobileUnseen={mobileUnseen}
         onBreakpointChange={(bp) => {
-          if (bp === 'mobile') {
-            setViewport('mobile');
-            setPreviewDevice('mobile');
-          } else if (bp === 'tablet') {
+          if (bp === 'tablet') {
             // Tablet is preview-only (UX plan 2.4 / D4): choosing it while
             // editing opens Preview, with a note saying so.
             setViewport('desktop');
             setPreviewDevice('tablet');
             if (!previewing) {
               transitionToViewMode('live');
+              tabletPreviewRef.current = true;
               toast('Tablet is preview-only — showing Preview. Choose Desktop or Mobile to edit.', 'info');
             }
-          } else {
-            setViewport('desktop');
-            setPreviewDevice('desktop');
+            return;
           }
+          if (previewing && tabletPreviewRef.current) transitionToViewMode('edit');
+          const device = bp === 'mobile' ? 'mobile' : 'desktop';
+          setViewport(device);
+          setPreviewDevice(device);
         }}
         onUndo={handleUndo}
         onRedo={handleRedo}
@@ -1771,7 +1757,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
         onSaveTemplate={async () => {
           const name = await promptDialog({
             title: 'Save as page template',
-            message: 'Reuse this page layout (header, footer and sections) on other pages.',
+            message: 'Its sections can be used again on another page. You find it under Templates.',
             defaultValue: pageData?.title || pageSlug,
             placeholder: 'Template name',
             confirmLabel: 'Save template',
@@ -1779,8 +1765,8 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
           if (!name?.trim() || templateSaving) return;
           setTemplateSaving(true);
           try {
-            await api.post('/web/page-templates', { name: name.trim(), snapshot: { template: pageData?.template, header, footer, sections } });
-            toast('Template saved', 'success');
+            await api.post('/web/page-templates', { name: name.trim(), snapshot: { template: pageData?.template, sections } });
+            toast('Template saved. You find it under Templates.', 'success');
           } catch (error) {
             console.error('Failed to save page template:', error);
             toast('Failed to save template. Please try again.', 'error');
@@ -1791,34 +1777,14 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
         templateSaving={templateSaving}
         onShowVersionHistory={() => setShowVersionHistory(true)}
         onShowKeyboardHelp={() => setShowKeyboardHelp(true)}
-        moreButtonRef={moreActionsRef}
-        // One left panel at a time: Layers and Add block side by side left
-        // the page a sliver (U40 review).
-        onToggleLayersPanel={() => {
-          const next = !showLayersPanel;
-          setShowLayersPanel(next);
-          rememberPanel(OUTLINE_KEY, next);
-          if (prototype && windowWidth < 1050 && next) setInspectorOpen(false);
-        }}
-        showLayersPanel={showLayersPanel}
+        onToggleOutline={() => showPanel(OUTLINE_KEY, !outlineOpen)}
+        outlineOpen={outlineOpen}
         outlineButtonRef={outlineButtonRef}
-        // The top-bar toggle is the docked panel: on = pinned + open; off =
-        // back to settings-on-demand (popover).
-        onToggleInspector={() => {
-          if (prototype) {
-            const next = !inspectorOpen;
-            setInspectorOpen(next);
-            rememberPanel(SETTINGS_KEY, next);
-            setPopoverKey(null);
-            if (windowWidth < 1050 && next) setShowLayersPanel(false);
-          } else if (dockedInspector) { setInspectorPinned(false); setInspectorOpen(false); } else { setInspectorPinned(true); setInspectorOpen(true); setPopoverKey(null); }
-        }}
-        showInspector={dockedInspector}
-        toast={toast}
-        prototype={prototype}
+        onToggleSettings={() => showPanel(SETTINGS_KEY, !settingsOpen)}
+        settingsOpen={settingsOpen}
+        size={size}
         windowWidth={windowWidth}
-        sandbox={sandbox}
-        onToggleLayout={allowLayoutSwitch ? toggleEditorLayout : undefined}
+        demo={demo}
       />
 
       {/* Save failed: say why, since when nothing has been saved, and what to do. */}
@@ -1836,7 +1802,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
             <span className="flex-1 min-w-[240px]"><strong className="text-danger">Your changes {since} aren’t saved:</strong> {what}</span>
             <span className="flex gap-2">
               {blockExists && (
-                <button type="button" className={btn} onClick={() => { handleSelectBlock(saveError.blockId); openSettings(`block:${saveError.blockId}`); revealAfterRender(`[data-block-id="${saveError.blockId}"]`); }}>Show block</button>
+                <button type="button" className={btn} onClick={() => { handleSelectBlock(saveError.blockId); openSettings(); revealAfterRender(`[data-block-id="${saveError.blockId}"]`); }}>Show block</button>
               )}
               <button type="button" className={btn} onClick={handleUndo} disabled={historyRef.current.index <= 0}>Undo last change</button>
               <button type="button" className={btn} onClick={() => saveRef.current()}>Retry</button>
@@ -1878,7 +1844,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
       )}
 
       {/* Main editor area — sections + optional layers panel */}
-      <div className={`flex min-h-screen ${prototype ? 'prototype-workspace' : ''}`}>
+      <div className="web-editor-workspace">
         {/* Add-block panel (docked so blocks can be dragged onto the page) */}
         {!previewing && blockPaletteTarget !== null && (
           <BlockPicker
@@ -1887,41 +1853,39 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
             sectionCount={sections.length}
             targetLabel={(() => { const i = blockPaletteTarget.sectionIndex ?? sections.length - 1; return sections[i] ? sectionLabel(sections[i], i) : null; })()}
             onAdd={(type, sIdx, row) => addBlockToSection(sIdx, type, row)}
+            siteTokens={siteTokens}
+            onAddSection={(template, sIdx) => addSectionFromTemplate(template, sIdx, { fill: true })}
+            onAllSections={(sIdx) => { closeBlockPicker(); setSectionListFills(true); setAddSectionAfterIndex(sIdx); }}
             onClose={closeBlockPicker}
-            onDismiss={prototype ? () => {
+            onDismiss={() => {
               const opener = blockPaletteTarget?.returnFocus;
               closeBlockPicker();
               requestAnimationFrame(() => {
                 if (opener?.isConnected) opener.focus({ preventScroll: true });
                 else outlineButtonRef.current?.focus({ preventScroll: true });
               });
-            } : undefined}
+            }}
             anchor={blockPaletteTarget.anchor}
             outsideDocs={[canvasDoc]}
-            topInset={prototype ? toolbarHeight + 8 : 60}
-            constrainToViewport={prototype}
+            topInset={barHeight + 8}
           />
         )}
-        {!previewing && showLayersPanel && (
+        {!previewing && outlineOpen && (
           <LayersPanel
-            prototype={prototype}
             onAddSection={() => setAddSectionAfterIndex(sections.length - 1)}
-            onAddBlock={inspectorSelection ? (element) => { if (prototypeCompact) setShowLayersPanel(false); openBlockPicker(inspectorSelection.sIdx, element); } : undefined}
+            onAddBlock={sections.length ? (element) => { if (size === 'small') setOutlineOpen(false); openBlockPicker(inspectorSelection?.sIdx ?? sections.length - 1, element); } : undefined}
             sections={sections}
             selectedBlockIds={selectedBlockIds}
             onSelectSection={(sIdx) => {
               selectSection(sIdx);
-              // Settings follow the selection once you've opened them.
-              if (inspectorPinned && (!prototype || (windowWidth >= WIDE && panelPref(SETTINGS_KEY)))) setInspectorOpen(true);
-              if (prototype && windowWidth < 1050) setShowLayersPanel(false);
+              if (size === 'small') setOutlineOpen(false);
               revealAfterRender(`[data-section-index="${sIdx}"]`);
             }}
             onSelectBlock={(sIdx, bIdx) => {
               const block = sections[sIdx]?.blocks?.[bIdx];
               if (!block) return;
               handleSelectBlock(block.id);
-              if (inspectorPinned && (!prototype || (windowWidth >= WIDE && panelPref(SETTINGS_KEY)))) setInspectorOpen(true);
-              if (prototype && windowWidth < 1050) setShowLayersPanel(false);
+              if (size === 'small') setOutlineOpen(false);
               revealAfterRender(`[data-block-id="${CSS.escape(block.id)}"]`);
             }}
             onMoveSection={moveSection}
@@ -1932,35 +1896,30 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
             onDeleteSection={confirmDeleteSection}
             onDuplicateBlock={duplicateBlock}
             onDeleteBlock={deleteBlock}
-            onClose={() => { setShowLayersPanel(false); rememberPanel(OUTLINE_KEY, false); }}
+            onClose={() => showPanel(OUTLINE_KEY, false)}
           />
         )}
-        <div className={`flex-1 min-w-0 relative ${prototype ? 'prototype-canvas-area' : ''}`}>
-          {/* The desk (UX plan 2.1): in Edit the page sits on a neutral desk —
-              a hairline edge and soft shadow around the page. Preview has no desk on Desktop: the page runs
-              edge to edge, as visitors see it. */}
+        <div className="web-editor-canvas-area">
+          {/* The desk (UX plan 2.1): the page lies on it, with an edge of its
+              own beside an open panel and as a device in the phone and tablet
+              views. In Preview on Desktop there is none: the page runs edge to
+              edge, as visitors see it. */}
           <div
             data-editor-desk={previewing ? undefined : ''}
-            className={`${deviceFrame ? 'py-8' : ''} ${previewing ? '' : 'min-h-[calc(100vh-52px)]'} ${prototype && !previewing ? 'prototype-desk' : ''}`}
-            style={{
-              background: (!previewing || deviceFrame) ? 'hsl(var(--editor-desk))' : 'hsl(var(--editor-canvas))',
-              ...(prototype && !previewing ? { minHeight: `calc(100dvh - ${toolbarHeight}px)` } : {}),
-            }}
+            data-previewing={previewing && !framed ? '' : undefined}
+            className={`web-editor-desk ${framed ? 'py-8' : ''}`}
           >
-            {/* The canvas is an iframe so Tablet/Mobile are real 768px/390px
+            {/* The canvas is an iframe so Tablet/Mobile are real 768px/375px
                 viewports: blocks' responsive styles behave as on a device. */}
-            <div
-              className={prototype && !previewing && !deviceFrame ? 'prototype-page-edge' : ''}
-              style={!previewing && !deviceFrame ? { boxShadow: '-1px 0 0 hsl(var(--editor-desk-edge)), -6px 0 16px -8px rgba(15,23,42,0.18)' } : undefined}
-            >
+            <div className="web-editor-page" data-device={framed ? '' : undefined}>
             <CanvasFrame
-              width={viewport === 'mobile' ? (prototype ? Math.min(375, windowWidth) : 375) : previewDevice === 'tablet' ? 768 : '100%'}
-              layoutWidth={deviceFrame || previewing ? undefined : windowWidth}
-              minHeight={`calc(100dvh - ${toolbarHeight}px)`}
-              viewportHeight={previewing ? (deviceFrame ? `calc(100dvh - ${toolbarHeight}px - 64px)` : `calc(100dvh - ${toolbarHeight}px)`) : undefined}
+              width={viewport === 'mobile' && !phone ? 375 : previewDevice === 'tablet' ? 768 : '100%'}
+              layoutWidth={deviceView || previewing ? undefined : windowWidth - scrollbar}
+              minHeight={`calc(100dvh - ${barHeight}px)`}
+              viewportHeight={previewing ? `calc(100dvh - ${barHeight + (framed ? 64 : 0)}px)` : undefined}
               onDocument={setCanvasDoc}
               onScale={setCanvasScale}
-              className={deviceFrame ? 'rounded-xl shadow-dropdown bg-surface ring-1 ring-[color:hsl(var(--editor-desk-edge))]' : 'bg-surface'}
+              className={framed ? 'rounded-xl shadow-dropdown bg-surface ring-1 ring-[color:hsl(var(--editor-desk-edge))]' : 'bg-surface'}
             >
 
               {/* ── Layout grid canvas ────────────────────────────────────────
@@ -1998,10 +1957,10 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
               ) : (
               <EditorErrorBoundary>
               <div
-                className={`public-site site-editor bg-surface text-text-base ${prototype ? 'prototype-canvas' : ''} ${prototype && prototypePhone ? 'prototype-canvas-compact' : ''}`}
+                className="public-site site-editor bg-surface text-text-base"
                 style={siteThemeStyle(siteTokens)}
               >
-              <SiteFrame label="Header" note="Shared across all pages" prototype={sandbox}>
+              <SiteFrame label="Header" note="Shared across all pages" link={!demo && !phone}>
                 <SiteHeader pageData={siteChromeData} currentPath={pageSlug === 'home' ? '/' : `/${pageSlug}`} sticky={false} />
               </SiteFrame>
 
@@ -2040,7 +1999,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
                   sectionIndex={sIdx}
                   selected={selectedSectionIndex === sIdx}
                   onSelectSection={selectSection}
-                  onOpenInspector={() => openSettings(selectionKey)}
+                  onOpenInspector={() => openSettings()}
                   isLastSection={sIdx === sections.length - 1}
                   selectedBlockIds={selectedBlockIds}
                   onSelectBlock={handleSelectBlock}
@@ -2069,7 +2028,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
                   onAddNestedBlock={(sIdx, bIdx, colIndex, type) => addNestedBlock(sIdx, bIdx, colIndex, type)}
                   readOnly={previewDevice === 'tablet'}
                   viewport={viewport}
-                  prototype={prototype}
+                  compact={phone}
                 />
                 {previewDevice !== 'tablet' && sIdx < sections.length - 1 && (
                   <SectionGap index={sIdx} active={gapActive(sIdx)} onAdd={(g) => setAddSectionAfterIndex(g)} onHoverChange={onGapHover} />
@@ -2097,7 +2056,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
                 </div>
               )}
 
-              <SiteFrame label="Footer" note="Shared across all pages" prototype={sandbox}>
+              <SiteFrame label="Footer" note="Shared across all pages" link={!demo && !phone}>
                 <SiteFooter pageData={siteChromeData} />
               </SiteFrame>
               </div>
@@ -2107,20 +2066,16 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
             </div>
           </div>
         </div>
-        {/* Inspector — settings for the selected block or section */}
-        {/* Settings: docked on the right (pinned), or a popover beside the
-            selection (default) — Squarespace comparison P1-1. */}
-        {!previewing && dockedInspector && (
+        {/* Settings of the selected block or section, else of the page */}
+        {!previewing && settingsOpen && (
           <EditorInspector
-            prototype={prototype}
-            sandbox={sandbox}
-            pin={prototype ? null : { pinned: true, onToggle: () => { setInspectorPinned(false); setInspectorOpen(false); setPopoverKey(selectionKey); } }}
+            demo={demo}
             selection={inspectorSelection}
             isMobile={viewport === 'mobile'}
             onUpdateBlockContent={updateBlockContent}
             onUpdateBlock={updateBlock}
             onUpdateSection={updateSection}
-            onClose={() => { setInspectorOpen(false); rememberPanel(SETTINGS_KEY, false); }}
+            onClose={() => showPanel(SETTINGS_KEY, false)}
             page={pageData ? { id: pageData.id, title: pageData.title, slug: pageData.slug } : null}
             onUpdatePageMeta={updatePageMeta}
             onPlaceInColumns={placeInColumns}
@@ -2131,29 +2086,6 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
             measureSection={measureSection}
             siteTokens={pageData?.siteStyle?.tokens}
           />
-        )}
-        {!previewing && !inspectorPinned && popoverKey && popoverKey === selectionKey && (
-          <InspectorPopover key={popoverKey} anchor={selectionAnchor}>
-          <EditorInspector
-            floating
-            pin={{ pinned: false, onToggle: () => { setInspectorPinned(true); setInspectorOpen(true); setPopoverKey(null); } }}
-            selection={inspectorSelection}
-            isMobile={viewport === 'mobile'}
-            onUpdateBlockContent={updateBlockContent}
-            onUpdateBlock={updateBlock}
-            onUpdateSection={updateSection}
-            onClose={() => setPopoverKey(null)}
-            page={pageData ? { id: pageData.id, title: pageData.title, slug: pageData.slug } : null}
-            onUpdatePageMeta={updatePageMeta}
-            onPlaceInColumns={placeInColumns}
-            onLayerBlock={layerBlock}
-            onSelectSection={(i) => selectSection(i)}
-            onSelectPage={clearSelection}
-            onRenameSection={renameSection}
-            measureSection={measureSection}
-            siteTokens={pageData?.siteStyle?.tokens}
-          />
-          </InspectorPopover>
         )}
       </div>
 
@@ -2162,9 +2094,9 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
           section={sections[layoutsFor.sIdx]}
           sectionLabel={sectionLabel(sections[layoutsFor.sIdx], layoutsFor.sIdx)}
           anchor={layoutsFor.anchor}
-          topInset={toolbarHeight + 8}
-          // Beside docked settings, never over them.
-          rightInset={dockedInspector && (!prototype || windowWidth >= WIDE) ? (prototype ? 304 : 320) : 0}
+          topInset={barHeight + 8}
+          // Beside the settings, never over them.
+          rightInset={scrollbar + (settingsOpen && size !== 'small' ? SETTINGS_WIDTH : 0)}
           onApply={(placements, name, id) => applyLayout(layoutsFor.sIdx, id, placements, name)}
           onClose={closeLayouts}
           outsideDocs={[canvasDoc]}
@@ -2176,7 +2108,7 @@ export default function WebEditor({ prototype: sandbox = false } = {}) {
         <SectionPicker
           siteTokens={siteTokens}
           confirm={confirmDialog}
-          onAdd={(template) => addSectionFromTemplate(template, addSectionAfterIndex)}
+          onAdd={(template) => addSectionFromTemplate(template, addSectionAfterIndex, { fill: sectionListFills })}
           onClose={() => setAddSectionAfterIndex(null)}
         />
       )}

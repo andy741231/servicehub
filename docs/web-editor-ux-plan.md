@@ -344,7 +344,7 @@ Glyph drawings (each at 20×20, so keep them to two or three strokes):
 - [x] **5.3 Publish state (X8).** The server returns `hasUnpublishedChanges`, comparing the draft with the snapshot the way `headerFooterIsLive` does. The bar shows "Live", "Draft · not published" or "Changes not published", and the button reads "Publish changes" with a dot when there's something to publish.
 - [x] **5.4 Section picker refresh (X11).** Add templates for Parallax hero (Full), Slideshow (Full), Gallery, Image + text (2 columns), FAQ (Accordion), Feature cards and Table. Mark Full-width templates with a badge, and size thumbnails to their content.
 - [x] **5.5 Layers becomes an outline (X9).** It uses the same names as the rail, supports rename and drag-to-reorder for sections, and keeps actions visible on the selected row.
-- [ ] ~~**5.6 Settings on demand (D7).**~~ _Dropped: D7 decided to keep the inspector docked._ Selecting a block or section no longer opens a docked inspector. "Settings" (block) and "Background & layout" (section) open the same panel content as a **floating panel beside the selection** (Squarespace's Edit Section, [sqs-05](ui-test-evidence/editor-ux-3/sqs-05-section-settings.jpg)), with the breadcrumb at its top; a pin button docks it on the right for people who want it to stay. Unpinned, the desktop canvas renders at 100 % instead of 80 %. The page-level panel (nothing selected) opens from the page title.
+- [x] ~~**5.6 Settings on demand (D7).**~~ _Settled 2026-12-23 in another way: one layout, with the settings beside the page only when you open them (see D7)._ First _dropped: D7 decided to keep the inspector docked._ Selecting a block or section no longer opens a docked inspector. "Settings" (block) and "Background & layout" (section) open the same panel content as a **floating panel beside the selection** (Squarespace's Edit Section, [sqs-05](ui-test-evidence/editor-ux-3/sqs-05-section-settings.jpg)), with the breadcrumb at its top; a pin button docks it on the right for people who want it to stay. Unpinned, the desktop canvas renders at 100 % instead of 80 %. The page-level panel (nothing selected) opens from the page title.
 
 **Done when:** opening Add Block at 1440px leaves the canvas in its desktop layout; with settings unpinned the canvas is at 100 % at 1440px; editing a published fixture flips the status to "Changes not published", and Publish clears it (e2e).
 
@@ -366,7 +366,7 @@ Glyph drawings (each at 20×20, so keep them to two or three strokes):
 | D4 | What is Tablet? | **A preview-only device** under the Edit / Preview toggle; editing happens on Desktop and Mobile. Squarespace offers only Desktop and Mobile. |
 | D5 | Which colour for sections? | **Indigo-600 `#4F46E5`** — 6.3:1 on white, the same hue family as the G grid overlay, and clearly apart from block teal. Shape, words and placement carry the distinction too, for colour-blind users. (Squarespace uses one blue for both and relies on form alone; with our rail that would also work, so this is the cheapest decision to revisit.) |
 | D6 | How wide is a new block dropped into a partly filled row? | **It fills that row's free columns.** Click-to-add and drops on empty rows get the full width. |
-| D7 | Docked inspector, or settings on demand? | **Decided 2026-11-27: keep it docked.** 5.6 is dropped; the top-bar Settings panel toggle (P0.6) covers "more room for the page". (Original recommendation: on demand, with a pin.) Squarespace opens settings as a floating panel beside the section and keeps the page full width; our always-open 320px inspector is why the desktop canvas runs at 80 % and why Add Block squeezes the page. People who like the docked panel can pin it. |
+| D7 | Docked inspector, or settings on demand? | **Settled 2026-12-23: one layout, on demand and docked.** The user asked for a single layout instead of a classic and a new one. The settings open when asked for (a block's or section's Settings, or the top bar), beside the page and never over it, and stay until closed; open or shut is remembered. On a wide window the outline is open at first; beside a panel the page is drawn a little smaller, never under 80 %, and with both shut it is at 100 %. What you look at stays where it is when a panel opens. The floating popover, its pin and the switch between layouts are gone. Earlier: **Decided 2026-11-27: keep it docked.** 5.6 is dropped; the top-bar Settings panel toggle (P0.6) covers "more room for the page". (Original recommendation: on demand, with a pin.) Squarespace opens settings as a floating panel beside the section and keeps the page full width; our always-open 320px inspector is why the desktop canvas runs at 80 % and why Add Block squeezes the page. People who like the docked panel can pin it. |
 
 ## 7. Keep as is
 
@@ -383,6 +383,13 @@ The single renderer in an iframe · autosave + undo · Esc walk-up · cut / copy
 ## 8a. Completion status (2026-11-28)
 
 Every numbered item in Phases 0–5 is done, except **5.6**, which was dropped under D7 (docked inspector).
+
+_Update 2026-12-23:_
+- _One editor layout (D7); below 1,200 px one panel at a time, on a phone panels come up from the bottom._
+- _The settings of blocks and sections mix words, icons, previews and small pictures; a color nobody picked shows as a plain color._
+- _Tablet (2.4) still only previews, but choosing Desktop or Mobile afterwards goes back to editing._
+- _Opening a page or looking at it in another view never changes it._
+- _Draft Templates and Page Templates are one Templates screen._
 
 "Done when" checks added at the end (`editor-ux-3.spec.mjs`):
 - **Phase 1, five tasks:** select the section that holds a block, change its background, add a block, add a section below it, rename it. No Esc, no ⋯ menu, no hover.

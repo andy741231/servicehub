@@ -1,6 +1,7 @@
+// The two system templates (the web builder's Templates screen): what visitors see
+// while the home page isn't published, and for an address without a page.
 import prisma from '../db/client.js';
-
-const KEY = 'draft_templates';
+import { parseJsonField } from './webPageContent.js';
 
 const DEFAULT = {
   homeDraft: {
@@ -28,39 +29,34 @@ const DEFAULT = {
   },
 };
 
+const withChanges = (current, changes) => ({
+  homeDraft: { ...current.homeDraft, ...changes?.homeDraft },
+  pageDraft: { ...current.pageDraft, ...changes?.pageDraft },
+});
+const stored = (record) => withChanges(DEFAULT, parseJsonField(record?.draftTemplates));
+
 // GET /api/web/draft-templates
 export const getDraftTemplates = async (req, res) => {
   try {
-    const record = await prisma.webSiteStyle.findFirst();
-    if (!record?.draftTemplates) {
-      return res.json(DEFAULT);
-    }
-    const parsed = typeof record.draftTemplates === 'string'
-      ? JSON.parse(record.draftTemplates)
-      : record.draftTemplates;
-    res.json({
-      homeDraft: { ...DEFAULT.homeDraft, ...parsed.homeDraft },
-      pageDraft: { ...DEFAULT.pageDraft, ...parsed.pageDraft },
-    });
+    res.json(stored(await prisma.webSiteStyle.findFirst()));
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: 'Failed to get draft templates' });
   }
 };
 
-// PUT /api/web/draft-templates
+// PUT /api/web/draft-templates: one of them or both. What isn't sent stays as it is.
 export const updateDraftTemplates = async (req, res) => {
   try {
-    const { homeDraft, pageDraft } = req.body;
-    const data = { homeDraft, pageDraft };
-    let record = await prisma.webSiteStyle.findFirst();
+    const record = await prisma.webSiteStyle.findFirst();
+    const data = withChanges(stored(record), req.body);
     if (record) {
-      record = await prisma.webSiteStyle.update({
+      await prisma.webSiteStyle.update({
         where: { id: record.id },
         data: { draftTemplates: JSON.stringify(data) },
       });
     } else {
-      record = await prisma.webSiteStyle.create({
+      await prisma.webSiteStyle.create({
         data: {
           tokens: JSON.stringify({}),
           draftTemplates: JSON.stringify(data),

@@ -145,7 +145,8 @@ test('list items: add inline, remove in the inspector; block grows with content'
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   await expect(inspector.getByRole('tabpanel').locator('li')).toHaveCount(6); // (the breadcrumb is a list too)
   const save = nextSave(page, fixture.slug);
-  await inspector.getByRole('button', { name: 'Remove item' }).last().click();
+  await inspector.getByRole('button', { name: /^More for / }).last().click();
+  await page.getByRole('menuitem', { name: 'Remove event' }).click();
   await save;
   expect((await saved())[4].blocks[0].content.items).toHaveLength(5);
 });
@@ -157,10 +158,10 @@ test('block picker: search + Enter adds below; drag inserts and pushes blocks do
   await selectSection(page, s2);
   await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
-  await picker.getByRole('searchbox', { name: 'Search blocks' }).fill('calendar');
+  await picker.getByRole('searchbox', { name: 'Find a block or a section' }).fill('calendar');
   await expect(picker.getByRole('button', { name: /^Add .* block$/ })).toHaveCount(1);
   let save = nextSave(page, fixture.slug);
-  await picker.getByRole('searchbox', { name: 'Search blocks' }).press('Enter');
+  await picker.getByRole('searchbox', { name: 'Find a block or a section' }).press('Enter');
   await save;
   await expect.poll(() => inspectorTitle(page)).toMatch(/Events block/);
   let s = await saved();
@@ -178,21 +179,21 @@ test('block picker: search + Enter adds below; drag inserts and pushes blocks do
   await grid.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const gb = await grid.boundingBox();
   save = nextSave(page, fixture.slug);
-  await (await pickBlock(page, 'Quote')).dragTo(grid, { targetPosition: { x: gb.width / 2, y: 20 } });
+  await (await pickBlock(page, 'Accordion')).dragTo(grid, { targetPosition: { x: gb.width / 2, y: 20 } });
   await save;
   await page.waitForTimeout(800); // fit-to-content follows as a second save
   s = await saved();
-  const quote = s[2].blocks.find((b) => b.type === 'quote').fluid;
+  const dropped = s[2].blocks.find((b) => b.type === 'accordion').fluid;
   const features = s[2].blocks.find((b) => b.type === 'features').fluid;
-  expect(quote.rowStart).toBe(1);
-  expect(features.rowStart).toBeGreaterThanOrEqual(quote.rowEnd);
+  expect(dropped.rowStart).toBe(1);
+  expect(features.rowStart).toBeGreaterThanOrEqual(dropped.rowEnd);
 });
 
 test('section picker inserts a ready-made section from a live thumbnail', async ({ page }) => {
   await openEditor(page, fixture.slug);
   await canvas(page).getByRole('button', { name: /^Add Section$/ }).last().click();
   const dlg = page.getByRole('dialog');
-  const thumb = dlg.getByRole('button', { name: 'Add Upcoming events section' });
+  const thumb = dlg.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Add Upcoming events section' }) });
   expect(await thumb.locator('.public-event').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length)).toBe(3);
   const save = nextSave(page, fixture.slug);
   await dlg.getByRole('button', { name: 'Add Two columns of text section' }).click();
@@ -303,7 +304,7 @@ test('image upload saves the uploaded asset URL (not a temporary blob: URL)', as
   await save;
   const gallery = block(page, 'Gallery');
   // New galleries start with three empty image tiles.
-  await expect(gallery.getByRole('button', { name: /^Add image: / })).toHaveCount(3);
+  await expect(gallery.locator('[data-demo-image]')).toHaveCount(3);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
   save = nextSave(page, fixture.slug);
   await gallery.locator('input[type="file"]').first().setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
@@ -332,11 +333,11 @@ test('leaving the editor (browser back) waits for unsaved edits to save', async 
 test('preview hides the editor; exit saves and returns to Pages', async ({ page }) => {
   await openEditor(page, fixture.slug);
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Close preview' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to editor' })).toBeVisible();
   // Same frame, public renderer, no editor layers (UX plan 2.3).
   await expect(canvas(page).locator('.public-site.site-preview')).toBeVisible();
   await expect(canvas(page).locator('.site-editor')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close preview' }).click();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
   await selectBlock(page, 'Hero');
   const h1 = block(page, 'Hero').locator('h1[contenteditable="true"]');
   await h1.click();
@@ -351,7 +352,7 @@ test('preview hides the editor; exit saves and returns to Pages', async ({ page 
 test('?preview=1 opens a page in Preview; closing it goes on to editing', async ({ page }) => {
   await authenticate(page.context());
   await page.goto(`/hub-admin/web/editor/${fixture.slug}?preview=1`);
-  await expect(page.getByRole('button', { name: 'Close preview' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to editor' })).toBeVisible();
   await expect(canvas(page).locator('.public-site.site-preview h1').first()).toBeVisible();
   await expect(canvas(page).locator('.site-editor')).toHaveCount(0);
   // Blocks that fade in on scroll do so here too, instead of staying invisible.
@@ -361,7 +362,7 @@ test('?preview=1 opens a page in Preview; closing it goes on to editing', async 
     return { some: blocks.length > 0, faded: blocks.filter((el) => getComputedStyle(el).opacity !== '1').length };
   });
   await expect.poll(onScreen).toEqual({ some: true, faded: 0 });
-  await page.getByRole('button', { name: 'Close preview' }).click();
+  await page.getByRole('button', { name: 'Back to editor' }).click();
   await expect(canvas(page).locator('.site-editor')).toBeVisible();
 });
 
@@ -401,9 +402,9 @@ test('Add Section: one pill per gap, also with one neighbour selected and the ot
   await pill.hover();
   await expect.poll(() => shownGaps(page)).toContain(1);
   await pill.click();
-  await expect(page.getByRole('tablist', { name: 'Section categories' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Add a section' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('tablist', { name: 'Section categories' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Add a section' })).toHaveCount(0);
 
   // A selected block owns its section's edges: no pills there, even with
   // the neighbour hovered.

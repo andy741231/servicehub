@@ -13,7 +13,8 @@ const hooks = registerHooks({
 const { memoryDb, resetMemoryDb } = await import(memoryPrismaUrl);
 const { APP_ADDRESSES, createPage, deletePage, listPages, updatePageMeta } = await import('../src/controllers/webPages.js');
 const { getPageBySlug, publishPage, updatePage } = await import('../src/controllers/web.js');
-const { restoreWebPageVersion } = await import('../src/controllers/webTemplates.js');
+const { applyWebTemplate, restoreWebPageVersion } = await import('../src/controllers/webTemplates.js');
+const { getDraftTemplates, updateDraftTemplates } = await import('../src/controllers/webDraftTemplates.js');
 const { getNavSettings, updateNavSettings } = await import('../src/controllers/webNavSettings.js');
 hooks.deregister();
 
@@ -160,4 +161,31 @@ test('the list says which live pages have edits visitors can’t see', async () 
   assert.deepEqual(await flags({}), { home: undefined, edited: undefined, same: undefined, draft: undefined });
   await call(publishPage, { params: { slug: 'edited' } });
   assert.equal((await flags({ changes: '1' })).edited, false);
+});
+
+test('a template brings its sections, never a header or footer: those are the whole site’s', async () => {
+  const template = (id, extra) => ({ id, name: id, snapshot: JSON.stringify({ template: 'modern', sections: text('From the template'), ...extra }) });
+  resetMemoryDb({
+    webPages: [home({ footer: JSON.stringify({ copyright: 'Ours' }) }), page('about')],
+    webPageTemplates: [template('empty', { header: { logo: { text: '' }, navigation: [] }, footer: { sections: [] } }), template('without')],
+  });
+  for (const id of ['empty', 'without']) {
+    assert.equal((await call(applyWebTemplate, { params: { id, slug: 'home' } })).statusCode, 200);
+    await call(publishPage, { params: { slug: 'home' } });
+    assert.ok(shows(await visit('home'), 'From the template'));
+    for (const slug of ['home', 'about']) {
+      const { header, footer } = (await visit(slug)).body;
+      assert.deepEqual([header, footer], [{ logo: { text: 'Site' } }, { copyright: 'Ours' }]);
+    }
+  }
+});
+
+test('saving one system template leaves the other one, and what was not sent, as it was', async () => {
+  resetMemoryDb();
+  const now = async () => (await call(getDraftTemplates, {})).body;
+  const before = await now();
+  assert.equal(before.pageDraft.heading, 'Page Not Found');
+  await call(updateDraftTemplates, { body: { pageDraft: { ...before.pageDraft, heading: 'Lost?' } } });
+  await call(updateDraftTemplates, { body: { homeDraft: { heading: 'Soon' } } });
+  assert.deepEqual(await now(), { homeDraft: { ...before.homeDraft, heading: 'Soon' }, pageDraft: { ...before.pageDraft, heading: 'Lost?' } });
 });

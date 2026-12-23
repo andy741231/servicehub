@@ -1,8 +1,9 @@
 /**
- * The editor's default layout, and the basics a first-time editor depends on:
- * the dragged block follows the pointer, text reads on dark sections, section
- * controls stay in reach, panels don't cover what they edit, and the top bar
- * works on small windows. The API is mocked: no page or database is touched.
+ * The editor's layout, and the basics a first-time editor depends on: panels
+ * don't cover what they edit or move the page under you, the dragged block
+ * follows the pointer, text reads on dark sections, controls stay in reach, and
+ * the top bar works on small windows. The API is mocked: no page or database is
+ * touched.
  */
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -30,12 +31,12 @@ const SECTIONS = () => [
   sec('s5', [text('last', '<p>Last copy</p>', at(1, 13, 1, 4))]),
 ];
 
-async function mockApi(page, custom) {
+async function mockApi(page, custom, over = {}) {
   const saves = [];
   const nav = { openOn: 'hover', panelWidth: 'container', showViewAll: true };
   const chrome = { header: { logo: { text: 'Synthetic', imageUrl: '' }, navigation: [], styles: {} }, footer: { sections: [], copyright: '', styles: {} } };
   let sections = custom || SECTIONS();
-  const body = () => ({ id: 'p', slug: SLUG, title: 'Synthetic page', template: 'modern', isPublished: true, ...chrome, siteHeader: chrome.header, siteFooter: chrome.footer, headerFooterLive: true, sections, blocks: [], hasPublishedSnapshot: true, hasUnpublishedChanges: saves.length > 0, siteStyle: { tokens: {} }, nav: [], navSettings: nav });
+  const body = () => ({ id: 'p', slug: SLUG, title: 'Synthetic page', template: 'modern', isPublished: true, ...chrome, siteHeader: chrome.header, siteFooter: chrome.footer, headerFooterLive: true, sections, blocks: [], hasPublishedSnapshot: true, hasUnpublishedChanges: saves.length > 0, siteStyle: { tokens: {} }, nav: [], navSettings: nav, ...over });
   await page.route((url) => url.pathname.startsWith('/api/'), (route) => {
     const method = route.request().method();
     const p = new URL(route.request().url()).pathname;
@@ -52,14 +53,18 @@ const canvas = (page) => page.frameLocator('iframe[title="Page canvas"]');
 const blk = (page, id) => canvas(page).locator(`[data-block-id="${id}"]`);
 const scroller = (page) => page.locator('.fixed.overflow-y-auto').first();
 
-async function open(page, { classic = false, width = 1440, height = 900, sections } = {}) {
+async function open(page, { width = 1440, height = 900, sections, over } = {}) {
   await page.setViewportSize({ width, height });
-  if (classic) await page.addInitScript(() => { if (!localStorage.getItem('webEditor.layout')) localStorage.setItem('webEditor.layout', 'classic'); });
-  const saves = await mockApi(page, sections);
+  const saves = await mockApi(page, sections, over);
   await page.goto(`/hub-admin/web/editor/${SLUG}`);
   await blk(page, 'last').waitFor();
   return saves;
 }
+const outlineOf = (page) => page.getByRole('complementary', { name: 'Outline panel' });
+const settingsOf = (page) => page.getByRole('complementary', { name: 'Inspector' });
+const barButton = (page, name) => page.locator('[data-editor-mode]').getByRole('button', { name, exact: true });
+const blockTools = (page) => canvas(page).getByRole('toolbar', { name: 'Block actions' });
+const sectionTools = (page, i) => canvas(page).locator(`[data-section-index="${i}"]`).getByRole('toolbar', { name: 'Section tools' });
 
 /** Every named control is on screen and is what a click there would hit. */
 async function expectReachable(page, controls, width) {
@@ -76,23 +81,186 @@ async function expectReachable(page, controls, width) {
   }
 }
 
-test('opens in the new layout; the classic one is a remembered choice', async ({ page }) => {
+test('there is one layout: an old choice for another one is ignored, and nothing offers it', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('webEditor.layout', 'classic'); localStorage.setItem('webEditor.inspectorPinned', '0'); } });
   await open(page);
-  await expect(page.locator('[data-editor-prototype]')).toBeVisible();
-  await expect(page.getByRole('complementary', { name: 'Outline panel' })).toBeVisible();
-  await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0); // Settings opens when asked for
-  await expect(page.getByText('New layout', { exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-web-editor]')).toHaveAttribute('data-size', 'wide');
+  await expect(outlineOf(page)).toBeVisible();
+  await expect(settingsOf(page)).toHaveCount(0); // Settings opens when asked for
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /layout|inspector/i.test(k)))).toEqual([]);
+  await barButton(page, 'More actions').click();
+  await expect(page.getByRole('menuitem').filter({ hasText: /layout/i })).toHaveCount(0);
   await page.screenshot({ path: path.join(SHOTS, 'default-1440.png') });
+});
 
-  await page.getByRole('button', { name: 'More actions' }).click();
-  await page.getByRole('menuitem', { name: 'Use classic layout' }).click();
-  await expect(page.locator('[data-editor-prototype]')).toHaveCount(0);
-  await page.reload();
-  await blk(page, 'last').waitFor();
-  await expect(page.locator('[data-editor-prototype]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'More actions' }).click();
-  await page.getByRole('menuitem', { name: 'Use the new layout' }).click();
-  await expect(page.locator('[data-editor-prototype]')).toBeVisible();
+test('the page keeps its place when a panel opens or closes', async ({ page }) => {
+  await open(page, { width: 1440, height: 844 });
+  const y = async (id) => (await blk(page, id).boundingBox()).y;
+  /** Where the block is once nothing moves any more. */
+  const settled = async (id) => { let last; await expect.poll(async () => { const was = last; last = await y(id); return was === last; }).toBe(true); return last; };
+  for (const width of [1440, 1100, 900]) {
+    await page.setViewportSize({ width, height: 844 });
+    await blk(page, 'last').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = await blk(page, 'last').boundingBox();
+    await page.mouse.click(box.x + 30, box.y + 40);
+    const before = await settled('last');
+    await blockTools(page).getByRole('button', { name: 'Block settings' }).click();
+    await expect(settingsOf(page)).toBeVisible();
+    expect(Math.abs(await settled('last') - before), `${width}px, settings open`).toBeLessThan(3);
+    await barButton(page, 'Outline').click();
+    expect(Math.abs(await settled('last') - before), `${width}px, outline`).toBeLessThan(3);
+    await barButton(page, 'Settings').click();
+    expect(Math.abs(await settled('last') - before), `${width}px, settings again`).toBeLessThan(3);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  }
+  // Nothing selected: what is in the middle of the window stays there.
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await expect(blockTools(page)).toHaveCount(0);
+  await blk(page, 'last').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const middle = async () => { const b = await blk(page, 'last').boundingBox(); return b.y + b.height / 2; };
+  await settled('last');
+  const was = await middle();
+  await barButton(page, 'Outline').click();
+  await settled('last');
+  expect(Math.abs(await middle() - was)).toBeLessThan(40);
+});
+
+test('with the panels away the page has its real size, edge to edge', async ({ playwright, baseURL }) => {
+  // With a scrollbar that takes room, like on Windows (Playwright hides them).
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+  const page = await browser.newPage({ baseURL });
+  await open(page);
+  const frame = page.locator('iframe[title="Page canvas"]');
+  const scale = async () => Number(await frame.getAttribute('data-canvas-scale'));
+  expect(await scale()).toBeLessThan(0.9);
+  await barButton(page, 'More actions').click();
+  await page.getByRole('menuitem', { name: 'View at 100% (hide panels)' }).click();
+  await expect(outlineOf(page)).toHaveCount(0);
+  await expect.poll(scale).toBe(1);
+  const box = await frame.boundingBox();
+  const room = await scroller(page).evaluate((el) => el.clientWidth); // what the scrollbar leaves
+  expect(room).toBeLessThan(1440);
+  expect([Math.round(box.x), Math.round(box.width)]).toEqual([0, room]);
+  await barButton(page, 'More actions').click();
+  await expect(page.getByRole('menuitem', { name: /^View at 100%/ })).toHaveCount(0); // it is
+  await page.keyboard.press('Escape');
+  // Preview breaks its lines at the same width.
+  await barButton(page, 'Preview').click();
+  await canvas(page).locator('.site-preview').waitFor();
+  expect(await frame.evaluate((f) => f.contentDocument.documentElement.clientWidth)).toBe(room);
+  await browser.close();
+});
+
+test('menus close when you click on the page, and work from the keyboard', async ({ page }) => {
+  await open(page);
+  const menu = page.getByRole('menu', { name: 'More actions' });
+  await barButton(page, 'More actions').click();
+  await expect(menu).toBeVisible();
+  const box = await blk(page, 'side').boundingBox();
+  await page.mouse.click(box.x + 60, box.y + 100);
+  await expect(menu).toHaveCount(0);
+  await expect(blockTools(page)).toBeVisible(); // and the click counts
+
+  await blockTools(page).getByRole('button', { name: 'More block actions' }).click();
+  const blockMenu = canvas(page).getByRole('menu', { name: 'More block actions' });
+  await expect(blockMenu.getByRole('menuitem', { name: 'Select section' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(blockMenu.getByRole('menuitem', { name: 'Cut' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(blockMenu.getByRole('menuitem', { name: 'Send to back' })).toBeFocused(); // round to the last one
+  await page.keyboard.press('Escape'); // closes the menu, not the selection
+  await expect(blockMenu).toHaveCount(0);
+  await expect(blockTools(page).getByRole('button', { name: 'More block actions' })).toBeFocused();
+  // Around the page counts as elsewhere too.
+  await blockTools(page).getByRole('button', { name: 'More block actions' }).click();
+  await outlineOf(page).getByRole('heading', { name: 'Outline' }).click();
+  await expect(blockMenu).toHaveCount(0);
+});
+
+test('a section shows its buttons when you point at it; elsewhere, the selected one does', async ({ page }) => {
+  await open(page);
+  const into = async (i, dy = 150) => { const b = await canvas(page).locator(`[data-section-index="${i}"]`).boundingBox(); await page.mouse.move(b.x + 8, b.y + dy); };
+  await into(0);
+  await expect(sectionTools(page, 0)).toBeVisible();
+  await into(1);
+  await expect(sectionTools(page, 1)).toBeVisible();
+  await expect(sectionTools(page, 0)).toHaveCount(0);
+  await sectionTools(page, 1).getByRole('button', { name: 'Section settings' }).click();
+  await expect(settingsOf(page).getByRole('heading', { name: 'Section 2' })).toBeVisible();
+  await settingsOf(page).hover({ position: { x: 40, y: 400 } });
+  await expect(sectionTools(page, 1)).toBeVisible(); // off the page: the selected section keeps them
+  // Not where a block is selected: its own buttons are there.
+  const b = await blk(page, 'themed').boundingBox();
+  await page.mouse.click(b.x + 40, b.y + 60);
+  await expect(blockTools(page)).toBeVisible();
+  await expect(sectionTools(page, 1)).toHaveCount(0);
+});
+
+test('outline: rows keep their height, and each has a menu', async ({ page }) => {
+  const saves = await open(page);
+  const rows = outlineOf(page).locator('.web-editor-row');
+  const heights = () => rows.evaluateAll((els) => els.map((el) => el.offsetHeight));
+  const before = await heights();
+  await rows.first().hover();
+  expect(await heights()).toEqual(before);
+  await rows.first().getByRole('button', { name: 'Section actions: Section 1' }).click();
+  const menu = page.getByRole('menu', { name: 'Section actions: Section 1' });
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Rename/, 'Move up', 'Move down', 'Duplicate section', 'Delete section']);
+  await expect(menu.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+  await menu.getByRole('menuitem', { name: 'Move down' }).click();
+  await expect.poll(() => saves.at(-1)?.sections.map((x) => x.id), { timeout: 10000 }).toEqual(['s2', 's1', 's3', 's4', 's5']);
+  const row = outlineOf(page).locator('.web-editor-row', { hasText: 'Side copy' });
+  await row.hover();
+  await row.getByRole('button', { name: 'Block actions: Side copy' }).click();
+  await page.getByRole('menuitem', { name: 'Delete block' }).click();
+  await expect(blk(page, 'side')).toHaveCount(0);
+});
+
+test('a tall block keeps its buttons in view as you scroll down it', async ({ page }) => {
+  await open(page);
+  await blk(page, 'tall').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const box = await blk(page, 'tall').boundingBox();
+  await page.mouse.click(box.x + 200, 400);
+  const bar = await page.locator('[data-editor-mode]').boundingBox();
+  for (const more of [0, 500, 400]) {
+    await scroller(page).evaluate((el, y) => el.scrollBy(0, y), more);
+    await expect.poll(async () => { const t = await blockTools(page).boundingBox(); return t.y >= bar.height && t.y < 500; }, String(more)).toBe(true);
+  }
+  // And it leaves with the block.
+  await scroller(page).evaluate((el) => el.scrollTo(0, 0));
+  await expect.poll(async () => (await blockTools(page).boundingBox()).y).toBeGreaterThan(844);
+});
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
+  test('a panel comes up from the bottom and leaves what it is for in view', async ({ page }) => {
+    await open(page, { width: 390, height: 800 });
+    await expect(outlineOf(page)).toHaveCount(0);
+    await barButton(page, 'Outline').tap();
+    const sheet = await outlineOf(page).boundingBox();
+    expect(Math.round(sheet.y + sheet.height)).toBe(800);
+    expect(sheet.y).toBeGreaterThan(300);
+    await outlineOf(page).getByText('Navy On a plain dark colour').tap();
+    await expect(outlineOf(page)).toHaveCount(0); // out of the way
+    await expect(blockTools(page)).toBeInViewport();
+    await blockTools(page).getByRole('button', { name: 'Block settings' }).tap();
+    await expect(settingsOf(page)).toBeVisible();
+    const top = (await settingsOf(page).boundingBox()).y;
+    await expect.poll(async () => { const b = await blk(page, 'navy').boundingBox(); return b.y >= 104 && b.y + 150 < top; }).toBe(true);
+    // Above the block, not on it. (Both measured at one moment: the page may still be on its way.)
+    await expect.poll(() => blockTools(page).evaluate((el) => Math.round(el.ownerDocument.querySelector('[data-block-id="navy"]').getBoundingClientRect().top - el.getBoundingClientRect().bottom))).toBeGreaterThanOrEqual(-1);
+    expect((await blockTools(page).boundingBox()).y).toBeGreaterThanOrEqual(104);
+    await page.screenshot({ path: path.join(SHOTS, 'phone-settings.png') });
+    // Everything the big toolbar has is in the menu, with room for a finger.
+    await settingsOf(page).getByRole('button', { name: 'Close inspector' }).tap();
+    await blockTools(page).getByRole('button', { name: 'More block actions' }).tap();
+    const item = canvas(page).getByRole('menuitem', { name: 'Delete block' });
+    expect((await item.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await item.tap();
+    await expect(blk(page, 'navy')).toHaveCount(0);
+  });
 });
 
 test('collapsed side panels stay collapsed', async ({ page }) => {
@@ -120,99 +288,94 @@ test('collapsed side panels stay collapsed', async ({ page }) => {
   await expect(inspector).toBeVisible();
 });
 
-for (const classic of [false, true]) {
-  const name = classic ? 'classic' : 'default';
+test('a dragged block follows the pointer, shows its landing spot and never opens text editing', async ({ page }) => {
+  const saves = await open(page);
+  const b = blk(page, 'first');
+  const from = await b.boundingBox();
+  const start = { x: from.x + 120, y: from.y + 100 }; // on its text, not yet selected
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 60, start.y + 90, { steps: 6 });
+  await page.mouse.move(start.x + 130, start.y + 170, { steps: 6 });
+  const during = await b.boundingBox();
+  expect(Math.abs(during.x - from.x - 130)).toBeLessThan(4);
+  expect(Math.abs(during.y - from.y - 170)).toBeLessThan(4);
+  const spot = canvas(page).locator('[data-landing-spot]');
+  await expect(spot).toHaveCount(1);
+  const spotBox = await spot.boundingBox();
+  await expect(page.locator('[data-inline-toolbar]')).toHaveCount(0);
+  await page.screenshot({ path: path.join(SHOTS, 'default-drag.png') });
+  await page.mouse.up();
+  await expect(spot).toHaveCount(0);
+  await expect(page.locator('[data-inline-toolbar]')).toHaveCount(0);
+  expect(await canvas(page).locator('body').evaluate((el) => !!el.ownerDocument.activeElement?.isContentEditable)).toBe(false);
+  const after = await b.boundingBox();
+  expect(Math.abs(after.x - spotBox.x)).toBeLessThan(3);
+  expect(Math.abs(after.y - spotBox.y)).toBeLessThan(3);
+  await expect.poll(() => saves.length).toBeGreaterThan(0);
+  expect(saves.at(-1).sections[0].blocks[0].fluid.rowStart).toBe(3);
+});
 
-  test(`${name}: a dragged block follows the pointer, shows its landing spot and never opens text editing`, async ({ page }) => {
-    const saves = await open(page, { classic });
-    const b = blk(page, 'first');
-    const from = await b.boundingBox();
-    const start = { x: from.x + 120, y: from.y + 100 }; // on its text, not yet selected
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(start.x + 60, start.y + 90, { steps: 6 });
-    await page.mouse.move(start.x + 130, start.y + 170, { steps: 6 });
-    const during = await b.boundingBox();
-    expect(Math.abs(during.x - from.x - 130)).toBeLessThan(4);
-    expect(Math.abs(during.y - from.y - 170)).toBeLessThan(4);
-    const spot = canvas(page).locator('[data-landing-spot]');
-    await expect(spot).toHaveCount(1);
-    const spotBox = await spot.boundingBox();
-    await expect(page.locator('[data-inline-toolbar]')).toHaveCount(0);
-    await page.screenshot({ path: path.join(SHOTS, `${name}-drag.png`) });
-    await page.mouse.up();
-    await expect(spot).toHaveCount(0);
-    await expect(page.locator('[data-inline-toolbar]')).toHaveCount(0);
-    expect(await canvas(page).locator('body').evaluate((el) => !!el.ownerDocument.activeElement?.isContentEditable)).toBe(false);
-    const after = await b.boundingBox();
-    expect(Math.abs(after.x - spotBox.x)).toBeLessThan(3);
-    expect(Math.abs(after.y - spotBox.y)).toBeLessThan(3);
-    await expect.poll(() => saves.length).toBeGreaterThan(0);
-    expect(saves.at(-1).sections[0].blocks[0].fluid.rowStart).toBe(3);
-  });
+test('dragging over another section marks the landing spot there', async ({ page }) => {
+  const saves = await open(page);
+  const from = await blk(page, 'first').boundingBox();
+  await page.mouse.move(from.x + 120, from.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 160, from.y + 140, { steps: 6 });
+  // Measured now: the grid adds two spare rows while dragging.
+  const to = await blk(page, 'themed').boundingBox();
+  await page.mouse.move(to.x + to.width + 60, to.y + 100, { steps: 6 });
+  const spot = canvas(page).locator('[data-section-index="1"] [data-landing-spot]');
+  await expect(spot).toHaveCount(1);
+  await expect(canvas(page).locator('[data-landing-spot]')).toHaveCount(1);
+  const spotBox = await spot.boundingBox();
+  await page.screenshot({ path: path.join(SHOTS, 'default-drag-section.png') });
+  await page.mouse.up();
+  await expect(canvas(page).locator('[data-section-index="1"] [data-block-id="first"]')).toHaveCount(1);
+  const after = await blk(page, 'first').boundingBox();
+  expect(Math.abs(after.x - spotBox.x)).toBeLessThan(3);
+  await expect.poll(() => saves.at(-1)?.sections[1].blocks.length).toBe(2);
+});
 
-  test(`${name}: dragging over another section marks the landing spot there`, async ({ page }) => {
-    const saves = await open(page, { classic });
-    const from = await blk(page, 'first').boundingBox();
-    await page.mouse.move(from.x + 120, from.y + 100);
-    await page.mouse.down();
-    await page.mouse.move(from.x + 160, from.y + 140, { steps: 6 });
-    // Measured now: the grid adds two spare rows while dragging.
-    const to = await blk(page, 'themed').boundingBox();
-    await page.mouse.move(to.x + to.width + 60, to.y + 100, { steps: 6 });
-    const spot = canvas(page).locator('[data-section-index="1"] [data-landing-spot]');
-    await expect(spot).toHaveCount(1);
-    await expect(canvas(page).locator('[data-landing-spot]')).toHaveCount(1);
-    const spotBox = await spot.boundingBox();
-    await page.screenshot({ path: path.join(SHOTS, `${name}-drag-section.png`) });
-    await page.mouse.up();
-    await expect(canvas(page).locator('[data-section-index="1"] [data-block-id="first"]')).toHaveCount(1);
-    const after = await blk(page, 'first').boundingBox();
-    expect(Math.abs(after.x - spotBox.x)).toBeLessThan(3);
-    await expect.poll(() => saves.at(-1)?.sections[1].blocks.length).toBe(2);
-  });
+test('a click without movement changes nothing', async ({ page }) => {
+  const saves = await open(page);
+  const b = await blk(page, 'side').boundingBox();
+  await page.mouse.click(b.x + 60, b.y + 100);
+  await expect(canvas(page).getByRole('toolbar', { name: 'Block actions' })).toBeVisible();
+  await page.waitForTimeout(2000); // longer than the 1.5s autosave
+  expect(saves).toHaveLength(0);
+});
 
-  test(`${name}: a click without movement changes nothing`, async ({ page }) => {
-    const saves = await open(page, { classic });
-    const b = await blk(page, 'side').boundingBox();
-    await page.mouse.click(b.x + 60, b.y + 100);
-    await expect(canvas(page).getByRole('toolbar', { name: 'Block actions' })).toBeVisible();
-    await page.waitForTimeout(2000); // longer than the 1.5s autosave
-    expect(saves).toHaveLength(0);
-  });
-
-  test(`${name}: section controls stay in reach down a tall section`, async ({ page }) => {
-    await open(page, { classic });
-    const section = canvas(page).locator('[data-section-index="3"]');
-    await section.focus();
-    await section.press('Enter');
-    const tools = section.getByRole('toolbar', { name: 'Section tools' });
-    await expect(tools).toBeVisible();
-    const top = await section.boundingBox();
-    await scroller(page).evaluate((el, y) => el.scrollBy(0, y), top.y + top.height / 2);
-    await expect.poll(async () => (await section.boundingBox()).y).toBeLessThan(-300);
-    const bar = await page.locator('[data-editor-mode]').boundingBox();
-    for (const label of ['Add Block', 'Section settings', 'Layouts']) {
-      const box = await tools.getByRole('button', { name: label }).boundingBox();
-      expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
-      expect(box.y).toBeLessThan(bar.y + bar.height + 60);
-    }
-    await page.screenshot({ path: path.join(SHOTS, `${name}-tall-section.png`) });
-    // Layouts opens clear of Settings.
-    await tools.getByRole('button', { name: 'Section settings' }).click();
-    const inspector = page.getByRole('complementary', { name: 'Inspector' });
-    await expect(inspector).toBeVisible();
-    const settings = await inspector.boundingBox();
-    const edit = await tools.getByRole('button', { name: 'Section settings' }).boundingBox();
-    expect(settings.x >= edit.x + edit.width || settings.y >= edit.y + edit.height || settings.x + settings.width <= edit.x).toBe(true);
-    await tools.getByRole('button', { name: 'Layouts' }).click();
-    const layouts = page.getByRole('dialog', { name: /^Layouts for/ });
-    const l = await layouts.boundingBox();
-    if (classic) await expect(inspector).toHaveCount(0);
-    else expect(l.x + l.width).toBeLessThanOrEqual(settings.x);
-    await page.screenshot({ path: path.join(SHOTS, `${name}-layouts.png`) });
-  });
-}
+test('section controls stay in reach down a tall section', async ({ page }) => {
+  await open(page);
+  const section = canvas(page).locator('[data-section-index="3"]');
+  await section.focus();
+  await section.press('Enter');
+  const tools = section.getByRole('toolbar', { name: 'Section tools' });
+  await expect(tools).toBeVisible();
+  const top = await section.boundingBox();
+  await scroller(page).evaluate((el, y) => el.scrollBy(0, y), top.y + top.height / 2);
+  await expect.poll(async () => (await section.boundingBox()).y).toBeLessThan(-300);
+  const bar = await page.locator('[data-editor-mode]').boundingBox();
+  for (const label of ['Add Block', 'Section settings', 'Layouts']) {
+    const box = await tools.getByRole('button', { name: label }).boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(box.y).toBeLessThan(bar.y + bar.height + 60);
+  }
+  await page.screenshot({ path: path.join(SHOTS, 'default-tall-section.png') });
+  // Layouts opens clear of Settings.
+  await tools.getByRole('button', { name: 'Section settings' }).click();
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await expect(inspector).toBeVisible();
+  const settings = await inspector.boundingBox();
+  const edit = await tools.getByRole('button', { name: 'Section settings' }).boundingBox();
+  expect(settings.x >= edit.x + edit.width || settings.y >= edit.y + edit.height || settings.x + settings.width <= edit.x).toBe(true);
+  await tools.getByRole('button', { name: 'Layouts' }).click();
+  const layouts = page.getByRole('dialog', { name: /^Layouts for/ });
+  const l = await layouts.boundingBox();
+  expect(l.x + l.width).toBeLessThanOrEqual(settings.x);
+  await page.screenshot({ path: path.join(SHOTS, 'default-layouts.png') });
+});
 
 test('rich text reads on themed, plain dark and light-block-on-dark backgrounds — in the editor and on the site', async ({ page }) => {
   await open(page);
@@ -243,67 +406,34 @@ test('rich text reads on themed, plain dark and light-block-on-dark backgrounds 
   check(await contrasts(site));
 });
 
-test('classic: Settings opens clear of the block toolbar; after Esc a click on the block does not reopen it', async ({ page }) => {
-  await open(page, { classic: true });
-  const popover = page.locator('[data-inspector-popover]');
-  for (const id of ['first', 'side', 'tall']) {
-    const b = await blk(page, id).boundingBox();
-    await blk(page, id).evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    await scroller(page).evaluate((el) => el.scrollBy(0, -160));
-    const box = await blk(page, id).boundingBox();
-    await page.mouse.click(box.x + b.width / 2, box.y + 150);
-    const bar = canvas(page).getByRole('toolbar', { name: 'Block actions' });
-    await bar.getByRole('button', { name: 'Block settings' }).click();
-    await expect(popover).toBeVisible();
-    const p = await popover.boundingBox();
-    const t = await bar.boundingBox();
-    const apart = p.x >= t.x + t.width || p.x + p.width <= t.x || p.y >= t.y + t.height || p.y + p.height <= t.y;
-    expect(apart, `${id}: ${JSON.stringify({ p, t })}`).toBe(true);
-    await page.screenshot({ path: path.join(SHOTS, `classic-settings-${id}.png`) });
-    await page.keyboard.press('Escape');
-    await expect(popover).toHaveCount(0);
-    await expect(bar).toBeVisible(); // the block is still selected
-    await page.keyboard.press('Escape'); // → its section
-    await expect(bar).toHaveCount(0);
-    await page.mouse.click(box.x + b.width / 2, box.y + 150);
-    await expect(bar).toBeVisible();
-    await expect(popover).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
-  }
-});
-
-for (const width of [1100, 900, 768, 600, 390, 360, 320]) {
-  test(`top bar is fully reachable at ${width}px (both layouts)`, async ({ page }) => {
-    await open(page, { width, height: 844 });
+for (const [kind, widths] of [['one row', [1440, 1200, 1100, 1050, 1049, 900, 768]], ['two rows', [767, 600, 480, 390, 360, 320]]]) {
+  test(`top bar: everything in reach in ${kind}, with a long title and unpublished changes`, async ({ page }) => {
+    await open(page, { width: widths[0], height: 844, over: { title: 'Plan a visit with the whole family this Sunday', hasUnpublishedChanges: true } });
     const btn = (name) => page.getByRole('button', { name, exact: true });
-    const common = [btn('Exit editor'), btn('More actions'), btn('Preview'), page.getByRole('button', { name: /^Publish/ })];
-    await expectReachable(page, [...common, btn('Outline'), btn('Settings'), ...(width >= 360 ? [btn('Undo')] : []), ...(await page.getByRole('radio').all())], width);
-    await page.screenshot({ path: path.join(SHOTS, `default-${width}.png`) });
-    // Undo is always somewhere: in the bar, else in the menu.
-    if (width < 360) {
-      await btn('More actions').click();
-      await expect(page.getByRole('menuitem', { name: 'Undo' })).toBeVisible();
-      await page.keyboard.press('Escape');
-    }
-    await page.evaluate(() => localStorage.setItem('webEditor.layout', 'classic'));
-    await page.reload();
-    await blk(page, 'last').waitFor();
-    await expect(page.locator('[data-editor-prototype]')).toHaveCount(0);
-    await expectReachable(page, [...common, btn('Undo'), ...(width >= 600 ? [btn('Redo')] : []), ...(width >= 600 ? await page.getByRole('radio').all() : [])], width);
-    await page.screenshot({ path: path.join(SHOTS, `classic-${width}.png`) });
-    if (width < 600) {
-      await btn('More actions').click();
-      await expect(page.getByRole('menuitem', { name: 'Mobile view' })).toBeVisible();
-      await page.keyboard.press('Escape');
-      await btn('Preview').click();
-      await btn('Edit').click();
-      await expect(canvas(page).locator('.site-editor')).toBeVisible();
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-rows', kind === 'one row' ? '1' : '2');
+      await expectReachable(page, [
+        btn('Exit editor'), btn('Outline'), btn('Settings'), btn('Preview'), page.getByRole('button', { name: /^Publish/ }), btn('More actions'), page.getByRole('button', { name: /^Page settings/ }),
+        ...(width >= 360 ? [btn('Undo')] : []), ...(width >= 480 ? [btn('Redo')] : []), ...(await page.getByRole('radio').all()),
+      ], width);
+      // Nothing on top of anything else.
+      const boxes = await page.locator('[data-editor-mode] button:visible').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [el.getAttribute('aria-label') || el.textContent, r.left, r.right, r.top, r.bottom]; }));
+      boxes.forEach((a, x) => boxes.slice(x + 1).forEach((b) => expect(Math.min(a[2], b[2]) - Math.max(a[1], b[1]) > 0.5 && Math.min(a[4], b[4]) - Math.max(a[3], b[3]) > 0.5, `${width}px: ${a[0]} × ${b[0]}`).toBe(false)));
+      await expect(page.getByTestId('page-subtitle')).toContainText('Changes not published');
+      await page.screenshot({ path: path.join(SHOTS, `default-${width}.png`), clip: { x: 0, y: 0, width, height: 260 } });
+      // Undo and Redo are always somewhere: in the bar, else in the menu.
+      if (width < 480) {
+        await btn('More actions').click();
+        await expect(page.getByRole('menuitem', { name: 'Redo' })).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: 'Undo' })).toHaveCount(width < 360 ? 1 : 0);
+        await page.keyboard.press('Escape');
+      }
     }
   });
 }
 
-test('default: a new Button goes under the content it was added below, with its toolbar on screen', async ({ page }) => {
+test('a new Button goes under the content it was added below, with its toolbar on screen', async ({ page }) => {
   await open(page);
   await page.getByRole('complementary', { name: 'Outline panel' }).getByText('Last copy').click();
   await page.getByRole('button', { name: '+ Block' }).click();
@@ -320,7 +450,7 @@ test('default: a new Button goes under the content it was added below, with its 
   await page.screenshot({ path: path.join(SHOTS, 'default-new-button.png') });
 });
 
-test('default: the toolbar of a narrow block at the right edge stays on the page', async ({ page }) => {
+test('the toolbar of a narrow block at the right edge stays on the page', async ({ page }) => {
   await open(page, { width: 1100 });
   const b = await blk(page, 'side').boundingBox();
   await page.mouse.click(b.x + 60, b.y + 100);
@@ -329,24 +459,18 @@ test('default: the toolbar of a narrow block at the right edge stays on the page
   expect(t.x + t.width).toBeLessThanOrEqual(frame.x + frame.width);
 });
 
-test('default: on a narrow window, Settings opens clear of the block it is for', async ({ page }) => {
-  await open(page, { width: 768, height: 844 });
-  const block = blk(page, 'navy');
-  // Scrolled so the block sits right under the top bar, where the panel lands.
-  const start = await block.boundingBox();
-  await scroller(page).evaluate((el, y) => el.scrollTo({ top: y, behavior: 'instant' }), start.y - 170);
-  const b = await block.boundingBox();
-  expect(b.y).toBeLessThan(200);
-  await page.mouse.click(b.x + 20, b.y + b.height - 6);
-  await expect(canvas(page).getByRole('toolbar', { name: 'Block actions' })).toBeVisible();
-  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
-  const panel = page.locator('.prototype-inspector-panel');
-  await expect(panel).toBeVisible();
-  await expect.poll(async () => {
-    const [pb, bb] = [await panel.boundingBox(), await block.boundingBox()];
-    return bb.y + bb.height - (pb.y + pb.height);
-  }).toBeGreaterThan(60);
-  await page.screenshot({ path: path.join(SHOTS, 'default-768-settings-block.png') });
+test('on a medium window one panel at a time stands beside the page, not over it', async ({ page }) => {
+  await open(page, { width: 820, height: 844 });
+  await expect(outlineOf(page)).toHaveCount(0);
+  const b = await blk(page, 'side').boundingBox();
+  await page.mouse.click(b.x + 60, b.y + 100);
+  await blockTools(page).getByRole('button', { name: 'Block settings' }).click();
+  const [frame, panel] = [await page.locator('iframe[title="Page canvas"]').boundingBox(), await settingsOf(page).boundingBox()];
+  expect(frame.x + frame.width).toBeLessThanOrEqual(panel.x + 1);
+  await barButton(page, 'Outline').click();
+  await expect(outlineOf(page)).toBeVisible();
+  await expect(settingsOf(page)).toHaveCount(0);
+  await page.screenshot({ path: path.join(SHOTS, 'default-820-outline.png') });
 });
 
 // ── Block settings panel ───────────────────────────────────────────────────
@@ -368,7 +492,7 @@ test('settings: a Button\'s colour, corners and shadow style the button, on the 
   const link = blk(page, 'cta').locator('.public-slider-button');
   const area = blk(page, 'cta').locator('.site-block');
   const color = panel.getByRole('textbox', { name: 'Button color', exact: true });
-  await expect(color).toHaveAttribute('placeholder', /^#[0-9a-f]{6} \(default\)$/); // says what "default" is
+  await expect(color).toHaveAttribute('placeholder', /^#[0-9a-f]{6}$/); // the colour in use while none is set
   await color.fill('#7a1f3d');
   await color.press('Enter');
   await expect(link).toHaveCSS('background-color', 'rgb(122, 31, 61)');
@@ -507,38 +631,36 @@ async function grabHeight(page, i) {
   return at;
 }
 
-for (const classic of [false, true]) {
-  test(`height: ${classic ? 'classic' : 'default'} — drag the bottom edge taller, down to the content, and undo`, async ({ page }) => {
-    const saves = await open(page, { classic });
-    expect(await heightOf(page, 0)).toBe(440);
-    const k = Number(await page.locator('iframe[title="Page canvas"]').getAttribute('data-canvas-scale')); // the page may be scaled to fit
-    let from = await grabHeight(page, 0);
-    await page.mouse.move(from.x, from.y + 160 * k, { steps: 8 });
-    const readout = secEl(page, 0).locator('[data-section-height-readout]');
-    await expect(readout).toHaveText('600 px');
-    expect(saves.length).toBe(0); // saved on release
-    await page.screenshot({ path: path.join(SHOTS, `height-drag-${classic ? 'classic' : 'default'}.png`) });
-    await page.mouse.up();
-    await expect(readout).toHaveCount(0);
-    expect(await heightOf(page, 0)).toBe(600);
-    await expect.poll(() => cfgOf(saves, 0), { timeout: 10000 }).toMatchObject({ height: 'custom', heightPx: 600, fillScreen: false });
-    expect(saves.at(-1).sections[0].blocks.map((b) => b.fluid)).toEqual(SECTIONS()[0].blocks.map((b) => b.fluid)); // blocks stay put
+test('height: drag the bottom edge taller, down to the content, and undo', async ({ page }) => {
+  const saves = await open(page);
+  expect(await heightOf(page, 0)).toBe(440);
+  const k = Number(await page.locator('iframe[title="Page canvas"]').getAttribute('data-canvas-scale')); // the page may be scaled to fit
+  let from = await grabHeight(page, 0);
+  await page.mouse.move(from.x, from.y + 160 * k, { steps: 8 });
+  const readout = secEl(page, 0).locator('[data-section-height-readout]');
+  await expect(readout).toHaveText('600 px');
+  expect(saves.length).toBe(0); // saved on release
+  await page.screenshot({ path: path.join(SHOTS, 'height-drag-default.png') });
+  await page.mouse.up();
+  await expect(readout).toHaveCount(0);
+  expect(await heightOf(page, 0)).toBe(600);
+  await expect.poll(() => cfgOf(saves, 0), { timeout: 10000 }).toMatchObject({ height: 'custom', heightPx: 600, fillScreen: false });
+  expect(saves.at(-1).sections[0].blocks.map((b) => b.fluid)).toEqual(SECTIONS()[0].blocks.map((b) => b.fluid)); // blocks stay put
 
-    // Up past the content: it stops there, without the empty row it had.
-    from = await grabHeight(page, 0);
-    await page.mouse.move(from.x, from.y - 400 * k, { steps: 8 });
-    await expect(readout).toHaveText('352 px · fits its content');
-    await page.mouse.up();
-    expect(await heightOf(page, 0)).toBe(352);
-    await expect.poll(() => cfgOf(saves, 0).heightPx, { timeout: 10000 }).toBe(352);
+  // Up past the content: it stops there, without the empty row it had.
+  from = await grabHeight(page, 0);
+  await page.mouse.move(from.x, from.y - 400 * k, { steps: 8 });
+  await expect(readout).toHaveText('352 px · fits its content');
+  await page.mouse.up();
+  expect(await heightOf(page, 0)).toBe(352);
+  await expect.poll(() => cfgOf(saves, 0).heightPx, { timeout: 10000 }).toBe(352);
 
-    // One undo per drag.
-    await page.getByRole('button', { name: 'Undo' }).click();
-    await expect.poll(() => heightOf(page, 0)).toBe(600);
-    await page.getByRole('button', { name: 'Undo' }).click();
-    await expect.poll(() => heightOf(page, 0)).toBe(440);
-  });
-}
+  // One undo per drag.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => heightOf(page, 0)).toBe(600);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => heightOf(page, 0)).toBe(440);
+});
 
 test('height: Esc puts it back, a click changes nothing, arrow keys work', async ({ page }) => {
   const saves = await open(page);
@@ -750,7 +872,7 @@ const faintText = (root) => root.evaluate((el) => {
   }).filter(([, ratio]) => ratio < 4.5);
 });
 
-const ONE_BLOCK = ['Parallax hero', 'Slideshow']; // full-width designs, made to be the whole section
+const ONE_BLOCK = ['Moving layers', 'Slideshow', 'Photo grid', 'Video']; // these have a title of their own
 for (const part of [0, 1]) {
   test(`ready-made sections (${part + 1} of 2): several simple blocks each, and nothing overlaps from phone to wide screen`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); // no fading or sliding in while measuring
@@ -758,13 +880,13 @@ for (const part of [0, 1]) {
     const openPicker = async () => {
       await canvas(page).getByRole('button', { name: /^Add Section$/ }).last().click();
       const dialog = page.getByRole('dialog');
-      await expect(dialog.getByRole('button', { name: 'Add Welcome section' })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Add Photo behind section' })).toBeVisible();
       return dialog;
     };
     let dialog = await openPicker();
     const all = (await dialog.getByRole('button', { name: /^Add .+ section$/ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label').slice(4, -8))))
-      .filter((n) => n !== 'Blank' && !n.includes(' · ')); // colour variants share the layout
-    expect(all.length).toBe(19);
+      .filter((n) => n !== 'Blank');
+    expect(all.length).toBe(25);
     await dialog.screenshot({ path: path.join(SHOTS, 'ready-picker.png') });
     const names = all.filter((_, i) => i % 2 === part);
     for (const [i, name] of names.entries()) {
@@ -779,7 +901,7 @@ for (const part of [0, 1]) {
       const types = added[i].blocks.map((b) => b.type);
       if (ONE_BLOCK.includes(name)) expect(types, name).toHaveLength(1);
       else expect(types.length, `${name}: ${types}`).toBeGreaterThan(1);
-      expect(types.filter((t) => ['hero', 'intro', 'features', 'testimonials', 'split-banner', 'contact', 'trust-bar'].includes(t)), name).toEqual([]);
+      expect(types.filter((t) => ['hero', 'intro', 'features', 'highlights', 'testimonials', 'split-banner', 'contact', 'trust-bar', 'quote', 'spacer', 'newsletter'].includes(t)), name).toEqual([]);
       const flat = added[i].blocks.map((b) => b.fluid);
       flat.forEach((a, x) => flat.slice(x + 1).forEach((b) => expect(a.colStart < b.colEnd && b.colStart < a.colEnd && a.rowStart < b.rowEnd && b.rowStart < a.rowEnd, name).toBe(false)));
     }

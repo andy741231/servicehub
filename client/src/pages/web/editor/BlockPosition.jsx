@@ -8,7 +8,7 @@ import { ArrowDown, ArrowUp, AlignStartVertical, AlignCenterVertical, AlignEndVe
 import { sectionColumns, columnOf } from './fluid/columnLayout';
 import { mobilePlacements } from '../../../site/SiteSections';
 import { alignPlacement, placementAlign, widthPlacement, layerOrder } from './blockPanelRules';
-import { CommitInput, Group, Segmented, SliderField, inputCls, labelCls } from './inspectorControls';
+import { CommitInput, Group, Segmented, SliderField, labelCls } from './inspectorControls';
 
 const btn = 'inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-md border border-border text-xs font-medium text-text-base hover:bg-surface-raised disabled:opacity-40 disabled:hover:bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
@@ -24,19 +24,9 @@ export function ColumnPosition({ section, bIdx, onPlace }) {
   const pos = stack.findIndex(({ i }) => i === bIdx) + 1;
   return (
     <div className="space-y-4">
-      <p className="text-xs text-subtle">This section has {n} column{n > 1 ? 's' : ''}. Blocks stack inside their columns — drag a block to another column or section, or set it here.</p>
-      <div className="grid grid-cols-2 gap-3">
-        <label className={labelCls}>Column
-          <select className={`${inputCls} mt-1`} value={col} onChange={(e) => onPlace({ col: Number(e.target.value) })}>
-            {Array.from({ length: n }, (_, c) => <option key={c} value={c}>{c + 1} of {n}</option>)}
-          </select>
-        </label>
-        <label className={labelCls}>Width
-          <select className={`${inputCls} mt-1`} value={span} onChange={(e) => onPlace({ span: Number(e.target.value) })}>
-            {Array.from({ length: n - col }, (_, k) => <option key={k} value={k + 1}>{k + 1} column{k ? 's' : ''}</option>)}
-          </select>
-        </label>
-      </div>
+      <p className="text-xs text-subtle">Drag the block to another column, or set it here.</p>
+      {n > 1 && <Segmented label="Column" value={col} options={Array.from({ length: n }, (_, c) => [c, String(c + 1)])} onChange={(c) => onPlace({ col: c })} />}
+      {n - col > 1 && <Segmented label="Columns wide" value={span} options={Array.from({ length: n - col }, (_, k) => [k + 1, String(k + 1)])} onChange={(k) => onPlace({ span: k })} />}
       <div>
         <span className={labelCls}>Position in the column</span>
         <div className="mt-1 flex items-center gap-2">

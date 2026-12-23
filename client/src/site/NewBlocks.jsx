@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { ChevronDown, Plus, ArrowRight } from 'lucide-react';
 import { Text, ListAdd } from './fields';
-import { resolveUrl } from './siteRichText';
+import { isSafeUrl, resolveUrl } from './siteRichText';
 import FormEmbed from './FormEmbed';
 
 const editorNote = 'site-editor-chrome flex items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-muted';
@@ -133,7 +133,7 @@ export function Audio({ c, cc, sStyle, edit }) {
 
 // ── Social links ───────────────────────────────────────────────────────────
 // Simple drawn glyphs (no brand icon set in the app).
-const SOCIAL = {
+export const SOCIAL_NETWORKS = {
   facebook: { name: 'Facebook', path: <path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v7h4v-7h3l1-4h-4V8.5a.5.5 0 0 1 .5-.5Z" fill="currentColor" /> },
   instagram: { name: 'Instagram', path: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor" /></> },
   youtube: { name: 'YouTube', path: <><rect x="2.5" y="5.5" width="19" height="13" rx="4" fill="currentColor" /><path d="M10 9v6l5-3Z" style={{ fill: 'hsl(var(--primary))' }} /></> },
@@ -151,8 +151,8 @@ export function SocialLinks({ c, cc, sStyle, edit }) {
     <section className={`flex items-center h-full px-6 ${cc}`} style={{ ...sStyle, justifyContent: justify }}>
       <ul className="flex flex-wrap items-center gap-3" style={{ justifyContent: justify }} aria-label="Social links">
         {links.map((l, i) => {
-          const n = SOCIAL[l.network] || SOCIAL.website;
-          const href = l.network === 'email' && l.url && !/^mailto:/i.test(l.url) ? `mailto:${l.url}` : l.url;
+          const n = SOCIAL_NETWORKS[l.network] || SOCIAL_NETWORKS.website;
+          const href = isSafeUrl(l.network === 'email' && l.url && !/^mailto:/i.test(l.url) ? `mailto:${l.url}` : l.url);
           return (
             <li key={i}>
               <a

@@ -32,6 +32,12 @@ export const contrastOf = (a, b) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 
+/** The same for two colours as written (#hex or rgb()), or null when one can't be read. */
+export const contrastBetween = (a, b) => {
+  const [x, y] = [parse(a), parse(b)];
+  return x && y ? contrastOf(x, y) : null;
+};
+
 const DARK_TEXT = luminance([55, 65, 81]); // the typography plugin's body grey
 
 export function textToneFor(color) {

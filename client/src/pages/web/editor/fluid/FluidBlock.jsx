@@ -1,7 +1,7 @@
 import { useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react';
 import { Rnd } from 'react-rnd';
 import {
-  Trash2, Copy, GripVertical, ChevronDown, BringToFront, SendToBack, ArrowUpToLine, ArrowDownToLine, Scissors, ClipboardCopy, ClipboardPaste, Paintbrush, PaintBucket, CornerLeftUp, Link2, Check, Palette, AlignLeft, AlignCenter, AlignRight, PencilLine, MoreHorizontal,
+  Trash2, Copy, GripVertical, BringToFront, SendToBack, ArrowUpToLine, ArrowDownToLine, Scissors, ClipboardCopy, ClipboardPaste, Paintbrush, PaintBucket, CornerLeftUp, Link2, PencilLine, MoreHorizontal, SlidersHorizontal,
   Image as ImageIcon,
 } from 'lucide-react';
 import { useBlockClipboard } from '../blockClipboard.js';
@@ -9,8 +9,10 @@ import SiteBlock from '../../../../site/SiteBlock.jsx';
 import { gridItemStyle as siteGridItemStyle } from '../../../../site/SiteSections.jsx';
 import { SiteEditProvider } from '../siteEditBridge.jsx';
 import EditorErrorBoundary from '../EditorErrorBoundary.jsx';
-import { blockTypeLabel, BUTTON_VARIANTS } from '../BlockSettingsPanel.jsx';
+import { blockTypeLabel } from '../editorUtils.js';
 import { PageSuggestions } from '../LinkPicker.jsx';
+import EditorMenu, { usePressOutside, useSide } from '../EditorMenu.jsx';
+import { CARD, ICON_BUTTON, TEXT_BUTTON, coveredTop, useFollowPage } from './pageControls.js';
 
 /**
  * FluidBlock — one block on the editor canvas.
@@ -36,6 +38,7 @@ export default function FluidBlock({
   selected,
   sectionActive = false, // the section's own toolbars are showing (FluidSection)
   onHoverChange,
+  layout, // which placement this is: 'fluid' or 'fluidMobile'
   readOnly,
   onSelect,
   onUpdate,
@@ -59,7 +62,7 @@ export default function FluidBlock({
   blockIndex,
   sectionIndex,
   autoFit = false,
-  prototype = false,
+  compact = false, // a phone, or the phone view: fewer, larger controls
 }) {
   const interactive = !flowStyle; // drag/resize available
   const [isHovered, setIsHovered] = useState(false);
@@ -140,7 +143,8 @@ export default function FluidBlock({
   // Compare against the content last seen (not a "first run" flag: React
   // StrictMode runs effects twice on mount, and a flag made the second run
   // look like an edit — opening the editor then silently grew and saved
-  // any block that already overflowed).
+  // any block that already overflowed). Compare what it says, too: the same
+  // page loaded again is made of new objects.
   //
   // Measuring once is not enough: web fonts can finish loading after the
   // first measurement, and a field re-renders (e.g. its HTML is normalised)
@@ -174,7 +178,8 @@ export default function FluidBlock({
     else if (mode === 'fit' && newRowEnd < fluid.rowEnd && onFit) onFit(newRowEnd);
   };
   useLayoutEffect(() => {
-    const changed = block.content !== seenContentRef.current;
+    const seen = seenContentRef.current;
+    const changed = block.content !== seen && JSON.stringify(block.content) !== JSON.stringify(seen);
     seenContentRef.current = block.content;
     const fitNow = autoFit && !autoFitDoneRef.current;
     if (fitNow) {
@@ -189,15 +194,19 @@ export default function FluidBlock({
   }, [block.content]); // eslint-disable-line react-hooks/exhaustive-deps
   // Narrowing a block reflows its content (container queries: fewer cards
   // across, more lines of text), so it gets taller — grow it to fit, like an
-  // edit. Grow only: a width change never shrinks a block's height.
-  const seenColsRef = useRef(`${fluid.colStart}-${fluid.colEnd}`);
+  // edit. Grow only: a width change never shrinks a block's height. In another
+  // view a block can have other columns (`layout`): looking at it there is no
+  // change.
+  const cols = `${fluid.colStart}-${fluid.colEnd}`;
+  const seenColsRef = useRef({ layout, cols });
   useLayoutEffect(() => {
-    const cols = `${fluid.colStart}-${fluid.colEnd}`;
-    if (cols === seenColsRef.current) return;
-    seenColsRef.current = cols;
+    const seen = seenColsRef.current;
+    if (seen.layout === layout && seen.cols === cols) return;
+    seenColsRef.current = { layout, cols };
+    if (seen.layout !== layout) return;
     armRef.current = { until: Date.now() + 3000, mode: 'grow' };
     measureRef.current?.();
-  }, [fluid.colStart, fluid.colEnd]);
+  }, [layout, cols]);
   useEffect(() => {
     const el = itemRef.current;
     if (!el || !interactive) return undefined;
@@ -214,17 +223,13 @@ export default function FluidBlock({
     return () => { ro.disconnect(); mo.disconnect(); fonts?.removeEventListener?.('loadingdone', onFonts); };
   }, [interactive]);
 
-  // Toolbar, drag handle and hover label sit just ABOVE the block so they
-  // never cover its content. (Sections are separate stacking contexts and the
-  // active one is raised — FluidSection — so chrome overlapping the previous
-  // section stays on top and clickable.) Exceptions: blocks at the very top of
-  // the page (above = under the editor toolbar) and the overlay-less mobile
-  // flow — there the chrome goes inside, toolbar in the top-right corner.
+  // The hover name chip sits just above the block, never over its content.
+  // (Sections are separate stacking contexts and the active one is raised —
+  // FluidSection — so what overlaps the previous section stays on top.) Inside
+  // the block where there is nothing above it: at the very top of the page, and
+  // in the phone's own stacking. In a top row, while the section's controls
+  // show there, it goes to the bottom-left corner, clear of them.
   const chromeInside = !interactive || (sectionIndex === 0 && fluid.rowStart <= 1);
-  // Hover name chip: above the block, or inside at the top-left (see
-  // chromeInside). For a top-row block while its section's toolbars are
-  // showing, those toolbars cover the block's top edge — the chip goes to
-  // the bottom-left corner instead, clear of them.
   const labelAtBottom = !chromeInside && sectionActive && fluid.rowStart <= 1;
   const labelPos = labelAtBottom
     ? { bottom: 6, left: 6, transformOrigin: 'bottom left' }
@@ -312,8 +317,17 @@ export default function FluidBlock({
     onGuidesChange?.({ vertical: [], horizontal: [] });
   };
 
+  // A click on a block selects it, and the next one reaches what's in it. The
+  // Add photo / Add video buttons don't wait for that: this layer covers them,
+  // so it passes the click on.
+  const pressedRef = useRef(null);
+  const addButtonAt = (e) => itemRef.current?.ownerDocument.elementsFromPoint(e.clientX, e.clientY)
+    .find((el) => itemRef.current.contains(el))?.closest('[data-one-click]') ?? null;
+
   const handleDragStop = (e, d) => {
-    if (!draggingRef.current) return; // a click
+    const pressed = pressedRef.current;
+    pressedRef.current = null;
+    if (!draggingRef.current) { pressed?.click(); return; } // a click
     draggingRef.current = false;
     setDragging(false);
     if (itemRef.current) itemRef.current.style.transform = '';
@@ -343,58 +357,53 @@ export default function FluidBlock({
     commitPlacement(resizedPlacement(ref, position));
   };
 
-  // ── Layering ────────────────────────────────────────────────────────────
-  const handleLayering = (action) => onLayer?.(action); // FluidSection.layerBlock
-  const [openMenu, setOpenMenu] = useState(null); // 'arrange' | 'more' | null
-  useEffect(() => { if (!selected) setOpenMenu(null); }, [selected]);
-  // The four layer commands live in one "Arrange" menu (they were four
-  // look-alike arrow buttons, easy to confuse with move up/down).
-  const ARRANGE = [
-    { label: 'Bring to front', Icon: ArrowUpToLine, onSelect: () => handleLayering('front') },
-    { label: 'Bring forward', Icon: BringToFront, onSelect: () => handleLayering('forward') },
-    { label: 'Send backward', Icon: SendToBack, onSelect: () => handleLayering('backward') },
-    { label: 'Send to back', Icon: ArrowDownToLine, onSelect: () => handleLayering('back') },
-  ];
-  // "More": clipboard commands (WebEditor's in-app clipboard). Shortcuts
-  // are listed in the keyboard help (EditorDialogs).
-  const MORE = clipboard ? [
-    { label: 'Cut', Icon: Scissors, shortcut: 'Ctrl+X', onSelect: () => clipboard.cutBlock(block.id) },
-    { label: 'Copy', Icon: ClipboardCopy, shortcut: 'Ctrl+C', onSelect: () => clipboard.copyBlock(block.id) },
-    { label: 'Paste below', Icon: ClipboardPaste, shortcut: 'Ctrl+V', onSelect: () => clipboard.pasteAfter(block.id), disabled: !clipboard.canPasteBlock },
-    { separator: true },
-    { label: 'Copy style', Icon: Paintbrush, shortcut: 'Ctrl+Alt+C', onSelect: () => clipboard.copyStyle(block.id) },
-    { label: 'Paste style', Icon: PaintBucket, shortcut: 'Ctrl+Alt+V', onSelect: () => clipboard.pasteStyle(block.id), disabled: !clipboard.canPasteStyle },
-  ] : null;
-  // The block-name menu: clipboard and style, then the layer order for
-  // freeform sections (Arrange used to be its own look-alike Layers button).
-  // The prototype also folds the structural row actions in here — its toolbar
-  // keeps only the direct edit action, Settings and this one menu.
-  const arrange = interactive && onLayer ? ARRANGE : [];
-  const MENU = (() => {
-    const base = MORE || arrange.length
-      ? [...(MORE || []), ...(MORE && arrange.length ? [{ separator: true }] : []), ...arrange]
-      : [];
-    if (!prototype) return base.length ? base : null;
-    const structural = [
-      ...(onSelectSection ? [{ label: 'Select section', Icon: CornerLeftUp, onSelect: onSelectSection }] : []),
-      ...(onDuplicate ? [{ label: 'Duplicate block', Icon: Copy, onSelect: onDuplicate }] : []),
-      ...(onDelete ? [{ label: 'Delete block', Icon: Trash2, onSelect: onDelete }] : []),
-    ];
-    const all = [...base, ...(base.length && structural.length ? [{ separator: true }] : []), ...structural];
-    return all.length ? all : null;
-  })();
+  // ── Toolbar ─────────────────────────────────────────────────────────────
+  const [linkOpen, setLinkOpen] = useState(false);
+  useEffect(() => { if (!selected) setLinkOpen(false); }, [selected]);
+  // The ⋯ menu, in groups (shortcuts: also in the keyboard help, EditorDialogs).
+  // The clipboard is the editor's own, never the computer's. A compact toolbar
+  // has Duplicate and Delete in here too.
+  const menu = [
+    onSelectSection && [{ label: 'Select section', Icon: CornerLeftUp, shortcut: 'Esc', onSelect: onSelectSection }],
+    clipboard && [
+      { label: 'Cut', Icon: Scissors, shortcut: 'Ctrl+X', onSelect: () => clipboard.cutBlock(block.id) },
+      { label: 'Copy', Icon: ClipboardCopy, shortcut: 'Ctrl+C', onSelect: () => clipboard.copyBlock(block.id) },
+      { label: 'Paste below', Icon: ClipboardPaste, shortcut: 'Ctrl+V', onSelect: () => clipboard.pasteAfter(block.id), disabled: !clipboard.canPasteBlock },
+    ],
+    clipboard && [
+      { label: 'Copy style', Icon: Paintbrush, shortcut: 'Ctrl+Alt+C', onSelect: () => clipboard.copyStyle(block.id) },
+      { label: 'Paste style', Icon: PaintBucket, shortcut: 'Ctrl+Alt+V', onSelect: () => clipboard.pasteStyle(block.id), disabled: !clipboard.canPasteStyle },
+    ],
+    interactive && onLayer && [
+      { label: 'Bring to front', Icon: ArrowUpToLine, onSelect: () => onLayer('front') },
+      { label: 'Bring forward', Icon: BringToFront, onSelect: () => onLayer('forward') },
+      { label: 'Send backward', Icon: SendToBack, onSelect: () => onLayer('backward') },
+      { label: 'Send to back', Icon: ArrowDownToLine, onSelect: () => onLayer('back') },
+    ],
+    compact && [
+      { label: 'Duplicate block', Icon: Copy, onSelect: onDuplicate },
+      { label: 'Delete block', Icon: Trash2, onSelect: onDelete, danger: true },
+    ],
+  ].filter(Boolean).flatMap((group, i) => (i ? [{ separator: true }, ...group] : group));
 
-  // Near the page's right edge the toolbar ran off the screen: slide the whole
-  // row (grip + toolbar) left until it fits. Measured after every render; the
-  // current shift is added back, so it settles in one step.
-  const toolbarRef = useRef(null);
-  const [toolbarShift, setToolbarShift] = useState(0);
-  useLayoutEffect(() => {
-    const el = toolbarRef.current;
-    if (!el || chromeInside) { if (toolbarShift) setToolbarShift(0); return; }
-    const over = el.getBoundingClientRect().right + toolbarShift - (el.ownerDocument.documentElement.clientWidth - 8);
-    const next = over > 0 ? Math.ceil(over) : 0;
-    if (next !== toolbarShift) setToolbarShift(next);
+  // Grip and toolbar are one row, just above the block. With no room there —
+  // the top of the page, or a block that scrolled up under the editor's bar —
+  // the row goes below a small block, and slides down inside a tall one. It
+  // never runs off the right edge of the page.
+  const rowRef = useRef(null);
+  const rowShift = useRef({ x: 0, y: 0 });
+  useFollowPage(rowRef, (row) => {
+    const box = itemRef.current?.getBoundingClientRect();
+    if (!box || draggingRef.current) return;
+    const at = row.getBoundingClientRect();
+    const left = at.left - rowShift.current.x;
+    const top = at.top - rowShift.current.y;
+    const room = row.ownerDocument.documentElement.clientWidth - 8;
+    const highest = coveredTop(row) + 8;
+    const x = Math.round(Math.min(0, Math.max(8 - left, room - left - at.width)));
+    const y = top >= highest ? 0 : Math.round(Math.max(0, (box.height > 3 * at.height ? Math.min(highest, box.bottom - at.height - 8) : box.bottom + 8) - top));
+    rowShift.current = { x, y };
+    row.style.translate = x || y ? `${x}px ${y}px` : '';
   });
 
   // ── Read-only (no editor chrome) ────────────────────────────────────────
@@ -414,119 +423,68 @@ export default function FluidBlock({
 
   const typeLabel = blockTypeLabel(block.type);
   const accessibleName = `${typeLabel} block, row ${fluid.rowStart}, column ${fluid.colStart}`;
-  const btn = 'w-8 h-8 flex items-center justify-center rounded-md text-text-base hover:bg-surface-raised';
-  const textBtn = 'inline-flex items-center gap-1 h-8 px-2 rounded-md text-[12px] font-semibold text-text-base hover:bg-surface-raised whitespace-nowrap';
-
-  const toolbar = selected && !isEditing && !dragging && (
+  // One look for every block: edit what is on the page (words, picture, link),
+  // Settings for the rest, then copy and delete, and a menu for what is rare.
+  // Words where an icon alone would be a guess.
+  const linkField = { button: 'buttonLink', image: 'link' }[block.type];
+  const controls = selected && !isEditing && (
     <div
-      ref={toolbarRef}
-      className={`site-editor-chrome site-editor-ui absolute z-[100] flex items-center gap-0.5 bg-white rounded-lg shadow-[0_2px_8px_rgba(16,20,30,0.15),0_1px_2px_rgba(16,20,30,0.08)] p-1 ${prototype ? 'prototype-block-actions' : ''}`}
-      style={{ ...(chromeInside ? { top: 8, right: 8, transformOrigin: 'top right' } : { top: -46, left: 'calc(42px * var(--ui-scale, 1))', transformOrigin: 'bottom left', translate: `${-toolbarShift}px 0` }), pointerEvents: 'auto' }}
-      role="toolbar"
-      aria-label="Block actions"
-      onMouseDown={(e) => e.stopPropagation()}
+      ref={rowRef}
+      className="web-editor-actions site-editor-chrome site-editor-ui pointer-events-none absolute left-0 z-[100] flex w-max items-stretch gap-1.5"
+      data-compact={compact ? '' : undefined}
+      style={{ bottom: 'calc(100% + 6px)', transformOrigin: 'bottom left', '--tw-ring-color': 'hsl(var(--editor-block))' }}
+      onMouseDown={(e) => { if (!e.target.closest('.fluid-drag-handle')) e.stopPropagation(); }}
     >
-      {prototype ? (
-        <>
-          {/* Prototype: one direct action first (edit the text / replace the
-              image), then Settings, then a single ⋯ menu for everything else. */}
+      {/* Drag handle: the only part of a selected block that moves it, as
+          clicks on the block itself reach its text. */}
+      {interactive && (
+        <div
+          className="fluid-drag-handle pointer-events-auto flex w-9 cursor-grab items-center justify-center rounded-[10px] text-white shadow-[0_4px_18px_rgba(16,20,30,0.16)] active:cursor-grabbing"
+          style={{ background: 'hsl(var(--editor-block))' }}
+          title="Drag to move"
+          onMouseDown={(e) => e.preventDefault()} // no text selection while dragging
+        >
+          <GripVertical className="h-4 w-4" aria-hidden="true" />
+        </div>
+      )}
+      {!dragging && (
+        <div role="toolbar" aria-label="Block actions" className={CARD}>
           {hasText && (
-            <button type="button" onClick={editText} aria-label="Edit text" title="Edit text" className={textBtn}>
-              <PencilLine className="w-3.5 h-3.5" aria-hidden="true" /> Edit text
+            <button type="button" onClick={editText} aria-label="Edit text" title="Edit the text on the page (Enter)" className={TEXT_BUTTON}>
+              <PencilLine className="h-3.5 w-3.5" aria-hidden="true" /> {compact ? 'Edit' : 'Edit text'}
             </button>
           )}
           {hasImage && (
-            <button type="button" onClick={replaceImage} aria-label="Replace image" title="Replace image"
-              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-[12px] font-semibold text-white whitespace-nowrap"
-              style={{ background: 'hsl(var(--editor-block))' }}>
-              <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" /> Replace image
+            <button type="button" onClick={replaceImage} aria-label="Replace image" title="Choose another photo" className={TEXT_BUTTON}>
+              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" /> {compact ? 'Replace' : 'Replace image'}
             </button>
           )}
-          {onOpenInspector && (
-            <button onClick={() => onOpenInspector?.()} title="Content, design and position" aria-label="Block settings" className={textBtn}>
-              Settings
-            </button>
-          )}
-          {MENU && (
-            <ToolbarMenu
-              label="More block actions"
-              title="Section, clipboard, style and arrange actions"
-              Icon={MoreHorizontal}
-              items={MENU}
-              btn={btn}
-              wide
-              open={openMenu === 'more'}
-              onOpenChange={(v) => setOpenMenu(v ? 'more' : null)}
-              restoreFocus={prototype}
+          {linkField && !compact && (
+            <QuickLink
+              value={block.content?.[linkField]}
+              onChange={(href) => onUpdateContent?.({ [linkField]: href })}
+              open={linkOpen}
+              onOpenChange={setLinkOpen}
             />
           )}
-        </>
-      ) : (
-        <>
-      {/* One pill (UX plan 1.7): the block's name opens its menu (clipboard,
-          style, arrange); "Section" walks up to the parent section; Settings
-          opens the inspector. Words for the rare/ambiguous actions, icons
-          only for the universal ones (edit text, duplicate, delete). */}
-      {MENU && (
-        <ToolbarMenu
-          label="More block actions"
-          title="Cut, copy, paste, copy style, arrange"
-          text={typeLabel}
-          items={MENU}
-          btn={btn}
-          wide
-          open={openMenu === 'more'}
-          onOpenChange={(v) => setOpenMenu(v ? 'more' : null)}
-        />
-      )}
-      {onSelectSection && (
-        <button onClick={onSelectSection} title="Select this block's section (Esc)" aria-label="Select section" className={textBtn}>
-          <CornerLeftUp className="w-3.5 h-3.5" aria-hidden="true" /> Section
-        </button>
-      )}
-      {/* Per-block controls (Squarespace comparison P2-10): what you'd
-          otherwise open Settings for — style, alignment and link on a Button,
-          the link on an Image. */}
-      {block.type === 'button' && (
-        <>
-          <ToolbarMenu
-            label="Button style"
-            title="Button style"
-            text={null}
-            Icon={Palette}
-            items={BUTTON_VARIANTS.map(([v, name]) => ({ label: name, Icon: (block.content?.buttonVariant || 'gold') === v ? Check : Blank, onSelect: () => onUpdateContent?.({ buttonVariant: v }) }))}
-            btn={btn}
-            open={openMenu === 'style'}
-            onOpenChange={(v) => setOpenMenu(v ? 'style' : null)}
-          />
-          <ToolbarMenu
-            label="Button alignment"
-            title="Align the button"
-            text={null}
-            Icon={({ className }) => { const A = { left: AlignLeft, right: AlignRight }[block.content?.align] || AlignCenter; return <A className={className} />; }}
-            items={[['left', 'Left', AlignLeft], ['center', 'Center', AlignCenter], ['right', 'Right', AlignRight]].map(([v, name, I]) => ({ label: name, Icon: (block.content?.align || 'center') === v ? Check : I, onSelect: () => onUpdateContent?.({ align: v }) }))}
-            btn={btn}
-            open={openMenu === 'align'}
-            onOpenChange={(v) => setOpenMenu(v ? 'align' : null)}
-          />
-        </>
-      )}
-      {(block.type === 'button' || block.type === 'image') && (
-        <QuickLink
-          value={block.type === 'button' ? block.content?.buttonLink : block.content?.link}
-          onChange={(href) => onUpdateContent?.(block.type === 'button' ? { buttonLink: href } : { link: href })}
-          open={openMenu === 'link'}
-          onOpenChange={(v) => setOpenMenu(v ? 'link' : null)}
-          textBtn={textBtn}
-        />
-      )}
-      <button onClick={() => onOpenInspector?.()} title="Content, design and position" aria-label="Block settings" className={textBtn}>
-        Settings
-      </button>
-      <span className="w-px h-5 bg-border mx-0.5" aria-hidden="true" />
-      <button onClick={onDuplicate} title="Duplicate" aria-label="Duplicate block" className={btn}><Copy className="w-4 h-4" /></button>
-      <button onClick={onDelete} title="Delete" aria-label="Delete block" className={btn} style={{ color: 'hsl(var(--danger, 0 84% 60%))' }}><Trash2 className="w-4 h-4" /></button>
-        </>
+          {onOpenInspector && (
+            <button type="button" onClick={() => onOpenInspector()} title="Content, design and position" aria-label="Block settings" className={TEXT_BUTTON}>
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" /> Settings
+            </button>
+          )}
+          {!compact && (
+            <>
+              <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+              <button type="button" onClick={onDuplicate} title="Duplicate" aria-label="Duplicate block" className={ICON_BUTTON}><Copy className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" onClick={onDelete} title="Delete" aria-label="Delete block" className={`${ICON_BUTTON} !text-danger`}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+            </>
+          )}
+          {menu.length > 0 && (
+            <EditorMenu label="More block actions" title="Copy, paste, arrange" items={menu} className={`${ICON_BUTTON} aria-expanded:bg-surface-raised`}>
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </EditorMenu>
+          )}
+        </div>
       )}
     </div>
   );
@@ -555,6 +513,8 @@ export default function FluidBlock({
         style={{
           ...itemStyle,
           ...outlineStyle,
+          // In the phone's own stacking: its buttons and menu over the next block.
+          ...(!interactive && selected ? { zIndex: 1000 } : {}),
           ...(dragging ? { zIndex: 900, opacity: 0.85, pointerEvents: 'none', boxShadow: '0 16px 40px rgba(16,20,30,0.28)' } : {}),
         }}
         onMouseEnter={() => setIsHovered(true)}
@@ -599,7 +559,7 @@ export default function FluidBlock({
         </SiteEditProvider>
 
         {/* Flow mode has no overlay layer — chrome lives on the block itself. */}
-        {!interactive && toolbar}
+        {!interactive && controls}
         {!interactive && hoverLabel}
       </div>
 
@@ -674,28 +634,15 @@ export default function FluidBlock({
               // dragging it into the block's text opened text editing mid-drag.
               // (focusBlock does the focusing.)
               e.preventDefault();
+              pressedRef.current = e.button || e.metaKey || e.ctrlKey ? null : addButtonAt(e);
               onSelect(e.metaKey || e.ctrlKey);
               focusBlock();
             }}
           />
-          {/* Toolbar + hover label live in this overlay layer (above resize
-              handles and content) so nothing covers them. */}
-          {toolbar}
+          {/* The controls and the hover chip live in this overlay layer (above
+              resize handles and content) so nothing covers them. */}
+          {controls}
           {hoverLabel}
-          {/* Drag handle — keeps pointer events while the overlay body doesn't.
-              It sits at the left end of the toolbar row (its own grip, as in the
-              reference): centred above the block, it was hidden under the
-              toolbar on narrow blocks (one column of three or six). */}
-          {selected && !isEditing && (
-            <div
-              className="fluid-drag-handle site-editor-chrome site-editor-ui absolute flex items-center justify-center w-9 h-10 text-white rounded-lg shadow-lg cursor-grab active:cursor-grabbing"
-              style={{ background: 'hsl(var(--editor-block))', pointerEvents: 'auto', ...(chromeInside ? { top: 56, left: 8, transformOrigin: 'top left' } : { top: -46, left: 0, transformOrigin: 'bottom left', translate: `${-toolbarShift}px 0` }) }}
-              title="Drag to move"
-              onMouseDown={(e) => e.preventDefault()} // no text selection while dragging
-            >
-              <GripVertical className="w-4 h-4" />
-            </div>
-          )}
         </Rnd>
       )}
     </>
@@ -703,57 +650,30 @@ export default function FluidBlock({
 }
 
 /**
- * Menus inside the canvas open rightwards; near the canvas's right edge that
- * ran past it and the iframe clipped them (X1). After opening, measure the
- * menu against its own document and open leftwards instead when it doesn't
- * fit. Returns true when the menu should be right-aligned.
- */
-export function useMenuFlip(open, menuRef) {
-  const [alignRight, setAlignRight] = useState(false);
-  useLayoutEffect(() => {
-    if (!open) { setAlignRight(false); return; }
-    const el = menuRef.current;
-    if (!el) return;
-    const viewW = el.ownerDocument.documentElement.clientWidth;
-    if (el.getBoundingClientRect().right > viewW - 8) setAlignRight(true);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  return alignRight;
-}
-
-/**
- * A toolbar button with a dropdown menu (Arrange, More). Lives in the canvas
- * iframe, so it listens on its own document for outside clicks. Items:
- * { label, Icon, onSelect, disabled?, shortcut? } or { separator: true }.
- */
-const Blank = ({ className }) => <span className={className} aria-hidden="true" />;
-
-/**
- * Link popover on the block toolbar (Squarespace comparison P2-10): a URL
+ * Link box on the block toolbar (Squarespace comparison P2-10): an address
  * field plus the site's pages (P1-4). Enter or Done applies; Esc closes.
  */
-function QuickLink({ value, onChange, open, onOpenChange, textBtn }) {
+function QuickLink({ value, onChange, open, onOpenChange }) {
   const boxRef = useRef(null);
+  const panelRef = useRef(null);
   const [draft, setDraft] = useState(value || '');
   const [typed, setTyped] = useState(false);
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) return;
     setDraft(value || '');
     setTyped(false);
-    const box = boxRef.current;
-    setTimeout(() => box?.querySelector('input')?.select(), 0);
-    const doc = box?.ownerDocument;
-    const onDown = (e) => { if (!box?.contains(e.target)) onOpenChange(false); };
-    doc?.addEventListener('mousedown', onDown, true);
-    return () => doc?.removeEventListener('mousedown', onDown, true);
+    setTimeout(() => boxRef.current?.querySelector('input')?.select(), 0);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePressOutside(open, boxRef, () => onOpenChange(false));
+  const side = useSide(open, panelRef, 'left');
   const apply = (href) => { onChange(String(href).trim()); onOpenChange(false); };
   return (
     <div className="relative" ref={boxRef}>
-      <button type="button" onClick={() => onOpenChange(!open)} className={textBtn} aria-haspopup="dialog" aria-expanded={open} aria-label="Block link" title={value ? `Link: ${value}` : 'Add a link'}>
-        <Link2 className="w-3.5 h-3.5" aria-hidden="true" /> Link
+      <button type="button" onClick={() => onOpenChange(!open)} className={`${TEXT_BUTTON} aria-expanded:bg-surface-raised`} aria-haspopup="dialog" aria-expanded={open} aria-label="Block link" title={value ? `Link: ${value}` : 'Add a link'}>
+        <Link2 className="h-3.5 w-3.5" aria-hidden="true" /> Link
       </button>
       {open && (
-        <div role="dialog" aria-label="Block link" className="absolute left-0 top-full mt-1 w-[300px] rounded-lg bg-white p-2 shadow-[0_4px_16px_rgba(16,20,30,0.18)]"
+        <div ref={panelRef} role="dialog" aria-label="Block link" className={`absolute top-full mt-1.5 w-[300px] rounded-[10px] border border-border bg-white p-2 shadow-[0_8px_24px_rgba(16,20,30,0.22)] ${side === 'left' ? 'left-0' : 'right-0'}`}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onOpenChange(false); } }}>
           <div className="flex items-center gap-1.5">
             <input
@@ -762,73 +682,11 @@ function QuickLink({ value, onChange, open, onOpenChange, textBtn }) {
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply(draft); } }}
               placeholder="/page or https://…"
               aria-label="Link address"
-              className="flex-1 min-w-0 h-8 px-2 text-xs border border-border rounded-md bg-surface text-text-base focus:outline-none focus:ring-2 focus:ring-primary"
+              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface px-2 text-xs text-text-base focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            <button type="button" onClick={() => apply(draft)} className="h-8 px-2.5 rounded-md text-xs font-semibold text-white" style={{ background: 'hsl(var(--editor-block))' }}>Done</button>
+            <button type="button" onClick={() => apply(draft)} className="h-8 rounded-md px-2.5 text-xs font-semibold text-white" style={{ background: 'hsl(var(--editor-block))' }}>Done</button>
           </div>
           <PageSuggestions query={typed ? draft : ''} onPick={apply} max={6} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ToolbarMenu({ label, title, Icon, text, items, btn, open, onOpenChange, wide = false, restoreFocus = false }) {
-  const boxRef = useRef(null);
-  const menuRef = useRef(null);
-  const alignRight = useMenuFlip(open, menuRef);
-  useEffect(() => {
-    if (!open) return undefined;
-    const box = boxRef.current;
-    const doc = box?.ownerDocument;
-    box?.querySelector('[role="menuitem"]:not([disabled])')?.focus();
-    const onDown = (e) => { if (!box?.contains(e.target)) onOpenChange(false); };
-    doc?.addEventListener('mousedown', onDown, true);
-    return () => doc?.removeEventListener('mousedown', onDown, true);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const onKeyDown = (e) => {
-    // Closed: let keys through (Esc then walks the selection up as usual).
-    if (!open) return;
-    const list = [...(boxRef.current?.querySelectorAll('[role="menuitem"]:not([disabled])') || [])];
-    const i = list.indexOf(e.target.ownerDocument.activeElement);
-    if (e.key === 'Escape') { e.stopPropagation(); onOpenChange(false); boxRef.current?.querySelector('[aria-haspopup]')?.focus(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length]?.focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length]?.focus(); }
-  };
-  return (
-    <div className="relative" ref={boxRef} onKeyDown={onKeyDown}>
-      <button
-        type="button"
-        onClick={() => onOpenChange(!open)}
-        title={title}
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={text
-          ? `inline-flex items-center gap-1 h-8 pl-2 pr-1.5 rounded-md text-[12px] font-semibold text-white whitespace-nowrap ${open ? 'opacity-90' : ''}`
-          : `${btn} ${open ? 'bg-surface-raised' : ''}`}
-        style={text ? { background: 'hsl(var(--editor-block))' } : undefined}
-      >
-        {text ? <>{text}<ChevronDown className="w-3.5 h-3.5 opacity-80" aria-hidden="true" /></> : <Icon className="w-4 h-4" />}
-      </button>
-      {open && (
-        <div ref={menuRef} role="menu" aria-label={label} className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full mt-1 ${wide ? 'min-w-[220px]' : 'min-w-[170px]'} rounded-lg bg-white p-1 shadow-[0_4px_16px_rgba(16,20,30,0.18)]`}>
-          {items.map((item, idx) => (item.separator ? (
-            <div key={`sep-${idx}`} role="separator" className="my-1 h-px bg-border" />
-          ) : (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              onClick={() => { onOpenChange(false); if (restoreFocus) boxRef.current?.querySelector('[aria-haspopup]')?.focus({ preventScroll: true }); item.onSelect(); }}
-              className="w-full flex items-center gap-2 px-2.5 min-h-[32px] rounded-md text-xs font-medium text-text-base text-left hover:bg-surface-raised focus:bg-surface-raised focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent"
-            >
-              <item.Icon className="w-4 h-4 text-muted" aria-hidden="true" />
-              <span className="flex-1">{item.label}</span>
-              {item.shortcut && <kbd className="text-[10px] font-sans text-muted">{item.shortcut}</kbd>}
-            </button>
-          )))}
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { snapToColumns, restack, applyColumns, shortestColumn, fitColumns, isColumnMode, newBlockColumns } from './columnLayout';
+import { snapToColumns, restack, applyColumns, shortestColumn, fitColumns, isColumnMode, newBlockColumns, shortenBlock } from './columnLayout';
 
 const f = (colStart, colEnd, rowStart, rowEnd) => ({ colStart, colEnd, rowStart, rowEnd, zIndex: 0 });
 
@@ -58,6 +58,29 @@ describe('columnLayout', () => {
     expect(newBlockColumns([f(9, 17, 1, 3)], 3, 24, { col: 1, row: 2 })).toEqual({ col: 1, span: 1 });
     // Free columns on both sides of the drop column.
     expect(newBlockColumns([f(1, 5, 1, 3)], 6, 24, { col: 3, row: 1 })).toEqual({ col: 1, span: 5 });
+  });
+});
+
+// ─── Fitting a block that was just added, in a freeform section ─────────
+describe('shortenBlock', () => {
+  const rowsOf = (list) => list.map((p) => `${p.rowStart}-${p.rowEnd}`);
+  it('pulls up what stands right under it, and nothing else', () => {
+    // A heading with a button under it, beside a photo; a line further down.
+    const at = [f(3, 13, 2, 5), f(3, 13, 5, 6), f(13, 25, 1, 7), f(1, 25, 8, 9)];
+    expect(rowsOf(shortenBlock(at, 0, 4))).toEqual(['2-4', '4-5', '1-7', '8-9']);
+    expect(rowsOf(at)).toEqual(['2-5', '5-6', '1-7', '8-9']); // the list itself is left alone
+  });
+  it('moves a whole stack, up to the first gap', () => {
+    const at = [f(1, 13, 1, 5), f(1, 13, 5, 6), f(1, 7, 6, 8), f(1, 13, 9, 10)];
+    expect(rowsOf(shortenBlock(at, 0, 3))).toEqual(['1-3', '3-4', '4-6', '9-10']);
+  });
+  it('leaves everything where it is when a block would run into another one', () => {
+    // Wider than the shortened block: beside it there is a photo.
+    const wide = [f(1, 13, 1, 5), f(1, 25, 5, 6), f(13, 25, 1, 5)];
+    expect(rowsOf(shortenBlock(wide, 0, 3))).toEqual(['1-3', '5-6', '1-5']);
+    // E would follow B up, into Z.
+    const [target, b, z, e] = [f(1, 13, 1, 5), f(5, 8, 5, 9), f(10, 25, 5, 9), f(10, 13, 9, 10)];
+    expect(rowsOf(shortenBlock([target, b, z, e], 0, 3))).toEqual(['1-3', '5-9', '5-9', '9-10']);
   });
 });
 

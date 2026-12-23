@@ -48,6 +48,9 @@ pgdata/
 # Temporary staging switchback doc (contains credentials)
 .SWITCHBACK-STAGING.md
 
+# Describes security holes that are still open; this repository is public
+docs/forms-todo.md
+
 # Member photo uploads (local dev storage)
 server/uploads/
 

@@ -12,14 +12,17 @@ const generateTokens = (userId, rememberMe = false) => {
 export const login = async (req, res) => {
   try {
     const { username, password, rememberMe = false } = req.body;
+    if (typeof username !== 'string' || typeof password !== 'string') {
+      return res.status(400).json({ error: 'Enter your username and password' });
+    }
     console.log('Login attempt for username:', username);
     
     const user = await prisma.user.findUnique({ where: { username } });
     console.log('User found:', !!user);
     
-    // For seeded admin users, bypass bcrypt if password starts with 'hashed_' to make local dev easier, 
-    // but typically we should seed actual hashed passwords. We'll do a simple check.
-    const validPassword = user && (user.password === password || await bcrypt.compare(password, user.password));
+    // Passwords are stored scrambled (bcrypt). Never compare with the stored text
+    // itself: anyone who saw the user table could sign in with it.
+    const validPassword = !!user && await bcrypt.compare(password, user.password);
     console.log('Password valid:', validPassword);
     
     if (!validPassword) return res.status(401).json({ error: 'Invalid credentials' });
@@ -49,7 +52,7 @@ export const login = async (req, res) => {
     });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({ error: 'Server error during login', details: error.message });
+    res.status(500).json({ error: 'Server error during login' });
   }
 };
 
@@ -74,7 +77,7 @@ export const refresh = async (req, res) => {
     const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
     const user = await prisma.user.findUnique({ where: { id: decoded.id } });
 
-    if (!user || user.refreshToken !== refreshToken) {
+    if (!user || !user.isActive || user.refreshToken !== refreshToken) {
       return res.status(403).json({ error: 'Invalid refresh token' });
     }
 
@@ -92,7 +95,8 @@ export const refresh = async (req, res) => {
 
     res.cookie('token', token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 15 * 60 * 1000 });
     res.cookie('refreshToken', newRefreshToken, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: refreshMaxAge });
-    res.json({ refreshToken: newRefreshToken });
+    // The new sign-in is only in the cookies, out of reach of scripts in the page.
+    res.json({ message: 'Signed in' });
   } catch (error) {
     res.status(403).json({ error: 'Invalid or expired refresh token' });
   }

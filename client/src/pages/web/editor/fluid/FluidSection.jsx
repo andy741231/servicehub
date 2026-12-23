@@ -1,16 +1,18 @@
 import { useState, useRef, useEffect } from 'react';
 import { Plus, Smartphone, RotateCcw, EyeOff } from 'lucide-react';
-import { sectionLabel } from '../editorUtils.js';
+import { missingMedia, sectionLabel } from '../editorUtils.js';
 import { sectionTextTone } from '../../../../site/textTone.js';
 
 import FluidBlock from './FluidBlock.jsx';
 import SectionControls from './SectionControls.jsx';
 import SectionHeightHandle from './SectionHeightHandle.jsx';
+import { CARD, TEXT_BUTTON } from './pageControls.js';
+import PhotoPrompt from '../PhotoPrompt.jsx';
 import { layerOrder } from '../blockPanelRules.js';
-import { sectionColumns, restack, columnSpan } from './columnLayout.js';
+import { sectionColumns, restack, columnSpan, shortenBlock } from './columnLayout.js';
 import {
   fluidGridMetrics, sectionBoxStyle, sectionHeight, sectionHeightPatch, sectionAlignStyle, isMobileAuto, mobileAutoFlow, setsOwnHeight,
-  sectionContentWidthStyle, sectionWidthAttr, sectionDividerStyle, SectionVideo,
+  sectionContentWidthStyle, sectionWidthAttr, sectionDividerStyle, sectionOverlayAlpha, SectionVideo,
 } from '../../../../site/SiteSections.jsx';
 
 const DEFAULT_CFG = {
@@ -71,7 +73,7 @@ export default function FluidSection({
   isLastSection,
   viewport = 'desktop',
   readOnly,
-  prototype = false,
+  compact = false, // a phone: fewer, larger controls (the phone view has them too)
   bare = false, // chrome-as-section mode (Header & Footer): no section chip/toolbar —
               // the section IS the chrome bar, so only blocks get chrome
   label,        // accessible/preview name override ("Header", "Footer")
@@ -85,6 +87,7 @@ export default function FluidSection({
   const cfg = tryHeight == null ? savedCfg : { ...savedCfg, ...sectionHeightPatch(tryHeight, { mobile: isMobile }) };
   const section = tryHeight == null ? savedSection : { ...savedSection, fluidConfig: cfg };
   const align = sectionAlignStyle(cfg, { mobile: isMobile });
+  const waitingFor = missingMedia(savedSection); // 'image' | 'video' | null
   const blocks = section.blocks || [];
   const mobileAuto = isMobile && isMobileAuto(blocks);
 
@@ -225,9 +228,8 @@ export default function FluidSection({
         const target = next[i];
         const delta = (target.rowStart + (wanted - placements[i].rowStart)) - target.rowEnd;
         if (delta < 0 && shrink) {
-          // Fit a just-inserted block to its content. Blocks below keep their
-          // rows (moving them could collide with blocks in other columns).
-          target.rowEnd = Math.max(target.rowStart + 1, target.rowEnd + delta);
+          // Fit a just-inserted block to its content.
+          shortenBlock(next, i, Math.max(target.rowStart + 1, target.rowEnd + delta)).forEach((p, j) => { next[j] = p; });
           changed = true;
           continue;
         }
@@ -304,7 +306,6 @@ export default function FluidSection({
   // section's first block.
   const chromeStyle = { opacity: actionsVisible ? 1 : 0, pointerEvents: actionsVisible ? 'auto' : 'none', visibility: actionsVisible ? 'visible' : 'hidden' };
   const bareChrome = actionsVisible || (hovered && !hasSelectedBlock);
-  const pillShadow = 'shadow-[0_2px_8px_rgba(16,20,30,0.15),0_1px_2px_rgba(16,20,30,0.08)]';
   // Hidden on the public site (fluidConfig.hidden; SiteSections skips it).
   const hidden = !!cfg?.hidden;
 
@@ -326,6 +327,7 @@ export default function FluidSection({
       blockIndex={bIdx}
       sectionIndex={sectionIndex}
       fluid={placements[bIdx]}
+      layout={layoutKey}
       flowStyle={mobileAuto ? flow.itemStyle(bIdx) : null}
       gridColumns={gridColumns}
       rowHeight={rowHeight}
@@ -333,6 +335,7 @@ export default function FluidSection({
       gapV={gapV}
       colWidth={colWidth}
       selected={selectedBlockIds?.has(block.id) ?? false}
+      sectionActive={controlsVisible}
       onHoverChange={(on) => onBlockHover(block.id, on)}
       readOnly={readOnly}
       onSelect={(additive) => onSelectBlock(block.id, { additive })}
@@ -357,7 +360,7 @@ export default function FluidSection({
       allPlacements={placements}
       viewport={viewport}
       autoFit={isJustAdded ? isJustAdded(block.id) : false}
-      prototype={prototype}
+      compact={compact || isMobile}
     />
   );
 
@@ -459,13 +462,13 @@ export default function FluidSection({
           between sections (SectionGap), so two neighbours never stack two. */}
 
       {/* Page sections: their controls, on the section (SectionControls). */}
-      {!readOnly && !bare && controlsVisible && controls && (
+      {!readOnly && !bare && controlsVisible && controls && !incoming && (
         <SectionControls
           section={section}
           index={sectionIndex}
           isLast={isLastSection}
           stepAside={dropRow != null}
-          prototype={prototype}
+          compact={compact || isMobile}
           {...controls}
         />
       )}
@@ -491,14 +494,16 @@ export default function FluidSection({
           className="site-editor-chrome site-editor-ui absolute left-4 flex items-center gap-2 z-[2000] transition-opacity duration-100"
           style={{ top: 16, transformOrigin: 'top left', opacity: bareChrome ? 1 : 0, pointerEvents: bareChrome ? 'auto' : 'none', visibility: bareChrome ? 'visible' : 'hidden' }}
         >
-          <div className={`bg-white rounded-lg ${pillShadow} flex items-center gap-0.5 p-0.5`} role="toolbar" aria-label="Section tools">
+          <div className={CARD} role="toolbar" aria-label="Section tools">
             <button
+              type="button"
               onClick={(e) => { e.stopPropagation(); onAddBlock(sectionIndex, e.currentTarget); }}
-              className="inline-flex items-center gap-1 h-9 px-2.5 rounded-full text-[12px] font-semibold hover:bg-surface-raised"
+              className={TEXT_BUTTON}
               style={{ color: 'hsl(var(--editor-block-text))' }}
-              title="Add block to this section"
+              aria-label="Add Block"
+              title="Add a block to this section"
             >
-              <Plus className="w-3.5 h-3.5" /> Add Block
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add block
             </button>
           </div>
         </div>
@@ -507,27 +512,43 @@ export default function FluidSection({
       {/* ── Mobile layout mode (mobile view only) ──────────────────────── */}
       {!readOnly && isMobile && blocks.length > 0 && (
         <div className="site-editor-chrome site-editor-ui absolute bottom-3 left-1/2 -translate-x-1/2 z-[2000] transition-opacity duration-100" style={{ transformOrigin: 'bottom center', ...chromeStyle }}>
-          {mobileAuto ? (
-            <button
-              onClick={(e) => { e.stopPropagation(); customizeMobile(); }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white text-text-base text-[11px] font-bold uppercase tracking-[0.06em] ${pillShadow} hover:bg-surface-raised whitespace-nowrap`}
-              title="Blocks stack automatically on phones. Customize to drag and resize them."
-            >
-              <Smartphone className="w-3 h-3" /> Auto layout · Customize
-            </button>
-          ) : (
-            <button
-              onClick={(e) => { e.stopPropagation(); resetMobileToAuto(); }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white text-text-base text-[11px] font-bold uppercase tracking-[0.06em] ${pillShadow} hover:bg-surface-raised whitespace-nowrap`}
-              title="Discard the custom mobile layout and stack blocks automatically"
-            >
-              <RotateCcw className="w-3 h-3" /> Reset to auto layout
-            </button>
-          )}
+          <div className={CARD}>
+            {mobileAuto ? (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); customizeMobile(); }}
+                className={TEXT_BUTTON}
+                title="Blocks stack by themselves on phones. Arrange them yourself to drag and resize them."
+              >
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" /> Auto layout · Customize
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); resetMobileToAuto(); }}
+                className={TEXT_BUTTON}
+                title="Drop your own arrangement for phones and let the blocks stack by themselves"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Reset to auto layout
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       <SectionVideo cfg={cfg} />
+
+      {/* A ready-made section whose photo or video isn't chosen yet. */}
+      {waitingFor && (
+        <PhotoPrompt
+          kind={waitingFor}
+          dark={sectionOverlayAlpha(cfg)}
+          quiet={readOnly}
+          bottom={isMobile ? 60 : hidden ? 48 : 12} // above the phone view's own button, or "Hidden on the site"
+          onPick={(url) => onUpdateSection(sectionIndex, { fluidConfig: { ...savedCfg, [waitingFor === 'video' ? 'backgroundVideo' : 'backgroundImage']: url, wantsMedia: undefined } })}
+          onSkip={() => onUpdateSection(sectionIndex, { fluidConfig: { ...savedCfg, wantsMedia: undefined } })}
+        />
+      )}
 
       {hidden && !readOnly && (
         <div className="site-editor-chrome site-editor-ui absolute left-4 bottom-3 z-[1999] inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white text-[11px] font-semibold text-warning shadow pointer-events-none" style={{ transformOrigin: 'bottom left' }}>
@@ -544,7 +565,7 @@ export default function FluidSection({
         data-columns={columns || ''}
         data-section-width={sectionWidthAttr(cfg)}
         // Content width, the video layer and the hidden look apply only when set.
-        style={{ ...gridStyle, ...align.grid, ...sectionContentWidthStyle(cfg), ...(cfg.backgroundVideo ? { zIndex: 1 } : {}), ...(hidden ? { opacity: 0.45 } : {}) }}
+        style={{ ...gridStyle, ...align.grid, ...sectionContentWidthStyle(cfg), ...(cfg.backgroundVideo || waitingFor ? { zIndex: 1 } : {}), ...(hidden ? { opacity: 0.45 } : {}) }}
         className="relative"
         onMouseDown={(e) => {
           // Clicking the empty grid selects the section

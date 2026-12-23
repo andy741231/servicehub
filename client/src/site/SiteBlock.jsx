@@ -9,7 +9,7 @@
  */
 import { Star, Image as ImageIcon, Check, Settings, MessageCircle, RefreshCw, Wrench } from 'lucide-react';
 import { SiteEditContext, useSiteEdit, Text, Image, Link, ListAdd } from './fields';
-import { rt, renderRichText, buttonClass, resolveUrl } from './siteRichText';
+import { isSafeUrl, rt, renderRichText, buttonClass, resolveUrl } from './siteRichText';
 import { textToneFor } from './textTone';
 import { BLOCK_SHADOWS, buttonOwnStyle } from './buttonStyle';
 import FormEmbed from './FormEmbed';
@@ -163,6 +163,7 @@ export default function SiteBlock({ block }) {
       // auto-stacked item's min-height, inherited). `fit: contain` shows the
       // whole image (logos, posters) instead of cropping it.
       const fit = c.fit === 'contain' ? 'object-contain' : 'object-cover';
+      const link = isSafeUrl(c.link);
       const img = (
         <Image
           path="url" value={c.url} alt={c.alt || ''}
@@ -173,7 +174,7 @@ export default function SiteBlock({ block }) {
       );
       return (
         <figure className={`relative w-full h-full m-0 overflow-hidden ${cc}`} style={{ ...sStyle, minHeight: 'inherit' }}>
-          {!edit && c.link ? <a href={c.link} aria-label={c.alt || undefined} className="absolute inset-0">{img}</a> : img}
+          {!edit && link ? <a href={link} aria-label={c.alt || undefined} className="absolute inset-0">{img}</a> : img}
           {c.caption && (
             <figcaption className="absolute bottom-0 left-0 right-0 px-4 py-3 text-sm bg-gradient-to-t from-black/60 to-transparent pointer-events-none" style={{ color: 'hsl(var(--text-inverse))' }}>
               {c.caption}
@@ -326,7 +327,8 @@ export default function SiteBlock({ block }) {
       // a Google map (no API key — the public embed). Zoom, Map / Satellite,
       // black-and-white and a "Get directions" link; a pasted embed URL wins.
       const q = String(c.address || '').trim();
-      const src = c.embedUrl || (q ? `https://www.google.com/maps?q=${encodeURIComponent(q)}&z=${Math.min(20, Math.max(3, Number(c.zoom) || 15))}&t=${c.mapType === 'satellite' ? 'k' : 'm'}&output=embed` : '');
+      const own = isSafeUrl(c.embedUrl);
+      const src = /^https?:/i.test(own) ? own : (q ? `https://www.google.com/maps?q=${encodeURIComponent(q)}&z=${Math.min(20, Math.max(3, Number(c.zoom) || 15))}&t=${c.mapType === 'satellite' ? 'k' : 'm'}&output=embed` : '');
       const h = Number(c.height) || undefined;
       return (
         <section className={`py-12 px-6 ${cc}`} style={sStyle}>
@@ -420,7 +422,7 @@ export default function SiteBlock({ block }) {
                 <Image path={`images.${i}.url`} value={image.url} alt={image.alt || stripHtml(image.caption)} className={imgCls} />
                 {!logos && (image.caption || edit) && (
                   <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-4">
-                    <Text as="p" className="text-inverse text-sm" path={`images.${i}.caption`} value={image.caption} placeholder="Caption" />
+                    <Text optional as="p" className="text-inverse text-sm" path={`images.${i}.caption`} value={image.caption} placeholder="Caption" />
                   </div>
                 )}
               </div>
@@ -540,9 +542,7 @@ export default function SiteBlock({ block }) {
             <Text optional as="p" className="text-xl text-muted mb-12" path="description" value={c.description} placeholder="Description" multiline />
             {embedUrl || c.videoFile ? (
               <VideoPlayer embedUrl={embedUrl} file={c.videoFile} poster={c.poster} title={c.title} edit={edit} />
-            ) : (
-              <div className="bg-surface-tertiary rounded-lg p-12 text-subtle">Add a YouTube or Vimeo link, or upload a video, in this block’s settings</div>
-            )}
+            ) : edit?.EmptyVideo && <edit.EmptyVideo />}
           </div>
         </section>
       );

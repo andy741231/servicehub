@@ -11,62 +11,93 @@ export function generateClientId(prefix = 'entity') {
 }
 
 /**
- * Block catalog for the block picker. `rows` is the starting height on the
- * 80px layout grid (new blocks are then fitted to their content), `category`
- * groups the picker, `keywords` help search. Legacy 'grid' is not offered.
+ * The block catalogue. A block is one thing that works anywhere on a page, at
+ * any size. Whole bands of a page made of several blocks (heroes, a call to
+ * action, service times…) are ready-made sections instead (sectionTemplates.js).
+ *
+ * `category` is the group in the block list and `rows` the starting height on
+ * the 80px layout grid (new blocks are then fitted to their content);
+ * `description` is the tooltip and, with `keywords`, what search looks through.
+ * Each block's picture is in blockGlyphs.jsx. Legacy 'grid' is not listed.
  */
-// Picker groups, by what you're making (UX plan 4.2), in picker order. Each
-// block's picture is a schematic glyph (blockGlyphs.jsx), not an icon here.
-export const BLOCK_CATEGORIES = ['Text & buttons', 'Heroes & banners', 'Media', 'Cards & lists', 'Forms & maps', 'Embed & social'];
+export const BLOCK_CATEGORIES = ['Words', 'Pictures', 'Video, sound and more', 'Lists', 'For your visitors'];
 export const CHROME_CATEGORY = 'Header & footer';
 export const BLOCK_TYPES = [
-  { id: 'text',         name: 'Text',         category: 'Text & buttons', rows: 3, naturalCols: 14, description: 'Paragraphs, headings and lists', keywords: 'paragraph copy body rich' },
-  { id: 'button',       name: 'Button',       category: 'Text & buttons', rows: 1, naturalCols: 6, description: 'A call-to-action button', keywords: 'cta link action donate give' },
-  { id: 'quote',        name: 'Quote',        category: 'Text & buttons', rows: 3, naturalCols: 14, description: 'Large pull quote', keywords: 'testimonial citation' },
-  { id: 'divider',      name: 'Divider',      category: 'Text & buttons', rows: 1, naturalCols: 8, description: 'A line between blocks', keywords: 'separator rule line hr dots' },
-  { id: 'shape',        name: 'Shape',        category: 'Text & buttons', rows: 3, naturalCols: 4, description: 'A coloured shape — circle, pill, blob…', keywords: 'shape circle rectangle triangle blob decoration graphic' },
-  { id: 'marquee',      name: 'Scrolling text', category: 'Text & buttons', rows: 1, description: 'A line of text that scrolls across', keywords: 'marquee ticker scroll banner moving text' },
-  { id: 'spacer',       name: 'Spacer',       category: 'Text & buttons', rows: 1, naturalCols: 8, description: 'Empty vertical space', keywords: 'space gap blank whitespace padding' },
-  { id: 'hero',         name: 'Hero', category: 'Heroes & banners', rows: 6, naturalCols: 16, description: 'Large headline with a subtitle', keywords: 'banner header title welcome' },
-  { id: 'parallax-hero', name: 'Parallax hero', category: 'Heroes & banners', rows: 7, sectionWidth: 'full', description: 'Layered full-width hero with depth', keywords: 'hero parallax banner layers scroll mouse full bleed' },
-  { id: 'intro',        name: 'Introduction', category: 'Heroes & banners', rows: 5, naturalCols: 16, description: 'Colored band with a title and button', keywords: 'call to action cta button' },
-  { id: 'split-banner', name: 'Service times', category: 'Heroes & banners', rows: 5, naturalCols: 16, description: 'Callout with a list of times', keywords: 'split banner sunday schedule worship' },
-  { id: 'image',        name: 'Image',        category: 'Media', rows: 5, naturalCols: 8, description: 'A photo that fills its space', keywords: 'photo picture banner full width logo poster' },
-  { id: 'gallery',      name: 'Gallery',      category: 'Media', rows: 6, description: 'Grid of images with captions', keywords: 'photos images pictures logos' },
-  { id: 'carousel',     name: 'Slideshow',    category: 'Media', rows: 7, sectionWidth: 'full', description: 'Photos one at a time, with arrows', keywords: 'carousel slider slides rotating banner' },
-  { id: 'video',        name: 'Video',        category: 'Media', rows: 7, naturalCols: 12, description: 'YouTube or Vimeo video', keywords: 'youtube vimeo sermon' },
-  { id: 'audio',        name: 'Audio',        category: 'Media', rows: 2, naturalCols: 10, description: 'Sermon recording or podcast player', keywords: 'sermon podcast mp3 sound recording listen' },
-  { id: 'features',     name: 'Features',     category: 'Cards & lists', rows: 7, naturalCols: 18, description: 'Cards with an icon or number', keywords: 'cards grid services ministries' },
-  { id: 'feature-cards', name: 'Feature cards', category: 'Cards & lists', rows: 7, naturalCols: 18, description: 'Content, hover-reveal or icon cards', keywords: 'cards grid hover icon overlay features codrops' },
-  { id: 'highlights',   name: 'Highlights',   category: 'Cards & lists', rows: 7, naturalCols: 18, description: 'Image cards with a button', keywords: 'cards images programs' },
-  { id: 'testimonials', name: 'Testimonials', category: 'Cards & lists', rows: 5, naturalCols: 14, description: 'What people say', keywords: 'quotes reviews stories' },
-  { id: 'trust-bar',    name: 'Trust bar',    category: 'Cards & lists', rows: 2, naturalCols: 16, description: 'Short numbered proof points', keywords: 'stats numbers points' },
-  { id: 'accordion',    name: 'Accordion',    category: 'Cards & lists', rows: 5, naturalCols: 14, description: 'Questions that open to show answers', keywords: 'faq questions answers collapse expand toggle' },
-  { id: 'events',       name: 'Events',       category: 'Cards & lists', rows: 6, naturalCols: 14, description: 'Upcoming events list', keywords: 'calendar dates' },
-  { id: 'table',        name: 'Table', category: 'Cards & lists', rows: 5, naturalCols: 16, description: 'Rows, columns, merges and rich cells', keywords: 'table data grid schedule comparison matrix rows columns nested' },
-  { id: 'form',         name: 'Form',         category: 'Forms & maps', rows: 7, naturalCols: 12, description: 'A form from the Forms app', keywords: 'signup sign up rsvp register prayer request survey' },
-  { id: 'contact',      name: 'Contact',      category: 'Forms & maps', rows: 6, naturalCols: 14, description: 'Email, phone, address and a form', keywords: 'email phone address form' },
-  { id: 'newsletter',   name: 'Newsletter',   category: 'Forms & maps', rows: 4, naturalCols: 10, description: 'Email sign-up (placeholder — not connected yet)', keywords: 'newsletter email signup subscribe mailing list' },
-  { id: 'search',       name: 'Search',       category: 'Forms & maps', rows: 1, naturalCols: 10, description: 'Search box for the site\'s pages', keywords: 'search find site lookup' },
-  { id: 'map',          name: 'Map',          category: 'Forms & maps', rows: 5, naturalCols: 12, description: 'Location with an embedded map', keywords: 'address directions location' },
-  { id: 'embed',        name: 'Code',         category: 'Embed & social', rows: 5, naturalCols: 12, description: 'Embed HTML or a widget', keywords: 'embed html iframe widget code script playlist' },
-  { id: 'embed-url',    name: 'Embed',        category: 'Embed & social', rows: 5, naturalCols: 12, description: 'Paste a YouTube, Spotify, SoundCloud or Loom link', keywords: 'embed url link spotify soundcloud loom youtube vimeo player podcast' },
-  { id: 'social',       name: 'Social links', category: 'Embed & social', rows: 1, naturalCols: 6, description: 'Icons linking to your social pages', keywords: 'facebook instagram youtube twitter x linkedin tiktok follow' },
+  { id: 'text',         name: 'Text',         category: 'Words', rows: 3, naturalCols: 14, description: 'Paragraphs, headings and lists', keywords: 'words paragraph copy body rich title headline story' },
+  { id: 'button',       name: 'Button',       category: 'Words', rows: 1, naturalCols: 6, description: 'A button that goes to a page', keywords: 'cta call to action link donate give' },
+  { id: 'marquee',      name: 'Scrolling text', category: 'Words', rows: 1, description: 'A line of text that scrolls across', keywords: 'marquee ticker scroll moving text announcement' },
+  { id: 'divider',      name: 'Divider',      category: 'Words', rows: 1, naturalCols: 8, description: 'A line, dots or empty space between blocks', keywords: 'separator rule line hr dots spacer gap blank whitespace padding' },
+  { id: 'image',        name: 'Image',        category: 'Pictures', rows: 5, naturalCols: 8, description: 'A photo that fills its space', keywords: 'photo picture banner logo poster' },
+  { id: 'gallery',      name: 'Gallery',      category: 'Pictures', rows: 6, description: 'Photos side by side, with captions', keywords: 'photos images pictures grid logos' },
+  { id: 'carousel',     name: 'Slideshow',    category: 'Pictures', rows: 7, sectionWidth: 'full', description: 'Photos one at a time, with arrows', keywords: 'photos pictures carousel slider slides rotating banner' },
+  { id: 'shape',        name: 'Shape',        category: 'Pictures', rows: 3, naturalCols: 4, description: 'A coloured circle, pill, blob…', keywords: 'circle rectangle triangle blob decoration graphic' },
+  { id: 'video',        name: 'Video',        category: 'Video, sound and more', rows: 7, naturalCols: 12, description: 'Your own video, or one from YouTube or Vimeo', keywords: 'youtube vimeo sermon film movie' },
+  { id: 'audio',        name: 'Audio',        category: 'Video, sound and more', rows: 2, naturalCols: 10, description: 'A player for a sermon recording or podcast', keywords: 'sermon podcast mp3 sound recording listen music' },
+  { id: 'embed-url',    name: 'Embed',        category: 'Video, sound and more', rows: 5, naturalCols: 12, description: 'Paste a YouTube, Spotify, SoundCloud or Loom link', keywords: 'embed url link spotify soundcloud loom youtube vimeo player podcast' },
+  { id: 'embed',        name: 'Code',         category: 'Video, sound and more', rows: 5, naturalCols: 12, description: 'Paste HTML or a widget from another website', keywords: 'embed html iframe widget code script playlist' },
+  { id: 'feature-cards', name: 'Cards',       category: 'Lists', rows: 7, naturalCols: 18, description: 'Cards with a photo, an icon or a number', keywords: 'feature cards features highlights grid hover icon number steps ministries programs' },
+  { id: 'accordion',    name: 'Accordion',    category: 'Lists', rows: 5, naturalCols: 14, description: 'Questions that open to show their answers', keywords: 'faq questions answers collapse expand toggle' },
+  { id: 'events',       name: 'Events',       category: 'Lists', rows: 6, naturalCols: 14, description: 'What is coming up, by date', keywords: 'calendar dates upcoming' },
+  { id: 'table',        name: 'Table',        category: 'Lists', rows: 5, naturalCols: 16, description: 'Rows and columns', keywords: 'data grid schedule comparison matrix rows columns times' },
+  { id: 'form',         name: 'Form',         category: 'For your visitors', rows: 7, naturalCols: 12, description: 'A form from the Forms app', keywords: 'signup sign up rsvp register prayer request survey' },
+  { id: 'map',          name: 'Map',          category: 'For your visitors', rows: 5, naturalCols: 12, description: 'Where you are, on a map', keywords: 'address directions location find us' },
+  { id: 'search',       name: 'Search',       category: 'For your visitors', rows: 1, naturalCols: 10, description: 'A box that searches the site’s pages', keywords: 'find site lookup' },
+  { id: 'social',       name: 'Social links', category: 'For your visitors', rows: 1, naturalCols: 6, description: 'Icons that link to your social pages', keywords: 'facebook instagram youtube twitter x linkedin tiktok follow' },
   // Header & footer blocks — only offered on the Header & Footer editor
-  // (chromeOnly keeps them out of the page block picker).
+  // (chromeOnly keeps them out of the page's block list).
   { id: 'nav',         name: 'Navigation',  category: 'Header & footer', rows: 1, chromeOnly: true, description: 'Site logo, menu and button', keywords: 'header menu nav bar' },
   { id: 'logo',        name: 'Logo',        category: 'Header & footer', rows: 1, chromeOnly: true, description: 'Brand mark and site name', keywords: 'brand logo site name' },
   { id: 'link-list',   name: 'Link list', category: 'Header & footer', rows: 3, chromeOnly: true, description: 'A list of footer links', keywords: 'footer links menu column' },
   { id: 'footer-text', name: 'Footer text', category: 'Header & footer', rows: 1, chromeOnly: true, description: 'Small footer text', keywords: 'copyright tagline contact small print' },
+  // Not offered any more. Pages that have one keep it: it still shows on the
+  // site and is edited as before (name, starting size and content stay here).
+  // Now ready-made sections:
+  { id: 'hero',         name: 'Hero',         retired: true, rows: 6, naturalCols: 16 },
+  { id: 'parallax-hero', name: 'Moving layers', retired: true, rows: 7, sectionWidth: 'full' },
+  { id: 'intro',        name: 'Introduction', retired: true, rows: 5, naturalCols: 16 },
+  { id: 'split-banner', name: 'Service times', retired: true, rows: 5, naturalCols: 16 },
+  { id: 'quote',        name: 'Quote',        retired: true, rows: 3, naturalCols: 14 },
+  { id: 'testimonials', name: 'Testimonials', retired: true, rows: 5, naturalCols: 14 },
+  { id: 'trust-bar',    name: 'Trust bar',    retired: true, rows: 2, naturalCols: 16 },
+  { id: 'contact',      name: 'Contact',      retired: true, rows: 6, naturalCols: 14 },
+  // Now part of Cards, and of Divider ("Empty space"):
+  { id: 'features',     name: 'Features',     retired: true, rows: 7, naturalCols: 18 },
+  { id: 'highlights',   name: 'Highlights',   retired: true, rows: 7, naturalCols: 18 },
+  { id: 'spacer',       name: 'Spacer',       retired: true, rows: 1, naturalCols: 8 },
+  // Until it can really sign people up:
+  { id: 'newsletter',   name: 'Newsletter',   retired: true, rows: 4, naturalCols: 10 },
 ];
+/** The blocks to offer on a page, or (`chrome`) in the header and footer. */
+export const offeredBlocks = ({ chrome = false } = {}) => BLOCK_TYPES.filter((b) => !b.retired && (chrome || !b.chromeOnly));
 export const blockCatalogEntry = (type) => BLOCK_TYPES.find((b) => b.id === type);
+/** What a kind of block is called, everywhere: its name in the block list. */
+export const blockTypeLabel = (type) => {
+  const named = blockCatalogEntry(type)?.name;
+  if (named) return named;
+  const words = String(type || 'block').replace(/-/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * How well something fits a search: 0 = that is its name, 1 = its name starts
+ * with it, 2 = its name contains it, 3 = its other words do, null = not at all.
+ * Every word typed has to be found somewhere.
+ */
+export function searchRank(query, { name = '', description = '', keywords = '' }) {
+  const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const own = name.toLowerCase();
+  const all = `${own} ${description} ${keywords}`.toLowerCase();
+  if (!words.length || !words.every((w) => all.includes(w))) return null;
+  const phrase = words.join(' ');
+  return own === phrase ? 0 : own.startsWith(phrase) ? 1 : own.includes(phrase) ? 2 : 3;
+}
 
 /**
  * Natural insert width (Squarespace comparison §10 P1-2): a new block goes
  * in at about its content's width, not the whole section — every page block
  * has one. The catalog's `naturalCols` is on the 24-column grid and scaled
- * for other grids. null = the block fills the width (Parallax hero, Gallery,
- * Slideshow, Scrolling text).
+ * for other grids. null = the block fills the width (Gallery, Slideshow,
+ * Scrolling text).
  */
 export function naturalCols(type, gridColumns = 24) {
   const n = blockCatalogEntry(type)?.naturalCols;
@@ -90,7 +121,7 @@ export function paintsOwnPhoto(block) {
     case 'hero':
       return !!c.backgroundImage;
     case 'feature-cards':
-      return c.cardType === 'hover' || (c.cardType !== 'icon' && c.layout === 'overlay');
+      return c.cardType === 'hover' || (!['icon', 'number'].includes(c.cardType) && c.layout === 'overlay');
     default:
       return false;
   }
@@ -147,7 +178,7 @@ export const makeDefaultBlockContent = (type) => {
     ] };
     case 'form':         return { formId: '', formTitle: '' };
     case 'carousel':     return { aspect: 'wide', autoplay: false, interval: '6', slides: [
-      { image: '', title: 'Welcome', text: 'Add a photo and a short line for each slide.' },
+      { image: '', title: 'Welcome', text: 'Come as you are. There is room for you.' },
       { image: '', title: 'Join us on Sunday', text: '' },
       { image: '', title: 'Serve the city', text: '' },
     ] };
@@ -211,7 +242,7 @@ export const makeDefaultBlockContent = (type) => {
       { name: 'Aisha', role: 'Small group leader', quote: 'There is always room at the table.' },
     ] };
     case 'contact':      return { title: 'Contact Us', subtitle: 'Get in touch with our team', email: 'contact@example.com', phone: '+1 (555) 123-4567', address: '123 Main St, City, State 12345', emailLabel: 'Email', phoneLabel: 'Phone', addressLabel: 'Address', reasonOptions: ['General question', 'Visit planning', 'Community care'] };
-    case 'video':        return { title: 'Featured Video', videoUrl: '', description: 'Add a video description...' };
+    case 'video':        return { title: 'Featured Video', videoUrl: '', description: '' };
     case 'grid':         return { columns: 3, gap: 24, items: [{ width: '33.33%', blocks: [] }, { width: '33.33%', blocks: [] }, { width: '33.33%', blocks: [] }] };
     default:             return {};
   }
@@ -261,7 +292,7 @@ export function autoStackFluid(blocks, gridColumns = 24, rows = 2) {
 }
 
 /**
- * A section's name — one string everywhere (rail, inspector, Layers, toasts,
+ * A section's name — one string everywhere (section, settings, outline, toasts,
  * screen-reader labels): "Section 2", or "Section 2 · Welcome" when it has a
  * name (fluidConfig.name: from its template, or renamed). Never a block type
  * (sections used to be called after their first block — "Image section").
@@ -274,11 +305,31 @@ export const sectionLabel = (section, index) => {
 };
 
 /**
- * Blocks made to run edge to edge (catalog `sectionWidth: 'full'`: Parallax
- * hero, Slideshow). Added to the page they get a Full-width section with no
- * padding — their own, unless the target section is empty.
+ * Blocks that look best edge to edge (catalogue `sectionWidth: 'full'`: Moving
+ * layers, Slideshow). Alone in a section with a width limit or padding, the
+ * section's settings offer to make it run edge to edge.
  */
 export const wantsFullSection = (type) => blockCatalogEntry(type)?.sectionWidth === 'full';
+
+/**
+ * An empty section nobody has done anything to: a ready-made section chosen for
+ * it takes its place instead of landing next to it.
+ */
+export const isUntouchedSection = (section) => {
+  const cfg = section?.fluidConfig || {};
+  return !!section && !(section.blocks || []).length && !section.backgroundColor
+    && !['name', 'theme', 'backgroundImage', 'backgroundVideo', 'height', 'divider', 'hidden'].some((k) => cfg[k]);
+};
+
+/**
+ * 'image' or 'video' while a section waits for its background (`wantsMedia`,
+ * set by ready-made sections); null once it has one, or a colour instead. The
+ * editor shows a stand-in and asks for it (PhotoPrompt); the site ignores it.
+ */
+export const missingMedia = (section) => {
+  const cfg = section?.fluidConfig || {};
+  return cfg.wantsMedia && !cfg.backgroundImage && !cfg.backgroundVideo && !section.backgroundColor ? cfg.wantsMedia : null;
+};
 
 /** fluidConfig for a brand-new section: Standard width unless told otherwise. */
 export const newSectionConfig = (extra = {}) => ({ ...DEFAULT_SECTION.fluidConfig, width: 'standard', ...extra });

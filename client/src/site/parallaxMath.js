@@ -80,12 +80,13 @@ const hexToRgb = (hex) => {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 };
 
+/** The darkening over a photo, or 'none'. A stop of 0 % is where it fades out. */
 export function buildScrimGradient(stops, type = 'linear', angle = 90) {
   const usable = (stops || [])
     .map((s) => ({ color: s?.color, opacity: Math.max(0, Math.min(100, Number(s?.opacity) || 0)), position: Math.max(0, Math.min(100, Number(s?.position) || 0)) }))
-    .filter((s) => s.color && s.opacity > 0)
+    .filter((s) => s.color)
     .sort((a, b) => a.position - b.position);
-  if (!usable.length) return 'none';
+  if (!usable.some((s) => s.opacity > 0)) return 'none';
   const parts = usable.map((s) => {
     const rgb = hexToRgb(s.color);
     const color = rgb ? `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.round(s.opacity) / 100})` : s.color;

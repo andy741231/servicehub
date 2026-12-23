@@ -16,8 +16,7 @@ import WebPages from './pages/web/Pages';
 import WebStyles from './pages/web/Styles';
 import WebAssets from './pages/web/Assets';
 import WebHeaderFooter from './pages/web/HeaderFooter';
-import WebDraftTemplates from './pages/web/DraftTemplates';
-import WebPageTemplates from './pages/web/PageTemplates';
+import WebTemplates from './pages/web/Templates';
 import WebShell from './pages/web/WebShell';
 import FormsIndex from './pages/forms/index';
 import FormsList from './pages/forms/FormsList';
@@ -150,8 +149,8 @@ const router = createBrowserRouter(
             <Route path="header-footer"   element={<WebHeaderFooter />} />
             <Route path="styles"          element={<WebStyles />} />
             <Route path="assets"          element={<WebAssets />} />
-            <Route path="templates"       element={<WebDraftTemplates />} />
-            <Route path="page-templates"  element={<WebPageTemplates />} />
+            <Route path="templates"       element={<WebTemplates />} />
+            <Route path="page-templates"  element={<Navigate to="/hub-admin/web/templates" replace />} />
             <Route path="editor"         element={<Navigate to="/hub-admin/web/pages" replace />} />
             <Route path="editor/:slug"    element={<WebIndex />} />
           </Route>

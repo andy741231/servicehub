@@ -165,6 +165,7 @@ export default function ParallaxHero({ c, cc, sStyle, edit }) {
     >
       <div className="rcmi-ph-bg-fallback" aria-hidden="true" />
       <HeroLayer c={c} layerKey="bg" edit={edit} />
+      {edit?.PhotoPrompt && c.wantsMedia && !c.bgImageUrl && <edit.PhotoPrompt path="bgImageUrl" />}
       {isParallax && <HeroLayer c={c} layerKey="mid" edit={edit} />}
       {isParallax && <HeroLayer c={c} layerKey="fg" edit={edit} />}
       {scrim !== 'none' && <div className="rcmi-ph-scrim" style={{ background: scrim }} aria-hidden="true" />}

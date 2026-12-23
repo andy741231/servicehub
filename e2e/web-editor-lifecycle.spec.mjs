@@ -41,8 +41,7 @@ const guardWrites = (slug, blocked) => (route) => {
   return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: `e2e guard blocked ${method} ${path}` }) });
 };
 
-for (const useNewLayout of [false, true]) {
-test(`editor lifecycle (${useNewLayout ? 'default layout' : 'classic'}): draft → undo/redo → publish → mobile edit → restore → republish`, async ({ page, context, browser }) => {
+test('editor lifecycle: draft → undo/redo → publish → mobile edit → restore → republish', async ({ page, context, browser }) => {
   test.setTimeout(180_000);
   // Local-only: refuse to run real writes against anything but a localhost
   // web server and a local SQL Server (scheme check only — never prints the
@@ -90,21 +89,16 @@ test(`editor lifecycle (${useNewLayout ? 'default layout' : 'classic'}): draft �
     expect(seeded.fluidMobile).toEqual({ colStart: 1, colEnd: 7, rowStart: 1, rowEnd: 8, zIndex: 0 });
     expect(seeded.style).toEqual({ textColor: '#234567' });
 
-    await authenticate(context, { layout: useNewLayout ? 'default' : 'classic' });
+    await authenticate(context);
     await openEditor(page, slug);
 
-    if (useNewLayout) {
-      // The layout the editor opens in; classic is a ⋯-menu choice.
-      await expect(page.locator('[data-editor-prototype]')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Outline', exact: true })).toBeVisible();
-      // Real page actions ride the new layout's menu — Save as template is
-      // present but stays unclicked (the write guard only allows fixture
-      // routes, so clicking would 403 anyway).
-      const menu = await openEditorMoreMenu(page);
-      await expect(menu.getByRole('menuitem', { name: 'Save as template' })).toBeVisible();
-      await expect(menu.getByRole('menuitem', { name: 'Version history' })).toBeVisible();
-      await page.keyboard.press('Escape');
-    }
+    await expect(page.getByRole('button', { name: 'Outline', exact: true })).toBeVisible();
+    // Save as template is there but stays unclicked (the write guard only
+    // allows fixture routes, so clicking would 403 anyway).
+    const menu = await openEditorMoreMenu(page);
+    await expect(menu.getByRole('menuitem', { name: 'Save as template' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Version history' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // ── Draft edit: inline h1 append, autosave persists ──────────────────
     await selectBlock(page, 'Hero');
@@ -119,37 +113,20 @@ test(`editor lifecycle (${useNewLayout ? 'default layout' : 'classic'}): draft �
     await save;
     expect(comparable((await getPage(slug)).sections)[0].blocks[0].content.title).toBe('Lifecycle starting title revised');
 
-    if (useNewLayout) {
-      // Back to classic and into the new layout again — same page (the URL
-      // never changes), same draft state and undo history.
-      const editorUrl = page.url();
-      await clickEditorMoreMenuItem(page, 'Use classic layout');
-      await expect(page.locator('[data-editor-prototype]')).toHaveCount(0);
-      await clickEditorMoreMenuItem(page, 'Use the new layout');
-      await expect(page.locator('[data-editor-prototype]')).toBeVisible();
-      expect(page.url()).toBe(editorUrl);
-    }
-
     // ── Undo / redo round-trip through the saved draft ───────────────────
-    // Classic: blur via a canvas-edge click then Ctrl+Z. New layout: the
-    // outline panel is docked at the left edge, so use the toolbar history
-    // buttons (same handlers the shortcut calls).
-    if (!useNewLayout) await page.mouse.click(5, 880); // move focus off the text field
+    // With the buttons of the top bar: the shortcuts call the same.
     save = nextSave(page, slug);
-    if (useNewLayout) await page.getByRole('button', { name: 'Undo' }).click();
-    else await page.keyboard.press('Control+z');
+    await page.getByRole('button', { name: 'Undo' }).click();
     await save;
     expect(comparable((await getPage(slug)).sections)).toEqual(baseline);
     save = nextSave(page, slug);
-    if (useNewLayout) await page.getByRole('button', { name: 'Redo' }).click();
-    else await page.keyboard.press('Control+Shift+Z');
+    await page.getByRole('button', { name: 'Redo' }).click();
     await save;
     expect(comparable((await getPage(slug)).sections)[0].blocks[0].content.title).toBe('Lifecycle starting title revised');
 
     // ── Reload: the canvas shows the persisted draft ─────────────────────
     await page.reload();
     await canvas(page).locator('.public-site.site-editor').waitFor();
-    if (useNewLayout) await expect(page.locator('[data-editor-prototype]')).toBeVisible();
     await expect(block(page, 'Hero').locator('h1')).toContainText('Lifecycle starting title revised');
 
     // ── Publish through the normal confirmation ──────────────────────────
@@ -194,7 +171,7 @@ test(`editor lifecycle (${useNewLayout ? 'default layout' : 'classic'}): draft �
     await expect(canvas(page).locator('.public-site.site-preview')).toContainText('Lifecycle starting title revised phone');
     await visitorPage.reload();
     await expect(visitorPage.getByRole('heading', { name: 'Lifecycle starting title revised', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: useNewLayout ? 'Back to editor' : 'Close preview' }).click();
+    await page.getByRole('button', { name: 'Back to editor' }).click();
     await expect(canvas(page).locator('.public-site.site-editor')).toBeVisible();
 
     // ── Version history: restore the baseline snapshot ───────────────────
@@ -233,4 +210,3 @@ test(`editor lifecycle (${useNewLayout ? 'default layout' : 'classic'}): draft �
     try { await visitorContext?.close(); } finally { await deleteFixturePage(fixture.id); }
   }
 });
-}

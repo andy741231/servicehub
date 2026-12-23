@@ -69,13 +69,15 @@ export function PageSuggestions({ query, onPick, tone = 'light', max = 8 }) {
 /**
  * Inspector link field: an input that lists the site's pages while focused —
  * all of them until you type (the current value doesn't filter the list).
+ * Anything else given (an id, a label) goes on the input.
  */
-export function LinkInput({ value, onChange, placeholder, className }) {
+export function LinkInput({ value, onChange, placeholder, className, ...input }) {
   const [focused, setFocused] = useState(false);
   const [typed, setTyped] = useState(false);
   return (
     <div className="relative">
       <input
+        {...input}
         className={className}
         value={value || ''}
         placeholder={placeholder}

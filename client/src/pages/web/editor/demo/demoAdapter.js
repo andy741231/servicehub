@@ -198,7 +198,7 @@ const apiError = (config, status, message) => {
   error.response = {
     data: { error: message },
     status,
-    statusText: 'Prototype route unavailable',
+    statusText: 'Not in the demo',
     headers: {},
     config,
   };
@@ -206,15 +206,15 @@ const apiError = (config, status, message) => {
 };
 
 /**
- * Axios adapter for the standalone editor prototype. State lives only in this
+ * Axios adapter for the standalone editor demo. State lives only in this
  * module instance: a reload resets it and no route can reach the real API.
  */
-export function createPrototypeAdapter() {
+export function createDemoAdapter() {
   const draft = initialPage();
   let publishedSnapshot = null;
   const assets = demoAssets();
 
-  return async function prototypeAdapter(config) {
+  return async function demoAdapter(config) {
     const method = String(config.method || 'get').toUpperCase();
     const path = config.url || '';
     const body = parseData(config.data);
@@ -268,6 +268,6 @@ export function createPrototypeAdapter() {
       return response(config, asset);
     }
 
-    return apiError(config, 418, `The editor prototype does not support ${method} ${path}.`);
+    return apiError(config, 418, `The editor demo does not support ${method} ${path}.`);
   };
 }

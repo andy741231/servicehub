@@ -71,7 +71,7 @@ export default function EditorDialogs({ showKeyboardHelp, onCloseKeyboardHelp })
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
-                    <span>Drag blocks from Add block straight onto the page</span>
+                    <span>Point at a section for its buttons: add a block, edit the section, or its menu for more</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
@@ -79,7 +79,7 @@ export default function EditorDialogs({ showKeyboardHelp, onCloseKeyboardHelp })
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-subtle mt-0.5" aria-hidden="true">–</span>
-                    <span>Block and section settings are in the panel on the right</span>
+                    <span>Settings in the top bar shows the settings of whatever you select</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-subtle mt-0.5" aria-hidden="true">–</span>

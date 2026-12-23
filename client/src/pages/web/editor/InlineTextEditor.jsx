@@ -26,11 +26,10 @@ import {
  */
 const TOOLBAR_HEIGHT = 40; // approximate, used for initial placement
 const VIEWPORT_MARGIN = 8; // px from viewport edge
-const TOP_SAFE_MARGIN = 60; // stay below the 52px sticky editor toolbar
+const NEAR = 160; // px: a field's edge this close to the line you are on counts as near
 const GAP = 10; // px between toolbar and selection
-// True while the new editor layout is mounted — the sandbox demo and the
-// dev opt-in both put [data-editor-prototype] on the editor's root element.
-const hasNewLayout = () => !!document.querySelector('[data-editor-prototype]');
+/** Stay below the editor's top bar (its height depends on the window). */
+const safeTopOf = () => (document.querySelector('[data-editor-mode]')?.getBoundingClientRect().bottom ?? 52) + VIEWPORT_MARGIN;
 
 export default function InlineTextEditor({
   content,
@@ -106,11 +105,9 @@ export default function InlineTextEditor({
       el.innerHTML = '';
     }
     onChange?.(el.innerHTML);
-    // New layout: keep the toolbar glued to the field through the re-render
-    // an autosave/content update can trigger right after a keystroke.
-    if (hasNewLayout()) {
-      requestAnimationFrame(() => computePositionRef.current?.());
-    }
+    // Keep the toolbar glued to the field through the re-render an autosave
+    // or content update can trigger right after a keystroke.
+    requestAnimationFrame(() => computePositionRef.current?.());
   }, [onChange]);
 
   // Single-line fields (headings, button labels, eyebrows) should not allow
@@ -221,53 +218,33 @@ export default function InlineTextEditor({
     const off = frameEl ? frameEl.getBoundingClientRect() : { left: 0, top: 0 };
     // The desktop canvas may be scaled down to fit beside side panels.
     const k = Number(frameEl?.dataset?.canvasScale) || 1;
-    const rect = {
-      top: frameRect.top * k + off.top, bottom: frameRect.bottom * k + off.top,
-      left: frameRect.left * k + off.left, width: frameRect.width * k,
-    };
+    const inWindow = (r) => ({ top: r.top * k + off.top, bottom: r.bottom * k + off.top, left: r.left * k + off.left, width: r.width * k });
+    const rect = inWindow(frameRect);
+    const field = ref.current ? inWindow(ref.current.getBoundingClientRect()) : rect;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const tbEl = toolbarRef.current;
     const tbWidth = tbEl ? tbEl.offsetWidth : 480;
     const tbHeight = tbEl ? tbEl.offsetHeight : TOOLBAR_HEIGHT;
 
-    // The safe top is the prototype toolbar's real height when it's mounted
-    // (104px on phone, 64px on desktop), else the standard editor's 52px bar.
-    const chromeEl = document.querySelector('[data-editor-prototype] .prototype-toolbar');
-    const safeTop = chromeEl ? (chromeEl.offsetHeight || 0) + VIEWPORT_MARGIN : TOP_SAFE_MARGIN;
+    const safeTop = safeTopOf();
 
-    // Vertical: prefer above, flip below if not enough room.
-    const spaceAbove = rect.top - safeTop;
-    const spaceBelow = vh - rect.bottom - VIEWPORT_MARGIN;
-    let top;
-    let flip = false;
-    if (spaceAbove >= tbHeight + GAP && spaceAbove >= spaceBelow) {
-      top = rect.top - tbHeight - GAP; // above
-    } else if (spaceBelow >= tbHeight + GAP) {
-      top = rect.bottom + GAP; // below
-      flip = true;
-    } else {
-      // Not enough room on either side — pick whichever has more and clamp.
-      if (spaceAbove >= spaceBelow) {
-        top = Math.max(safeTop, rect.top - tbHeight - GAP);
-      } else {
-        top = Math.min(vh - tbHeight - VIEWPORT_MARGIN, rect.bottom + GAP);
-        flip = true;
-      }
-    }
-    // Prototype chrome only: keep the toolbar under its taller chrome bar
-    // and off the viewport's bottom edge. The standard editor keeps the
-    // branch math above unchanged.
-    if (chromeEl) top = Math.min(Math.max(top, safeTop), Math.max(safeTop, vh - tbHeight - VIEWPORT_MARGIN));
+    // Vertical: above the text, else below it — the whole field, so none of
+    // its lines is covered; in a long one, the line you are on.
+    const need = tbHeight + GAP;
+    const over = [field.top, rect.top].find((y, i) => (i || rect.top - y < NEAR) && y - safeTop >= need);
+    const under = [field.bottom, rect.bottom].find((y, i) => (i || y - rect.bottom < NEAR) && vh - VIEWPORT_MARGIN - y >= need);
+    const flip = over == null && (under != null || rect.top - safeTop < vh - VIEWPORT_MARGIN - rect.bottom);
+    let top = flip ? (under ?? rect.bottom) + GAP : (over ?? rect.top) - need;
+    // Never under the top bar or off the bottom edge.
+    top = Math.min(Math.max(top, safeTop), Math.max(safeTop, vh - tbHeight - VIEWPORT_MARGIN));
 
-    // Horizontal: center on the rect, clamp to viewport.
-    let left = rect.left + rect.width / 2;
+    // Horizontal: centred on the rect, but beside the side panels, not over
+    // them — or as far as the window goes, where the page is narrower than it.
+    const area = frameEl?.closest('.web-editor-canvas-area, main')?.getBoundingClientRect();
+    const [from, to] = area && area.width >= tbWidth + 2 * VIEWPORT_MARGIN ? [area.left, area.right] : [0, vw];
     const halfWidth = tbWidth / 2;
-    if (left - halfWidth < VIEWPORT_MARGIN) {
-      left = VIEWPORT_MARGIN + halfWidth;
-    } else if (left + halfWidth > vw - VIEWPORT_MARGIN) {
-      left = vw - VIEWPORT_MARGIN - halfWidth;
-    }
+    const left = Math.max(from + VIEWPORT_MARGIN + halfWidth, Math.min(rect.left + rect.width / 2, to - VIEWPORT_MARGIN - halfWidth));
 
     setVisible(true);
     setPosition({ top, left, flip });
@@ -286,16 +263,11 @@ export default function InlineTextEditor({
       return;
     }
     const sel = winOf().getSelection();
-    // New layout only: while the field genuinely has focus, a momentarily
-    // empty/invalid selection (mid-input re-render) keeps the toolbar at the
-    // field instead of flickering away.
-    const newLayout = hasNewLayout();
-    const fallBackToField = () => { positionToolbarAtRect(target.getBoundingClientRect()); };
-    if (!sel || sel.rangeCount === 0) {
-      if (newLayout) { fallBackToField(); return; }
-      setVisible(false);
-      return;
-    }
+    // While the field has focus, a momentarily empty or invalid selection
+    // (mid-input re-render) keeps the toolbar at the field instead of
+    // flickering away.
+    const atTheField = () => positionToolbarAtRect(target.getBoundingClientRect());
+    if (!sel || sel.rangeCount === 0) { atTheField(); return; }
 
     let range;
     try {
@@ -304,11 +276,7 @@ export default function InlineTextEditor({
       return;
     }
     // Only show when the selection is inside THIS editor's element.
-    if (!target.contains(range.commonAncestorContainer) && range.commonAncestorContainer !== target) {
-      if (newLayout) { fallBackToField(); return; }
-      setVisible(false);
-      return;
-    }
+    if (!target.contains(range.commonAncestorContainer) && range.commonAncestorContainer !== target) { atTheField(); return; }
     // On collapsed (caret-only) selection, show the toolbar at the caret
     // position so formatting controls are discoverable on focus.
     // Selection-sensitive controls (bold, italic, etc.) will show as inactive
@@ -323,11 +291,7 @@ export default function InlineTextEditor({
     }
 
     const rect = range.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) {
-      if (newLayout) { fallBackToField(); return; }
-      setVisible(false);
-      return;
-    }
+    if (rect.width === 0 && rect.height === 0) { atTheField(); return; }
 
     positionToolbarAtRect(rect);
   }, [updateActiveFormats, positionToolbarAtRect, plainOnly]);
@@ -341,12 +305,7 @@ export default function InlineTextEditor({
   useEffect(() => {
     const onSelectionChange = () => computePosition();
     const onScroll = () => computePosition();
-    // A resize hides the toolbar in the classic layout; in the new layout it
-    // repositions instead (the chrome bar's height changed, not the session).
-    const onResize = () => {
-      if (hasNewLayout()) computePosition();
-      else setVisible(false);
-    };
+    const onResize = () => computePosition();
 
     const cdoc = docOf();
     const cwin = winOf();

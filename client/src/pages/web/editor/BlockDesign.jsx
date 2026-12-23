@@ -27,14 +27,16 @@ function Select({ label, value, options, onChange }) {
   );
 }
 
-export default function BlockDesign({ block, onUpdateContent, onStyle, presets }) {
+export default function BlockDesign({ block, onUpdateContent, onStyle }) {
   const st = block.style || {};
   const id = block.id;
-  const { top, more } = designLayout(block);
-  const look = useBlockLook(id, JSON.stringify([block.style, block.content?.buttonVariant]));
+  const { top, more: rest } = designLayout(block);
+  const look = useBlockLook(id, JSON.stringify([block.style, block.content]));
   const opacityOnTop = top.includes('opacity');
+  // Nothing to style yet in a text without a heading.
+  const more = rest.filter((c) => c !== 'heading' || look.headingSize || designChanged(block, c));
 
-  const background = <ColorField key="bg" label="Background" value={st.backgroundColor} inherited={look.background} onCommit={(v) => onStyle({ backgroundColor: v })} />;
+  const background = <ColorField key="bg" label="Background" value={st.backgroundColor} inherited={look.background} behind={look.behind} onCommit={(v) => onStyle({ backgroundColor: v })} />;
   const spacing = (
     <div key="spacing" className="space-y-3">
       {[['paddingTop', 'Space above'], ['paddingBottom', 'Space below']].map(([k, label]) => (
@@ -49,7 +51,7 @@ export default function BlockDesign({ block, onUpdateContent, onStyle, presets }
   );
   const effects = (
     <div key="effects" role="group" aria-label="Effects" className="space-y-4">
-      <SliderField label="Corner radius" value={st.borderRadius} inherited={look.radius} min={0} max={64} blockId={id}
+      <SliderField label="Corners" value={st.borderRadius} inherited={look.radius} min={0} max={64} blockId={id}
         preview={(el, v) => { el.style.borderRadius = `${v}px`; el.style.overflow = v ? 'hidden' : ''; }} onCommit={(v) => onStyle({ borderRadius: v })} />
       <ShadowField value={st.shadow} onChange={(v) => onStyle({ shadow: v })} />
       <SliderField label="Border" value={st.borderWidth} inherited={0} min={0} max={12} blockId={id}
@@ -57,7 +59,7 @@ export default function BlockDesign({ block, onUpdateContent, onStyle, presets }
       {st.borderWidth > 0 && (
         <>
           <Segmented label="Border style" value={st.borderStyle || 'solid'} options={BORDER_STYLES} onChange={(v) => onStyle({ borderStyle: v })} />
-          <ColorField label="Border color" value={st.borderColor} onCommit={(v) => onStyle({ borderColor: v })} />
+          <ColorField label="Border color" value={st.borderColor} inherited={look.borderColor} onCommit={(v) => onStyle({ borderColor: v })} />
         </>
       )}
       {!opacityOnTop && opacity}
@@ -141,7 +143,6 @@ export default function BlockDesign({ block, onUpdateContent, onStyle, presets }
         block={block}
         tab="design"
         onUpdateContent={onUpdateContent}
-        presets={presets}
         middle={top.map((c) => controls[c])}
         groups={more.length > 0 && more.map((c) => (
           <Group key={c} remember title={groups[c]} defaultOpen={false} changed={designChanged(block, c)}>{controls[c]}</Group>

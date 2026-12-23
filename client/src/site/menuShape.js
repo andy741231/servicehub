@@ -3,6 +3,8 @@
  * phone drawer: which page is current, whether there is anything to open, and
  * how many columns a panel needs.
  */
+import { isSafeUrl } from './siteRichText';
+
 const clean = (path) => String(path || '/').split(/[?#]/)[0].replace(/\/+$/, '') || '/';
 
 /** `href` is the page being viewed, or a section above it. Whole path parts
@@ -13,6 +15,15 @@ export function isActivePath(href, currentPath) {
   const here = clean(currentPath);
   return here === target || (target !== '/' && here.startsWith(`${target}/`));
 }
+
+/** The menu with safe links only: an address that would run code is left out. */
+export const safeMenu = (part) => {
+  if (Array.isArray(part)) return part.map(safeMenu);
+  if (!part || typeof part !== 'object') return part;
+  return Object.fromEntries(Object.entries(part)
+    .map(([key, value]) => [key, key === 'href' ? isSafeUrl(value) : safeMenu(value)])
+    .filter(([key, value]) => key !== 'href' || value));
+};
 
 /** The item, or anything below it, is the current page. */
 export function containsActive(item, isActive) {

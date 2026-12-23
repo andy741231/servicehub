@@ -40,6 +40,9 @@ const LAYOUTS = {
   divider: { top: [], more: ['spacing', 'animation', 'area'] },
   carousel: { top: [], more: ['effects', 'spacing', 'animation'] },
   'parallax-hero': { top: ['textColor'], more: ['heading', 'effects', 'animation'] },
+  // The words have colours of their own there (Card colors, Table colors).
+  'feature-cards': { top: ['background'], more: ['heading', 'effects', 'spacing', 'animation'] },
+  table: { top: ['background'], more: ['effects', 'spacing', 'animation'] },
 };
 
 function layoutFor(type) {

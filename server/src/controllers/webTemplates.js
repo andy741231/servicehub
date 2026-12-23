@@ -69,7 +69,7 @@ const serializePage = (page) => ({
 
 // Saved sections share this table: their snapshot is { kind: 'section',
 // sections: [one section] }. ?kind=section lists those; the default list is
-// page templates only (so the Page Templates screen never shows a section).
+// page templates only (so the Templates screen never shows a section).
 const templateKind = (snapshot) => (snapshot?.kind === 'section' ? 'section' : 'page');
 
 export const listWebTemplates = async (req, res) => {
@@ -166,7 +166,8 @@ export const applyWebTemplate = async (req, res) => {
       const savedBy = await getSavedBy(tx, req.user?.id);
       const versionNumber = await tx.webPageVersion.count({ where: { pageId: page.id } }) + 1;
       await tx.webPageVersion.create({ data: { pageId: page.id, title: page.title, snapshot: stringifyJsonField(snapshotPage(page)), versionNumber, ...savedBy } });
-      await replacePageContent(tx, page, parseJsonField(template.snapshot));
+      // The home page's header and footer are the whole site's, so a template never brings its own.
+      await replacePageContent(tx, page, { ...parseJsonField(template.snapshot), header: page.header, footer: page.footer });
       return tx.webPage.findUnique({ where: { id: page.id }, include: { sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } }, }, blocks: { orderBy: { order: 'asc' } } } });
     });
     res.json({ page: serializePage(updated) });

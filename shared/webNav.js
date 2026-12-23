@@ -64,33 +64,32 @@ function sanitizePromo(input, errors, path) {
   return has ? promo : undefined;
 }
 
-function sanitizeConfig(input, { level = 0 } = {}, errors) {
+/** All of it is kept at every level, so moving an item and back loses nothing.
+ * buildNav uses what counts where the item is: a style and a promo card at the
+ * top level, a description below it. */
+function sanitizeConfig(input, errors) {
   const raw = input && typeof input === 'object' ? input : {};
   const out = {};
-  if (level === 0 && DISPLAYS.has(raw.display)) out.display = raw.display;
+  if (DISPLAYS.has(raw.display)) out.display = raw.display;
   const icon = text(raw.icon, 40).toLowerCase();
   if (icon && /^[a-z0-9-]+$/.test(icon)) out.icon = icon;
   const badge = sanitizeBadge(raw.badge);
   if (badge) out.badge = badge;
-  if (level >= 1 && level <= 2) {
-    const description = longText(raw.description, 180);
-    if (description) out.description = description;
-  }
+  const description = longText(raw.description, 180);
+  if (description) out.description = description;
   if (raw.newTab === true) out.newTab = true;
-  if (level === 0) {
-    const promo = sanitizePromo(raw.promo, errors, 'navConfig.promo');
-    if (promo) out.promo = promo;
-  }
+  const promo = sanitizePromo(raw.promo, errors, 'navConfig.promo');
+  if (promo) out.promo = promo;
   return Object.keys(out).length ? out : null;
 }
 
-export function sanitizeNavConfig(input, options) {
-  return sanitizeConfig(input, options);
+export function sanitizeNavConfig(input) {
+  return sanitizeConfig(input);
 }
 
-export function analyzeNavConfig(input, options) {
+export function analyzeNavConfig(input) {
   const errors = [];
-  const config = sanitizeConfig(input, options, errors);
+  const config = sanitizeConfig(input, errors);
   if (input && typeof input === 'object' && input.href && !isSafeMenuHref(String(input.href))) errors.push('navConfig: link URL uses an unsupported or unsafe scheme');
   return { config, errors: [...new Set(errors)] };
 }
@@ -151,6 +150,7 @@ export function buildNav(pages, settingsInput = NAV_DEFAULT_SETTINGS) {
   return (byParent.get(null) || []).map((page) => nodeFor(page, 0)).map((node) => {
     const { page, config, children } = node;
     const item = leaf(page, config);
+    delete item.description; // for items under another one
     const display = config?.display || (children.length ? 'flyout' : 'link');
     item.display = display;
     if (display === 'flyout') {

@@ -90,21 +90,36 @@ export function useFocusTrap(isActive) {
   return containerRef;
 }
 
+// ─── Escape ──────────────────────────────────────────────────────────────────
+
+const openWindows = []; // how to close each one; the one on top is last
+
+/** Esc closes the window on top and nothing else: a question asked from another
+ *  window leaves that one open, and the page behind doesn't get the key. */
+function useEscape(onClose) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const close = () => closeRef.current();
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation(); // all open windows listen: the first to hear it acts
+      openWindows[openWindows.length - 1]();
+    };
+    openWindows.push(close);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      openWindows.splice(openWindows.indexOf(close), 1);
+    };
+  }, []);
+}
+
 // ─── Base modal shell ────────────────────────────────────────────────────────
 
 function ModalShell({ onClose, children }) {
   const containerRef = useFocusTrap(true);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  useEscape(onClose);
 
   return (
     <div
@@ -138,17 +153,7 @@ function ModalShell({ onClose, children }) {
  */
 export function AccessibleModal({ onClose, labelledById, label, maxWidth = 'max-w-md', className = '', children }) {
   const containerRef = useFocusTrap(true);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  useEscape(onClose);
 
   // Scroll lock on the body while the modal is open
   useEffect(() => {

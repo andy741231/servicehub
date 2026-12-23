@@ -73,6 +73,25 @@ describe('section height', () => {
     expect(flow(block(1, 3), show({ aspect: 'wide' }, 3, 10), block(10, 12))).toEqual([432, 168, undefined, 168]); // the others keep theirs
   });
 
+  it('is exactly as tall as a hero or slideshow that is alone in a trimmed section', () => {
+    const hero = { ...block(1, 9), type: 'parallax-hero', content: { height: 75 } };
+    const show = { ...block(1, 10), type: 'carousel', content: { heightMode: 'vh', height: 70 } };
+    const trimmed = { trimTrailing: true, minRows: 1 };
+    const tracks = (s, opts) => fluidGridMetrics(s, opts).gridStyle.gridTemplateRows;
+    for (const b of [hero, show]) {
+      const n = b.fluid.rowEnd - 1;
+      expect(tracks(section(trimmed, [b]))).toBe(`repeat(${n}, auto)`);
+      expect(tracks(section(trimmed, [b]), { extraRows: 2 })).toBe(`repeat(${n}, auto) repeat(2, 80px)`); // room to drop a block while dragging
+      expect(growingRows(fluidGridMetrics(section(trimmed, [b])))).toEqual({ '--grow-rows': `repeat(${n}, auto)`, '--grow-min': '0px' });
+      // Pages from before, phones, a height of its own and other blocks: rows as they were.
+      expect(tracks(section({}, [b]))).toBe(`repeat(${n + 1}, 80px)`);
+      expect(tracks(section({ ...trimmed, height: 'custom', heightPx: 500 }, [b]))).toBe(`repeat(${n}, 80px)`);
+      expect(tracks(section(trimmed, [b, block(10, 11)]))).toBe('repeat(10, 80px)');
+      expect(tracks(section(trimmed, [b]), { mobile: true })).toBe(`repeat(${n}, 80px)`);
+    }
+    expect(tracks(section(trimmed, [{ ...show, content: { aspect: 'fill' } }]))).toBe('repeat(9, 80px)'); // fills its rows
+  });
+
   it('lets only the last row of each block grow, and keeps the automatic height as a minimum', () => {
     const grow = (s) => growingRows(fluidGridMetrics(s));
     const G = 'minmax(80px, auto)';

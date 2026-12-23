@@ -1,6 +1,6 @@
 /**
  * Editor tooltips (Squarespace comparison §10 P3-15): a quick dark pill for
- * every `title` on the editor's own controls — top bar, rail, panels, and
+ * every `title` on the editor's own controls — top bar, panels, and
  * the toolbars drawn on the canvas — instead of the browser's slow native
  * tooltip. Site content on the canvas keeps its own titles untouched.
  *
@@ -9,7 +9,7 @@
  * leave; the pill renders in the editor window, mapped out of the canvas
  * iframe (and its scale) when the control lives there.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const DELAY = 300;
 
@@ -94,14 +94,24 @@ export default function EditorTooltips({ rootRef, canvasDoc }) {
     };
   }, [rootRef, canvasDoc]);
 
+  // Centred on its control, as far as the window's edges allow.
+  const pillRef = useRef(null);
+  useLayoutEffect(() => {
+    const pill = pillRef.current;
+    if (!pill) return;
+    const half = pill.offsetWidth / 2 + 8;
+    pill.style.left = `${Math.max(half, Math.min(tip.left, window.innerWidth - half))}px`;
+  }, [tip]);
+
   if (!tip) return null;
   return (
     <div
+      ref={pillRef}
       role="tooltip"
       data-editor-tooltip=""
       className="fixed z-[9999] pointer-events-none max-w-[260px] rounded-md px-2 py-1 text-[12px] font-medium leading-snug text-white shadow-lg"
       style={{
-        left: tip.left,
+        width: 'max-content',
         top: tip.top,
         transform: `translate(-50%, ${tip.below ? '0' : '-100%'})`,
         background: 'hsl(var(--editor-chrome))',

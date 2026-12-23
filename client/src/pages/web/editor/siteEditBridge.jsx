@@ -8,11 +8,14 @@
  */
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { PageSuggestions } from './LinkPicker';
-import { Plus, Link2, Check, X } from 'lucide-react';
+import { Plus, Link2, Check, X, Video } from 'lucide-react';
 import { SiteEditContext, useSiteEdit } from '../../../site/fields';
-import { renderInlineRichText, renderRichText } from '../../../site/siteRichText';
+import { isSafeUrl, renderInlineRichText, renderRichText } from '../../../site/siteRichText';
 import InlineTextEditor from './InlineTextEditor';
 import EditableImage from './EditableImage';
+import PhotoPrompt from './PhotoPrompt';
+import AddMediaDialog from './AddMediaDialog';
+import { SAMPLE_VIDEO } from './samplePhotos';
 
 // ── Path helpers ("items.2.label") ─────────────────────────────────────────
 const splitPath = (path) => path.split('.').map((k) => (/^\d+$/.test(k) ? Number(k) : k));
@@ -149,6 +152,49 @@ function EditImage({ path, value, alt, className, style, wrapperClassName, place
   );
 }
 
+/** For a block still waiting for its photo (`content.wantsMedia`, set by ready-made sections). */
+function EditPhotoPrompt({ path }) {
+  const { patch, startEditing, endEditing } = useSiteEdit();
+  return (
+    <PhotoPrompt
+      tone="block"
+      onPick={(url) => patch({ [path]: url, wantsMedia: undefined })}
+      onSkip={() => patch({ wantsMedia: undefined })}
+      onOpen={startEditing}
+      onClose={endEditing}
+    />
+  );
+}
+
+/** A video nobody has chosen yet: a drawn one, as big as the real one will be. */
+function EditEmptyVideo() {
+  const { patch, startEditing, endEditing } = useSiteEdit();
+  const [asking, setAsking] = useState(false);
+  const close = () => { setAsking(false); endEditing?.(); };
+  const pick = (url) => {
+    const link = /(^|[/.])(youtube\.com|youtu\.be|vimeo\.com)\//i.test(url);
+    patch({ videoUrl: link ? url : '', videoFile: link ? '' : url });
+    close();
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="site-editor-chrome group/demo flex aspect-video w-full items-end justify-center rounded-lg pb-[4%]"
+        style={{ background: `url("${SAMPLE_VIDEO}") center / cover` }}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); startEditing?.(); setAsking(true); }}
+        aria-label="Add video"
+        data-demo-video=""
+      >
+        <span className="site-edit-optional group-hover/demo:border-solid" style={{ background: 'hsl(0 0% 100% / .92)' }} data-one-click="">
+          <Video className="w-3 h-3" aria-hidden="true" /> Add video
+        </span>
+      </button>
+      {asking && <AddMediaDialog kind="video" example="https://www.youtube.com/watch?v=…" onPick={pick} onClose={close} />}
+    </>
+  );
+}
+
 function isSafeHref(raw) {
   const url = raw.trim();
   if (!url) return true; // empty clears the link
@@ -223,7 +269,7 @@ function EditLinkField({ textPath, hrefPath, text, href, className, style, after
   return (
     <span className="site-edit-link relative inline-flex items-center">
       {/* preventDefault: clicking into the label must not follow the link */}
-      <a href={href || '#'} className={className} style={style} onClick={(e) => e.preventDefault()}>
+      <a href={isSafeUrl(href) || '#'} className={className} style={style} onClick={(e) => e.preventDefault()}>
         <InlineTextEditor
           tag="span"
           content={plainToHtml(text)}
@@ -310,6 +356,8 @@ export function SiteEditProvider({ content, onUpdateContent, onEditingStart, onE
     Image: EditImage,
     Link: EditLink,
     ListAdd: EditListAdd,
+    PhotoPrompt: EditPhotoPrompt,
+    EmptyVideo: EditEmptyVideo,
     NestedAdd: onAddNestedBlock
       ? ({ colIndex }) => (
         <div className="site-editor-chrome py-2">
@@ -321,6 +369,7 @@ export function SiteEditProvider({ content, onUpdateContent, onEditingStart, onE
       : null,
     content,
     update: (path, v) => onUpdateContent(contentUpdateForPath(content, path, v)),
+    patch: onUpdateContent, // several top-level fields in one change
     startEditing: onEditingStart,
     endEditing: onEditingEnd,
   }), [content, onUpdateContent, onEditingStart, onEditingEnd, onAddNestedBlock]);

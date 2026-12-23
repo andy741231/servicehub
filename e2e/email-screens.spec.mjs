@@ -213,3 +213,25 @@ test.describe('scheduling, in Houston', () => {
     expect([state.leaked, state.errors]).toEqual([[], []]);
   });
 });
+
+// The drag and drop library takes a drop as done when a transition ends, and
+// index.css turns those off for people who have animations off.
+test('email builder: a block can be dragged to another place with animations off', async ({ context, page }) => {
+  const state = await setUp(context, page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/hub-admin/email/templates/new');
+  const blocks = page.locator('[data-rfd-draggable-id]'); // a new email has a text and a button
+  await expect(blocks).toHaveCount(2);
+  const [first, second] = await blocks.evaluateAll((els) => els.map((el) => el.dataset.rfdDraggableId));
+
+  await blocks.first().hover();
+  const grip = await blocks.first().locator('[data-rfd-drag-handle-draggable-id]').boundingBox();
+  const next = await blocks.last().boundingBox();
+  await page.mouse.move(grip.x + 6, grip.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 6, next.y + next.height - 6, { steps: 12 });
+  await expect.poll(async () => (await blocks.last().boundingBox()).y).toBeLessThan(next.y); // it has made room
+  await page.mouse.up();
+  await expect.poll(() => blocks.evaluateAll((els) => els.map((el) => `${el.dataset.rfdDraggableId} ${el.style.position}`))).toEqual([`${second} `, `${first} `]);
+  expect([state.leaked, state.errors]).toEqual([[], []]);
+});

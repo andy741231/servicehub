@@ -34,7 +34,7 @@ import { resolveSiteTokens, siteThemeStyle, useSiteFonts, normalizeHex } from '.
 import { dropdownColors } from '../../site/dropdownColors';
 import CanvasFrame from './editor/CanvasFrame.jsx';
 import { SiteEditProvider } from './editor/siteEditBridge.jsx';
-import { ImageField } from './editor/BlockSettingsPanel.jsx';
+import ImageField from './editor/ImageField.jsx';
 import { makeDefaultBlockContent, createBlock } from './editor/editorUtils.js';
 import { seedHeader } from './chromeSections.js';
 import ColorPicker from '../../components/ColorPicker.jsx';

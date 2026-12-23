@@ -135,10 +135,7 @@ async function mockEditorApi(page, { sections = editorSections(), restoredSectio
 }
 
 const canvas = (page) => page.frameLocator('iframe[title="Page canvas"]');
-// These tests cover the classic layout (⋯ → Use classic layout); the default
-// one has its own spec (web-editor-default-layout.spec.mjs).
 const openEditor = async (page) => {
-  await page.addInitScript(() => localStorage.setItem('webEditor.layout', 'classic'));
   await page.goto(`/hub-admin/web/editor/${SLUG}`);
   await canvas(page).locator('.public-site.site-editor').waitFor();
 };
@@ -156,14 +153,13 @@ test('entry focus, inert chrome, and outline selection reveal the off-screen blo
   const mock = await mockEditorApi(page);
   await openEditor(page);
 
-  await expect(page.getByRole('button', { name: 'Exit editor' })).toBeFocused();
+  // The keyboard starts in the editor, not behind it.
+  await expect(page.getByRole('region', { name: 'Page editor' })).toBeFocused();
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
   await expect(page.locator('aside[aria-label="Main navigation"]')).toHaveAttribute('inert', '');
   await expect(canvas(page).locator('.site-editor-frame-content').first()).toHaveAttribute('inert', '');
   await expect(canvas(page).locator('.site-editor-frame-content').first()).toHaveAttribute('aria-hidden', 'true');
 
-  await page.getByRole('button', { name: 'More actions' }).click();
-  await page.getByRole('menuitem', { name: 'Outline', exact: true }).click();
   const outline = page.getByRole('complementary', { name: 'Outline panel' });
   await expect(outline).toBeVisible();
 
@@ -178,8 +174,11 @@ test('entry focus, inert chrome, and outline selection reveal the off-screen blo
   await expect(outline.locator('[role="treeitem"][aria-selected="true"]')).toHaveCount(1);
   await expect(outline.locator('[role="treeitem"][aria-selected="true"]')).toHaveAttribute('aria-level', '2');
 
-  await expect.poll(() => canvasBlockTop(page, 'block-last')).toBeGreaterThan(52);
+  await expect.poll(() => canvasBlockTop(page, 'block-last')).toBeGreaterThan(56);
   await expect.poll(() => canvasBlockTop(page, 'block-last')).toBeLessThan(900);
+  await page.getByRole('region', { name: 'Page editor' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Exit editor' })).toBeFocused();
   expect(mock.unexpected).toEqual([]);
   expect(mock.saves).toEqual([]);
 });
@@ -280,7 +279,7 @@ test('legacy starter text warns before publish, while a new Text block stays emp
   await expect(canvas(page).getByRole('toolbar', { name: 'Section tools' })).toBeVisible();
   await canvas(page).getByRole('button', { name: 'Add Block', exact: true }).click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
-  await picker.getByRole('searchbox', { name: 'Search blocks' }).fill('Text');
+  await picker.getByRole('searchbox', { name: 'Find a block or a section' }).fill('Text');
   await picker.getByRole('button', { name: 'Add Text block', exact: true }).click();
 
   await expect.poll(() => mock.saves.length).toBe(1);

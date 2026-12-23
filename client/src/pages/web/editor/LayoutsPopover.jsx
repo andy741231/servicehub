@@ -8,7 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { generateLayouts } from './fluid/layoutVariants';
-import { blockTypeLabel } from './BlockSettingsPanel';
+import { blockTypeLabel } from './editorUtils';
 
 function Schematic({ blocks, placements, gridColumns }) {
   const rows = Math.max(...placements.map((p) => p.rowEnd)) - 1;
@@ -52,9 +52,10 @@ export default function LayoutsPopover({ section, sectionLabel, anchor, onApply,
     const docs = [document, ...outsideDocs.filter(Boolean)];
     const onDown = (e) => { if (!ref.current?.contains(e.target)) onClose(); };
     const t = setTimeout(() => docs.forEach((d) => d.addEventListener('mousedown', onDown, true)), 0);
-    ref.current?.querySelector('button[data-layout]')?.focus();
     return () => { clearTimeout(t); docs.forEach((d) => d.removeEventListener('mousedown', onDown, true)); };
   }, [onClose, ...outsideDocs]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Once it has its place: until then it is hidden, and can't take the keyboard.
+  useEffect(() => { if (pos) ref.current?.querySelector('button[data-layout]')?.focus(); }, [!pos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div

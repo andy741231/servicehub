@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, ChevronDown, ChevronUp, Clock, History, RefreshCw, RotateCcw, User, X } from 'lucide-react';
 import api from '../../utils/api';
 
@@ -28,7 +28,9 @@ export default function WebVersionHistoryPanel({ slug, onClose, onRestored, onBe
 
   useEffect(() => { loadVersions(); }, [loadVersions]);
 
-  useEffect(() => {
+  // A layout effect: the dialog is closed while it is still on the page, so the
+  // browser gives the keyboard back to the button that opened it.
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog.showModal();
     closeRef.current?.focus();

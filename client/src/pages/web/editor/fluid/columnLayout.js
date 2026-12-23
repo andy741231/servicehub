@@ -89,6 +89,31 @@ export function applyColumns(section, n) {
   return { fluidConfig, blocks };
 }
 
+/**
+ * Freeform sections: placements with block `i` made shorter (it now ends at
+ * `rowEnd`) and what stands right under it, within its width, pulled up by as
+ * much — a button under a heading stays right under it. Nothing moves when that
+ * would run a block into one beside it.
+ */
+export function shortenBlock(placements, i, rowEnd) {
+  const from = placements[i].rowEnd;
+  const by = from - rowEnd;
+  const next = placements.map((p, j) => (j === i ? { ...p, rowEnd } : p));
+  if (by <= 0) return next;
+  const { colStart, colEnd } = placements[i];
+  const moved = new Set();
+  let edge = from; // where the unbroken stack under the block ends
+  placements.map((p, j) => [p, j]).sort((a, b) => a[0].rowStart - b[0].rowStart).forEach(([p, j]) => {
+    if (j === i || p.rowStart < from || p.rowStart > edge || p.colStart < colStart || p.colEnd > colEnd) return;
+    moved.add(j);
+    edge = Math.max(edge, p.rowEnd);
+  });
+  const up = next.map((p, j) => (moved.has(j) ? { ...p, rowStart: p.rowStart - by, rowEnd: p.rowEnd - by } : p));
+  const meet = (a, b) => a.colStart < b.colEnd && b.colStart < a.colEnd && a.rowStart < b.rowEnd && b.rowStart < a.rowEnd;
+  const clash = [...moved].some((j) => placements.some((p, k) => k !== i && !moved.has(k) && meet(up[j], p) && !meet(placements[j], p)));
+  return clash ? next : up;
+}
+
 /** The column whose stack ends highest (where a new block fits best), 0-based. */
 export function shortestColumn(placements, n, gridColumns = 24) {
   const w = columnSpan(n, gridColumns);

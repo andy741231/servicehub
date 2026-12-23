@@ -40,10 +40,22 @@ import {
 } from './editor/editorUtils.js';
 import { copyBlocks as copyBlocksToItems, copyStyle, pasteBlocks, BlockClipboardContext } from './editor/blockClipboard.js';
 import { applyColumns, restackSection, sectionColumns, columnSpan, shortestColumn, COLUMN_OPTIONS } from './editor/fluid/columnLayout.js';
-import ColorPicker from '../../components/ColorPicker.jsx';
+import { ColorField, SiteLookContext, useBlockLook } from './editor/inspectorControls.jsx';
 import useSiteColorPresets from './useSiteColorPresets.js';
 
 const blockLabel = (type) => BLOCK_TYPES.find((b) => b.id === type)?.name || type;
+/** The seeded bar colours are hsl(var(--x)): nothing picked yet. */
+const picked = (color) => (/var\(/.test(color || '') ? undefined : color || undefined);
+
+function BlockColors({ block, onChange }) {
+  const look = useBlockLook(block.id, JSON.stringify(block.style));
+  return (
+    <>
+      <ColorField label="Background" value={block.style?.backgroundColor} inherited={look.background} behind={look.behind} onCommit={(v) => onChange({ backgroundColor: v })} />
+      <ColorField label="Text color" value={block.style?.color} inherited={look.color} onCommit={(v) => onChange({ color: v })} />
+    </>
+  );
+}
 
 export default function ChromeEditor({ chrome, sections, onChange, pageData, breakpoint = 'desktop', styles, onStyleChange, toast }) {
   const [selectedBlockIds, setSelectedBlockIds] = useState(() => new Set());
@@ -67,6 +79,7 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
   const siteTokens = useMemo(() => resolveSiteTokens(pageData.siteStyle), [pageData.siteStyle]);
   useSiteFonts(siteTokens, !!pageData.siteStyle);
   const presets = useSiteColorPresets();
+  const look = useMemo(() => ({ presets, tokens: pageData.siteStyle?.tokens }), [presets, pageData.siteStyle]);
 
   // —— Sections mutations (everything funnels through onChange) ————————————————
   const apply = useCallback((fn) => onChange(fn(sections)), [onChange, sections]);
@@ -424,7 +437,6 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
                       onUpdateBlockContent={updateBlockContent}
                       onDropBlock={(i, type, row, col) => addBlock(i, type, row, col)}
                       onMoveBlockToSection={moveBlockToSection}
-                      onOpenInspector={() => {}}
                       isLastSection
                       viewport={isMobile ? 'mobile' : 'desktop'}
                       bare
@@ -450,6 +462,7 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
       </div>
 
       {/* Slim inspector — chrome layout + block design + logo sizing */}
+      <SiteLookContext.Provider value={look}>
       <aside className="w-full lg:w-[248px] lg:shrink-0 border-t lg:border-t-0 lg:border-l border-border pt-3 lg:pt-0 lg:pl-4 lg:ml-2 site-editor-chrome" aria-label="Inspector">
         {!selectedAt && !selSectionObj && (
           <p className="text-xs text-subtle pt-1">Select a block to edit it, or click the {chrome}'s empty space for its columns and spacing.</p>
@@ -481,27 +494,20 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
                 {numInput(selSectionObj.paddingBottom, (v) => updateSection(selectedSection, { paddingBottom: v }), '0')}</label>
             </div>
 
-            {/* Bar colors tint the chrome element itself — blocks have their
-                own Background/Text controls above when selected. The seeded
-                hsl(var(--x)) values read as "default" (empty swatch). */}
+            {/* These tint the bar itself — a block has colors of its own. */}
             {onStyleChange && (
               <div className="pt-3 border-t border-border space-y-3">
-                <span className="field-label">{chrome === 'header' ? 'Header bar' : 'Footer bar'}</span>
-                <ColorPicker
-                  label="Bar background"
-                  value={/var\(/.test(styles?.backgroundColor || '') ? '' : styles?.backgroundColor || ''}
-                  empty={/var\(/.test(styles?.backgroundColor || '') || !styles?.backgroundColor}
-                  fallback={chrome === 'header' ? '#fffefa' : normalizeHex(siteTokens.colors.background)}
-                  presets={presets}
-                  onChange={(v) => onStyleChange({ backgroundColor: v })}
+                <ColorField
+                  label={chrome === 'header' ? 'Header background' : 'Footer background'}
+                  value={picked(styles?.backgroundColor)}
+                  inherited={chrome === 'header' ? '#fffefa' : normalizeHex(siteTokens.colors.background)}
+                  onCommit={(v) => onStyleChange({ backgroundColor: v || '' })}
                 />
-                <ColorPicker
-                  label="Bar text"
-                  value={/var\(/.test(styles?.textColor || '') ? '' : styles?.textColor || ''}
-                  empty={/var\(/.test(styles?.textColor || '') || !styles?.textColor}
-                  fallback={chrome === 'header' ? normalizeHex(siteTokens.colors.text) : normalizeHex(siteTokens.colors.muted)}
-                  presets={presets}
-                  onChange={(v) => onStyleChange({ textColor: v })}
+                <ColorField
+                  label={chrome === 'header' ? 'Header text' : 'Footer text'}
+                  value={picked(styles?.textColor)}
+                  inherited={normalizeHex(chrome === 'header' ? siteTokens.colors.text : siteTokens.colors.muted)}
+                  onCommit={(v) => onStyleChange({ textColor: v || '' })}
                 />
               </div>
             )}
@@ -513,18 +519,7 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
             <div className="flex items-center gap-2 text-sm font-semibold text-text-base">
               <Paintbrush className="w-4 h-4 text-muted" /> {blockLabel(selectedAt.block.type)}
             </div>
-            <ColorPicker
-              label="Background"
-              value={selectedAt.block.style?.backgroundColor || ''}
-              presets={presets}
-              onChange={(v) => updateSelectedBlockStyle({ backgroundColor: v })}
-            />
-            <ColorPicker
-              label="Text color"
-              value={selectedAt.block.style?.color || ''}
-              presets={presets}
-              onChange={(v) => updateSelectedBlockStyle({ color: v })}
-            />
+            <BlockColors key={selectedAt.block.id} block={selectedAt.block} onChange={updateSelectedBlockStyle} />
             <div className="grid grid-cols-2 gap-2">
               <label className="block"><span className="field-label">Padding top</span>
                 {numInput(selectedAt.block.style?.paddingTop, (v) => updateSelectedBlockStyle({ paddingTop: v }), '0')}</label>
@@ -560,6 +555,7 @@ export default function ChromeEditor({ chrome, sections, onChange, pageData, bre
           </div>
         )}
       </aside>
+      </SiteLookContext.Provider>
     </div>
   );
 }

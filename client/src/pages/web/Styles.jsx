@@ -100,7 +100,11 @@ export default function Styles() {
   useFontSpecimens(GOOGLE_FONTS);
 
   useEffect(() => {
+    // Only the last question's answer counts (React asks twice in development):
+    // a late one would undo what was picked since.
+    let wanted = true;
     api.get('/web/styles').then(({ data }) => {
+      if (!wanted) return;
       const t = data.tokens || DEFAULT_TOKENS;
       // Merge with defaults so any missing keys are filled
       const merged = {
@@ -115,9 +119,11 @@ export default function Styles() {
       setTokens(merged);
       setOriginal(merged);
     }).catch(() => {
+      if (!wanted) return;
       setTokens(DEFAULT_TOKENS);
       setOriginal(DEFAULT_TOKENS);
-    }).finally(() => setLoading(false));
+    }).finally(() => { if (wanted) setLoading(false); });
+    return () => { wanted = false; };
   }, []);
 
   const setColor = (key, val) => setTokens(t => ({ ...t, colors: { ...t.colors, [key]: val } }));

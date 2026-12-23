@@ -12,9 +12,11 @@
  *   toast('FYI: draft saved.', 'info');
  *   // With action button (e.g. Undo):
  *   toast('Section deleted.', { type: 'info', action: { label: 'Undo', onClick: restoreSection } });
+ *   // Takes the place of an earlier one of its group (e.g. one move after another):
+ *   toast('Kids moved.', { group: 'move' });
  */
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Check, X, AlertTriangle, Info, AlertCircle } from 'lucide-react';
 
 const CONFIGS = {
@@ -81,7 +83,7 @@ function ToastItem({ id, message, type = 'success', action, duration, onDismiss 
  * useToast()
  * Returns { toast, ToastMount }
  * - toast(message, typeOrOptions?) — shows a toast. Pass a string for type,
- *   or an object { type, action: { label, onClick }, duration } for advanced use.
+ *   or an object { type, action: { label, onClick }, duration, group } for advanced use.
  * - ToastMount — renders the toast stack; mount once in component JSX
  */
 export function useToast() {
@@ -92,7 +94,7 @@ export function useToast() {
     const opts = typeof typeOrOptions === 'string'
       ? { type: typeOrOptions }
       : typeOrOptions;
-    setToasts(prev => [...prev, { id, message, ...opts }]);
+    setToasts(prev => [...prev.filter(t => !opts.group || t.group !== opts.group), { id, message, ...opts }]);
   }, []);
 
   const dismiss = useCallback((id) => {

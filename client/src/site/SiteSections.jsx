@@ -296,16 +296,23 @@ export function fluidGridMetrics(section, { mobile = false, extraRows = 0 } = {}
   // Sections with their own height end with their content too (gridFitsContent).
   const fits = gridFitsContent(cfg, mobile);
   const rows = Math.max(maxRowEnd - (cfg.trimTrailing || fits ? 1 : 0), fits ? 1 : cfg.minRows ?? 4) + extraRows;
+  // A hero or slideshow alone in a trimmed section knows its own height (a
+  // share of the window, or its picture's shape). Rows of a fixed height only
+  // come near it — a band below, or it runs over the next section — so there
+  // the rows follow it.
+  const hugs = !!cfg.trimTrailing && !mobile && blocks.length === 1 && setsOwnHeight(blocks[0]) && sectionHeight(cfg).mode === 'auto';
   const vAlign = cfg.verticalAlignment === 'center' ? 'center' : cfg.verticalAlignment === 'bottom' ? 'end' : 'start';
   return {
-    columns, rowHeight, gapH, gapV, rows, maxRowEnd, placements,
+    columns, rowHeight, gapH, gapV, rows, maxRowEnd, placements, hugs,
     gridStyle: {
       // Own stacking context: a block with a negative layer (older data) stays
       // above the page background instead of disappearing behind it.
       isolation: 'isolate',
       display: 'grid',
       gridTemplateColumns: `repeat(${columns}, 1fr)`,
-      gridTemplateRows: `repeat(${rows}, ${rowHeight}px)`,
+      gridTemplateRows: hugs
+        ? [`repeat(${rows - extraRows}, auto)`, extraRows && `repeat(${extraRows}, ${rowHeight}px)`].filter(Boolean).join(' ')
+        : `repeat(${rows}, ${rowHeight}px)`,
       gap: `${gapV}px ${gapH}px`,
       alignContent: vAlign,
     },
@@ -322,7 +329,8 @@ export function fluidGridMetrics(section, { mobile = false, extraRows = 0 } = {}
  * block run over it. The empty row below the content is only a minimum height
  * here: growth uses it up before the section gets any taller.
  */
-export function growingRows({ placements, rows, rowHeight, gapV, maxRowEnd }) {
+export function growingRows({ placements, rows, rowHeight, gapV, maxRowEnd, hugs }) {
+  if (hugs) return { '--grow-rows': `repeat(${rows}, auto)`, '--grow-min': '0px' };
   const ends = new Set(placements.map((f) => (f.rowEnd || 3) - 1));
   const used = Math.max(1, Math.min(rows, maxRowEnd - 1));
   return {

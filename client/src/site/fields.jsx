@@ -9,11 +9,11 @@
  * "items.2.label". Edit implementations call update(path, value).
  */
 import { createContext, useContext } from 'react';
-import { rt, renderInlineRichText } from './siteRichText';
+import { isSafeUrl, rt, renderInlineRichText } from './siteRichText';
 
 /**
  * null on the public site. In the editor: { Text, Image, Link, ListAdd,
- * NestedAdd } components (see pages/web/editor/siteEditBridge.jsx).
+ * NestedAdd, PhotoPrompt } components (see pages/web/editor/siteEditBridge.jsx).
  */
 export const SiteEditContext = createContext(null);
 export const useSiteEdit = () => useContext(SiteEditContext);
@@ -73,7 +73,7 @@ export function Link({ textPath, hrefPath, text, href, className, style, after =
     );
   }
   if (optional && !text) return null;
-  return <a href={href || '#'} target={target} rel={rel} className={className} style={style}>{text}{after}</a>;
+  return <a href={isSafeUrl(href) || '#'} target={target} rel={rel} className={className} style={style}>{text}{after}</a>;
 }
 
 /** "+ Add item" control for a list field. Renders nothing on the site. */

@@ -111,6 +111,9 @@ export const updateUser = async (req, res) => {
       data.isActive = isActive;
     }
 
+    // The person's open sessions end too. Admins changing their own account stay signed in.
+    if ((data.password || data.isActive === false) && id !== req.user?.id) data.refreshToken = null;
+
     if (Object.keys(data).length > 0) {
       await prisma.user.update({ where: { id }, data });
     }

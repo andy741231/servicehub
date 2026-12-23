@@ -5,19 +5,20 @@
  * value typed as "120" or dragged through fifty steps is one undo step (and
  * one autosave). Sliders show the change on the page while you drag.
  */
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, AlignLeft, AlignCenter, AlignRight, AlertTriangle } from 'lucide-react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, AlignLeft, AlignCenter, AlignRight, AlertTriangle, RotateCcw } from 'lucide-react';
 import ColorPicker from '../../../components/ColorPicker';
-import { resolveSiteTokens, siteThemeStyle } from '../../../site/siteTheme';
+import Drawing from '../Drawing';
+import { GROUP_ICONS, ICONS, PICTURES } from './settingArt';
 import { BLOCK_SHADOWS } from '../../../site/buttonStyle';
-import { BUTTON_VARIANTS } from './blockSettingsData';
+import './settings.css';
 
-export const inputCls = 'w-full h-9 px-2.5 text-sm border border-border rounded-md bg-surface text-text-base focus:outline-none focus:ring-2 focus:ring-primary';
+export const inputCls = 'w-full h-9 px-2.5 text-sm font-normal border border-border rounded-md bg-surface text-text-base focus:outline-none focus:ring-2 focus:ring-primary';
 export const labelCls = 'block text-xs font-medium text-muted';
 const focusRing = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
-/** Text/number input that commits on blur or Enter. Empty → undefined. */
-export function CommitInput({ value, onCommit, type = 'text', placeholder, min, max, ariaLabel, suffix, className = '' }) {
+/** Text/number input that commits on blur or Enter. Empty → undefined. `flat`: no space above it. */
+export function CommitInput({ value, onCommit, type = 'text', placeholder, min, max, ariaLabel, suffix, flat = false, className = '' }) {
   const shown = value ?? '';
   const [text, setText] = useState(String(shown));
   // Also after each commit: a number limited to what was already saved puts
@@ -40,7 +41,7 @@ export function CommitInput({ value, onCommit, type = 'text', placeholder, min, 
   };
   const input = (
     <input
-      className={`${inputCls} mt-1 ${suffix ? 'pr-8' : ''} ${className}`}
+      className={`${inputCls} ${flat ? '' : 'mt-1'} ${suffix ? 'pr-8' : ''} ${className}`}
       type={type === 'number' ? 'number' : 'text'}
       inputMode={type === 'number' ? 'numeric' : undefined}
       value={text}
@@ -57,7 +58,7 @@ export function CommitInput({ value, onCommit, type = 'text', placeholder, min, 
   return (
     <span className="relative block">
       {input}
-      <span className="absolute right-2.5 top-[calc(50%+2px)] -translate-y-1/2 text-xs text-subtle pointer-events-none" aria-hidden="true">{suffix}</span>
+      <span className={`absolute right-2.5 ${flat ? 'top-1/2' : 'top-[calc(50%+2px)]'} -translate-y-1/2 text-xs text-subtle pointer-events-none`} aria-hidden="true">{suffix}</span>
     </span>
   );
 }
@@ -72,44 +73,49 @@ const isHexColor = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
  * field. A preset click commits at once; dragging on the wheel or typing in
  * the popover previews in the swatch and commits when the popover closes.
  * `inherited` = the colour in use while this one is unset (hex, or null when
- * there is none), so "default" shows what it actually is.
+ * there is none), in grey. `behind` = what you see then, when there is none:
+ * the swatch is always a plain colour.
  */
-export function ColorField({ label, value, onCommit, inherited, placeholder }) {
+export function ColorField({ label, value, onCommit, inherited, behind, placeholder }) {
   const { presets } = useContext(SiteLookContext);
   const isHex = isHexColor(value);
   const [draft, setDraft] = useState(null);
   const draftRef = useRef(null);
   const clearDraft = () => { draftRef.current = null; setDraft(null); };
   return (
-    <div>
-      <FieldLabel label={label} set={!!value} onReset={() => onCommit(undefined)} resetLabel={`Clear ${label}`} />
-      <div className="mt-1 flex items-center gap-2">
-        <div className="shrink-0">
-          <ColorPicker
-            value={draft || (isHex ? value : '#ffffff')}
-            empty={!draft && !isHex}
-            fallback={inherited || undefined}
-            label={label}
-            allowAlpha={false}
-            presets={presets}
-            onChange={(v, meta) => {
-              if (meta?.reset) { clearDraft(); if (value) onCommit(undefined); } else if (meta?.preset) {
-                clearDraft();
-                if (v.toLowerCase() !== (value || '').toLowerCase()) onCommit(v);
-              } else {
-                draftRef.current = v;
-                setDraft(v);
-              }
-            }}
-            onClose={() => {
-              const d = draftRef.current;
-              clearDraft();
-              if (d && d.toLowerCase() !== (value || '').toLowerCase()) onCommit(d);
-            }}
-          />
-        </div>
-        <div className="flex-1 -mt-1"><CommitInput value={value} onCommit={onCommit} placeholder={placeholder || (inherited ? `${inherited} (default)` : inherited === null ? 'None' : 'Default')} ariaLabel={label} /></div>
-      </div>
+    <div className="flex items-center gap-2.5">
+      <ColorPicker
+        className="!flex shrink-0"
+        value={draft || (isHex ? value : '#ffffff')}
+        empty={!draft && !isHex}
+        fallback={inherited || behind || '#ffffff'}
+        label={label}
+        allowAlpha={false}
+        presets={presets}
+        onChange={(v, meta) => {
+          if (meta?.reset) { clearDraft(); if (value) onCommit(undefined); } else if (meta?.preset) {
+            clearDraft();
+            if (v.toLowerCase() !== (value || '').toLowerCase()) onCommit(v);
+          } else {
+            draftRef.current = v;
+            setDraft(v);
+          }
+        }}
+        onClose={() => {
+          const d = draftRef.current;
+          clearDraft();
+          if (d && d.toLowerCase() !== (value || '').toLowerCase()) onCommit(d);
+        }}
+      />
+      <span className="flex min-w-0 flex-1 items-center gap-0.5 text-[13px] leading-tight text-text-base">
+        {label}
+        {value && (
+          <button type="button" onClick={() => onCommit(undefined)} aria-label={`Clear ${label}`} title="Back to the default" className={`-my-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-text-base ${focusRing}`}>
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </span>
+      <CommitInput value={value} onCommit={onCommit} placeholder={placeholder || inherited || (inherited === null ? 'None' : 'Default')} ariaLabel={label} flat className="!w-[84px] shrink-0 !px-2 text-[13px] tabular-nums" />
     </div>
   );
 }
@@ -127,29 +133,50 @@ export function FieldLabel({ label, set, onReset, resetLabel, htmlFor }) {
   );
 }
 
-/** One choice out of a few, as a row of buttons. options: [value, label, Icon?] */
-// `fit`: each choice as wide as its text needs, for rows mixing "S" and "Custom".
-export function Segmented({ label, value, options, onChange, set, onReset, hideLabel = false, fit = false }) {
+/**
+ * One choice out of a few, as a row of buttons. options: [value, label, Icon?]
+ *  fit    each as wide as its text needs, for rows mixing "S" and "Custom"
+ *  named  the icons have their names under them (left / center / right don't
+ *         need one)
+ */
+export function Segmented({ label, value, options, onChange, set, onReset, hideLabel = false, fit = false, named = false }) {
   return (
     <div>
       {!hideLabel && <FieldLabel label={label} set={set} onReset={onReset} />}
-      <div className="mt-1 flex gap-0.5 rounded-lg bg-surface-raised p-0.5" role="radiogroup" aria-label={label}>
+      <div className="mt-1 flex gap-0.5 rounded-[10px] bg-[hsl(var(--text-muted)/0.1)] p-0.5" role="radiogroup" aria-label={label}>
         {options.map(([v, l, Icon]) => (
           <button
             key={String(v)}
             type="button"
             role="radio"
             aria-checked={value === v}
-            aria-label={Icon ? l : undefined}
-            title={Icon ? l : undefined}
+            aria-label={Icon && !named ? l : undefined}
+            title={Icon && !named ? l : undefined}
             onClick={() => onChange(v)}
-            className={`${fit ? 'flex-auto px-2' : 'flex-1'} min-h-[32px] py-1.5 rounded-md text-xs font-medium inline-flex items-center justify-center transition-colors ${focusRing} ${value === v ? 'bg-surface text-primary font-semibold shadow-sm ring-1 ring-primary/40' : 'text-muted hover:text-text-base'}`}
+            className={`${fit ? 'flex-auto px-2' : 'min-w-0 flex-1 px-0.5'} ${named ? 'flex-col gap-1 pb-1.5 pt-2 text-[11px] leading-[14px]' : 'min-h-[32px] py-1.5 text-xs'} inline-flex items-center justify-center rounded-[8px] font-medium transition-colors ${focusRing} ${value === v ? 'bg-surface text-primary font-semibold shadow-sm ring-1 ring-primary/40' : 'text-muted hover:text-text-base'}`}
           >
-            {Icon ? <Icon className="w-4 h-4" aria-hidden="true" /> : l}
+            {Icon && <Icon className={named ? 'h-[18px] w-[18px]' : 'h-4 w-4'} aria-hidden="true" />}
+            {(!Icon || named) && l}
           </button>
         ))}
       </div>
     </div>
+  );
+}
+
+/** On or off: a checkbox, drawn as a switch. */
+export function Switch({ label, checked, onChange, disabled = false }) {
+  return (
+    <label className="flex min-h-[28px] cursor-pointer items-center justify-between gap-3 text-[13px] leading-tight text-text-base">
+      {label}
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className={`relative h-5 w-9 shrink-0 cursor-pointer disabled:cursor-not-allowed appearance-none rounded-full bg-[hsl(var(--text-subtle)/0.75)] transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-4 before:w-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform before:content-[''] checked:bg-primary checked:before:translate-x-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface`}
+      />
+    </label>
   );
 }
 
@@ -168,13 +195,23 @@ export function AlignField({ label = 'Text alignment', value, inherited, onChang
   );
 }
 
-/** A short list of choices → buttons (icons for left/center/right); else a menu. */
+/**
+ * A choice, shown the way its options ask for (settingArt.jsx): drawings, icons
+ * with a name, or words — buttons for a few short ones, else a menu. Left /
+ * center / right are always the three known icons.
+ */
 export function ChoiceField({ label, value, options, onChange }) {
   const id = useId();
   const labels = options.map(([, l]) => String(l));
   const aligns = options.length === 3 && options.every(([v]) => ALIGN_ICONS[v]);
   if (aligns) {
     return <Segmented label={label} value={value} options={['left', 'center', 'right'].map((v) => [v, options.find(([o]) => o === v)[1], ALIGN_ICONS[v]])} onChange={onChange} />;
+  }
+  if (options.every(([, , art]) => PICTURES[art])) {
+    return <Tiles label={label} value={value} options={options} onChange={onChange}>{(v, art) => <Drawing small layers={PICTURES[art]} className="h-8 w-12 max-w-full" />}</Tiles>;
+  }
+  if (options.every(([, , art]) => ICONS[art])) {
+    return <Segmented named label={label} value={value} options={options.map(([v, l, art]) => [v, l, ICONS[art]])} onChange={onChange} />;
   }
   if (options.length <= 5 && labels.every((l) => l.length <= 10 && l.length * options.length <= 40) && labels.join('').length <= 26) {
     return <Segmented label={label} value={value} options={options} onChange={onChange} />;
@@ -189,15 +226,16 @@ export function ChoiceField({ label, value, options, onChange }) {
   );
 }
 
-/** The selected block's root element on the canvas. */
-const blockRoot = (blockId) => document.querySelector('iframe[title="Page canvas"]')?.contentDocument?.querySelector(`[data-block-id="${blockId}"] .site-block`) || null;
+/** The selected block's root element on the canvas (the page's, or the footer's in Header & Footer). */
+const blockRoot = (blockId) => [...document.querySelectorAll('iframe[title$=" canvas"]')].map((f) => f.contentDocument?.querySelector(`[data-block-id="${blockId}"] .site-block`)).find(Boolean) || null;
 
 /**
  * Slider + number. Unset shows the value in use (`inherited`) and stores
  * nothing. `preview(el, value)` draws the value on the page while dragging;
- * saving it re-renders the block with the same look.
+ * saving it re-renders the block with the same look. `ends`: what the two ends
+ * mean, where the number alone doesn't say it.
  */
-export function SliderField({ label, value, inherited = 0, min, max, step = 1, unit = 'px', numberMax = max, resettable = true, onCommit, preview, blockId, target }) {
+export function SliderField({ label, value, inherited = 0, min, max, step = 1, unit = 'px', numberMax = max, resettable = true, ends, onCommit, preview, blockId, target }) {
   const shown = value ?? inherited;
   const [draft, setDraft] = useState(shown);
   // Also after each release: a value rounded to what was already saved (a
@@ -235,23 +273,29 @@ export function SliderField({ label, value, inherited = 0, min, max, step = 1, u
             const el = preview && (target ? target() : blockRoot(blockId));
             if (el) preview(el, v);
           }}
-          className="flex-1 min-w-0 h-2 accent-[hsl(var(--primary))] cursor-pointer"
+          className="web-editor-range min-w-0 flex-1"
+          style={{ '--at': `${((draft - min) / ((Math.max(max, shown || 0) - min) || 1)) * 100}%` }}
         />
-        <div className="w-[84px] shrink-0">
-          <CommitInput type="number" min={min} max={numberMax} value={value} placeholder={String(inherited)} suffix={unit} className="no-spin !pl-2 !pr-7" ariaLabel={`${label} (${unit})`} onCommit={onCommit} />
+        <div className="w-[76px] shrink-0">
+          <CommitInput type="number" min={min} max={numberMax} value={value} placeholder={String(inherited)} suffix={unit} className="no-spin !pl-2 !pr-7" ariaLabel={unit ? `${label} (${unit})` : label} onCommit={onCommit} />
         </div>
       </div>
+      {ends && <div className="flex justify-between pr-[88px] text-[11px] text-subtle" aria-hidden="true"><span>{ends[0]}</span><span>{ends[1]}</span></div>}
     </div>
   );
 }
 
-/** Tiles in a grid, one of which is picked. */
-function Tiles({ label, value, options, onChange, cols, children, set, onReset }) {
+/**
+ * One choice as tiles: a picture — `children(value, art)` — over its name.
+ * Up to five in a row, else in rows of three or four. options: [value, name,
+ * art?, what it does?]
+ */
+export function Tiles({ label, value, options, onChange, cols = options.length < 6 ? options.length : options.length === 6 ? 3 : 4, children }) {
   return (
     <div>
-      <FieldLabel label={label} set={set} onReset={onReset} />
+      <FieldLabel label={label} />
       <div role="radiogroup" aria-label={label} className="mt-1 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-        {options.map(([v, name]) => {
+        {options.map(([v, name, art, hint]) => {
           const on = value === v;
           return (
             <button
@@ -260,10 +304,11 @@ function Tiles({ label, value, options, onChange, cols, children, set, onReset }
               role="radio"
               aria-checked={on}
               aria-label={name}
+              title={hint}
               onClick={() => onChange(v)}
-              className={`group/tile flex flex-col items-center gap-1 rounded-md border px-1 pt-2 pb-1 ${focusRing} ${on ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-border-strong'}`}
+              className={`group/tile flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-[10px] border px-1 pb-1.5 pt-2 ${focusRing} ${on ? 'border-primary bg-primary-light ring-1 ring-primary' : 'border-border hover:border-border-strong'}`}
             >
-              {children(v)}
+              {children(v, art)}
               <span className={`text-[11px] leading-tight ${on ? 'font-semibold text-primary' : 'text-muted'}`}>{name}</span>
             </button>
           );
@@ -277,22 +322,6 @@ export function ShadowField({ value, onChange }) {
   return (
     <Tiles label="Shadow" cols={4} value={value || ''} options={[['', 'None'], ['soft', 'Soft'], ['medium', 'Medium'], ['strong', 'Strong']]} onChange={(v) => onChange(v || undefined)}>
       {(v) => <span aria-hidden="true" className="my-1 w-8 h-6 rounded bg-white border border-black/10" style={{ boxShadow: BLOCK_SHADOWS[v] }} />}
-    </Tiles>
-  );
-}
-
-/** The site's button styles, drawn in the site's own colours. */
-export function ButtonStyleField({ label = 'Button style', value, onChange }) {
-  const { tokens } = useContext(SiteLookContext);
-  const css = useMemo(() => siteThemeStyle(resolveSiteTokens({ tokens })), [tokens]);
-  const look = {
-    gold: { background: `hsl(${css['--accent']})`, color: '#fffefa' },
-    outline: { border: '1px solid currentColor', color: 'hsl(var(--text-base))' },
-    default: { background: `hsl(${css['--primary']})`, color: `hsl(${css['--primary-foreground']})` },
-  };
-  return (
-    <Tiles label={label} cols={3} value={value} options={BUTTON_VARIANTS} onChange={onChange}>
-      {(v) => <span aria-hidden="true" className="w-full h-7 inline-flex items-center justify-center rounded text-[11px] font-semibold" style={look[v]}>Button</span>}
     </Tiles>
   );
 }
@@ -315,14 +344,16 @@ export function AnimationField({ label, value, options, onChange, kind }) {
 const openGroups = new Map();
 export function Group({ title, defaultOpen = true, changed = false, remember = false, label, children }) {
   const [open, setOpen] = useState(() => (remember ? openGroups.get(title) : undefined) ?? defaultOpen);
+  const Icon = GROUP_ICONS[title];
   return (
     <div className="border-t border-border" role="group" aria-label={label || title}>
       <button
         type="button"
         onClick={() => { if (remember) openGroups.set(title, !open); setOpen(!open); }}
         aria-expanded={open}
-        className={`w-full flex items-center gap-2 py-3 min-h-[44px] text-[13px] font-semibold text-text-base rounded ${focusRing}`}
+        className={`flex min-h-[44px] w-full items-center gap-2 rounded py-3 text-left text-[13px] font-semibold text-text-base ${focusRing}`}
       >
+        {Icon && <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />}
         {title}
         {changed && !open && <span className="w-1.5 h-1.5 rounded-full bg-primary" title="Has changes"><span className="sr-only"> (has changes)</span></span>}
         {open ? <ChevronDown className="ml-auto w-4 h-4 text-muted" aria-hidden="true" /> : <ChevronRight className="ml-auto w-4 h-4 text-muted" aria-hidden="true" />}
@@ -362,11 +393,10 @@ export const contrastRatio = (fg, bg) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 function measureBlockContrast(blockId, target) {
-  const doc = document.querySelector('iframe[title="Page canvas"]')?.contentDocument;
-  const block = doc?.querySelector(`[data-block-id="${blockId}"] .site-block`);
+  const block = blockRoot(blockId);
   const root = target ? block?.querySelector(target) : block;
   if (!root) return null;
-  const win = doc.defaultView;
+  const win = root.ownerDocument.defaultView;
   // Rich text has its own colour (site/textTone.js).
   const fg = parseRgb(win.getComputedStyle(root.querySelector('.prose') || root).color);
   for (let el = root; el && el.nodeType === 1; el = el.parentElement) {
@@ -384,6 +414,11 @@ export function ContrastCheck({ blockId, deps, target }) {
     const t = setTimeout(() => setRatio(measureBlockContrast(blockId, target)), 150);
     return () => clearTimeout(t);
   }, [blockId, deps, target]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <ContrastNote ratio={ratio} />;
+}
+
+/** Says so when text is hard to read on its background. `ratio`: the contrast between the two, or null. */
+export function ContrastNote({ ratio }) {
   if (ratio == null || ratio >= 4.5) return null;
   return (
     <p className="flex items-start gap-1.5 rounded-md bg-warning-light px-2.5 py-2 text-xs text-text-base" role="status">
@@ -402,6 +437,19 @@ const toHex = (c) => {
   return p && p.a > 0.02 ? `#${[p.r, p.g, p.b].map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')}` : null;
 };
 const px = (v) => Math.round(parseFloat(v)) || 0;
+/** The first plain colour behind an element, itself left out. */
+const colorBehind = (el) => {
+  for (let up = el.parentElement; up; up = up.parentElement) {
+    const hex = toHex(el.ownerDocument.defaultView.getComputedStyle(up).backgroundColor);
+    if (hex) return hex;
+  }
+  return '#ffffff';
+};
+/** { background, behind } of an element on the canvas (a section, a block). */
+const measureBackground = (el) => ({
+  background: toHex(el.ownerDocument.defaultView.getComputedStyle(el).backgroundColor),
+  behind: colorBehind(el),
+});
 /** What the block looks like on the page now, for fields left at "default". */
 function measureBlock(blockId) {
   const root = blockRoot(blockId);
@@ -409,13 +457,15 @@ function measureBlock(blockId) {
   if (!win) return {};
   const cs = win.getComputedStyle(root);
   const text = root.querySelector('.prose') || root;
-  const heading = root.querySelector('h2, .rcmi-ph-title, .rcmi-fc-title');
+  // (A Text block without a heading: its title, which the settings then change.)
+  const heading = root.querySelector('h2, .rcmi-ph-title, .rcmi-fc-title') || root.querySelector('.prose h1');
   const title = root.querySelector('h1');
   const button = root.querySelector('.public-slider-button');
   const bcs = button && win.getComputedStyle(button);
   const align = win.getComputedStyle(text).textAlign;
   return {
-    background: toHex(cs.backgroundColor),
+    ...measureBackground(root),
+    borderColor: px(cs.borderTopWidth) ? toHex(cs.borderTopColor) || undefined : undefined,
     color: toHex(win.getComputedStyle(text).color) || undefined,
     align: { start: 'left', end: 'right' }[align] || align,
     paddingTop: px(cs.paddingTop),
@@ -430,15 +480,36 @@ function measureBlock(blockId) {
     } : {}),
   };
 }
-export function useBlockLook(blockId, deps) {
-  const [look, setLook] = useState(() => measureBlock(blockId));
+/** `measure()` now, and again once the canvas has drawn a change (`deps`). */
+function useMeasured(measure, deps) {
+  const [value, setValue] = useState(measure);
+  const latest = useRef(measure);
+  latest.current = measure;
   useEffect(() => {
-    // After the canvas re-renders with the new value.
-    const t = setTimeout(() => setLook((cur) => {
-      const next = measureBlock(blockId);
+    const t = setTimeout(() => setValue((cur) => {
+      const next = latest.current();
       return JSON.stringify(cur) === JSON.stringify(next) ? cur : next;
     }), 120);
     return () => clearTimeout(t);
-  }, [blockId, deps]);
-  return look;
+  }, [deps]);
+  return value;
 }
+export const useBlockLook = (blockId, deps) => useMeasured(() => measureBlock(blockId), `${blockId}|${deps}`);
+/** `getEl()` → the section on the canvas. */
+export const useSectionLook = (getEl, deps) => useMeasured(() => { const el = getEl(); return el ? measureBackground(el) : {}; }, deps);
+/**
+ * The colour one of a block's own settings has while it is left at "default".
+ * `look` (blockSettingsData) = [the CSS the block draws it with, where in the
+ * block]: the browser works it out there, theme and all.
+ */
+export const useLookColor = (blockId, look, deps) => useMeasured(() => {
+  const root = look && blockRoot(blockId);
+  const host = root && ((look[1] && root.querySelector(look[1])) || root);
+  if (!host) return undefined;
+  const probe = host.ownerDocument.createElement('i');
+  probe.style.cssText = `display:none;color:${look[0]}`;
+  host.appendChild(probe);
+  const hex = toHex(host.ownerDocument.defaultView.getComputedStyle(probe).color);
+  probe.remove();
+  return hex || undefined;
+}, `${blockId}|${deps}`);

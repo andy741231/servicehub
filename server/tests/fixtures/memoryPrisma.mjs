@@ -92,7 +92,7 @@ export function resetMemoryDb(seed = {}) {
 }
 
 const prisma = {
-  $transaction: async (callback) => callback(prisma),
+  $transaction: async (work) => (Array.isArray(work) ? Promise.all(work) : work(prisma)),
 
   user: {
     findUnique: async ({ where, select } = {}) => picked(clone(findOne(state.users, where)), select),
@@ -108,7 +108,7 @@ const prisma = {
     },
     findMany: async ({ where, select, include, orderBy } = {}) => ordered([...state.webPages.values()].filter((row) => matches(row, where)).map((row) => pageRow({ id: row.id }, include)), orderBy).map((row) => picked(row, select)),
     findFirst: async ({ where, select, orderBy } = {}) => picked(ordered([...state.webPages.values()].filter((row) => matches(row, where)).map(clone), orderBy)[0] || null, select),
-    create: async ({ data } = {}) => {
+    create: async ({ data, include } = {}) => {
       const { blocks, ...pageData } = data || {};
       const row = { id: nextId('page', 'page'), publishedSnapshot: null, header: null, footer: null, createdAt: new Date(), updatedAt: new Date(), ...clone(pageData) };
       state.webPages.set(row.id, row);
@@ -116,7 +116,7 @@ const prisma = {
         const blockRow = { id: nextId('block', 'block'), sectionId: null, order: index, ...clone(block), pageId: row.id };
         state.webBlocks.set(blockRow.id, blockRow);
       }
-      return clone(row);
+      return pageRow({ id: row.id }, include);
     },
     deleteMany: async ({ where } = {}) => {
       const rows = [...state.webPages.values()].filter((row) => matches(row, where));

@@ -1,3 +1,7 @@
+/**
+ * The standalone demo page (/editor-preview.html): the editor on a made-up page
+ * that is kept in the tab. It must never call the real API.
+ */
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,14 +14,14 @@ async function guardApi(page) {
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     calls.push({ method: request.method(), path: new URL(request.url()).pathname });
-    await route.fulfill({ status: 418, contentType: 'application/json', body: JSON.stringify({ error: 'Prototype must not call the real API' }) });
+    await route.fulfill({ status: 418, contentType: 'application/json', body: JSON.stringify({ error: 'The demo must not call the real API' }) });
   });
   return calls;
 }
 
-async function openPrototype(page) {
+async function openDemo(page) {
   await page.goto('/editor-preview.html');
-  await canvas(page).locator('.public-site.site-editor.prototype-canvas').waitFor();
+  await canvas(page).locator('.public-site.site-editor').waitFor();
 }
 
 async function expectNoHorizontalOverflow(page) {
@@ -52,49 +56,49 @@ test.beforeAll(() => {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 });
 
-test('desktop prototype keeps outline, inspector, canvas, and isolated actions side by side', async ({ page }) => {
+test('desktop: outline, settings, page and their actions side by side', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const apiCalls = await guardApi(page);
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await openPrototype(page);
+  await openDemo(page);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop-initial.png'), fullPage: true });
 
   const outline = page.getByRole('complementary', { name: 'Outline panel' });
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   await expect(outline).toBeVisible();
   await expect(inspector).toBeVisible();
-  await expect(outline.getByRole('heading', { name: 'Page outline' })).toBeVisible();
+  await expect(outline.getByRole('heading', { name: 'Outline' })).toBeVisible();
   await expect(outline.getByRole('button', { name: '+ Section' })).toBeVisible();
   await expect(inspector.getByRole('heading', { name: 'Page', exact: true })).toBeVisible();
   await expect(page.getByTestId('page-subtitle')).toHaveText('Draft saved');
 
   await outline.getByText('Illustrated green harbor path under a muted sienna sun').click();
   await expect(inspector.getByRole('heading', { name: 'Image', exact: true })).toBeVisible();
-  await expect(inspector.locator('.prototype-inspector-crumbs')).toContainText('Page / Section 2 · Gather');
+  await expect(inspector.getByRole('navigation', { name: 'Selection' })).toHaveText('PageSection 2 · Gather');
   await expect(inspector.getByRole('textbox', { name: 'Image URL' })).toHaveValue(/harbor-path\.svg/);
 
-  // Selected block chrome: one direct action, Settings and a single ⋯ menu —
-  // no separate icon row for duplicate/delete.
+  // The selected block's buttons: edit what is on the page, Settings, copy and
+  // delete, and a ⋯ menu for the rest.
   const blockActions = canvas(page).getByRole('toolbar', { name: 'Block actions' });
   await expect(blockActions.getByRole('button', { name: 'Replace image' })).toBeVisible();
   await expect(blockActions.getByRole('button', { name: 'Block settings' })).toBeVisible();
   const blockMore = blockActions.getByRole('button', { name: 'More block actions' });
   await expect(blockMore).toBeVisible();
-  await expect(canvas(page).getByRole('button', { name: 'Duplicate block' })).toHaveCount(0);
-  await expect(canvas(page).getByRole('button', { name: 'Delete block' })).toHaveCount(0);
+  await expect(blockActions.getByRole('button', { name: 'Duplicate block' })).toBeVisible();
+  await expect(blockActions.getByRole('button', { name: 'Delete block' })).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop-block-actions.png') });
 
   await blockMore.click();
   const blockMenu = canvas(page).getByRole('menu', { name: 'More block actions' });
   await expect(blockMenu.getByRole('menuitem', { name: 'Select section' })).toBeVisible();
-  await expect(blockMenu.getByRole('menuitem', { name: 'Duplicate block' })).toBeVisible();
-  await expect(blockMenu.getByRole('menuitem', { name: 'Delete block' })).toBeVisible();
+  await expect(blockMenu.getByRole('menuitem', { name: 'Copy style' })).toBeVisible();
+  await expect(blockMenu.getByRole('menuitem', { name: 'Delete block' })).toHaveCount(0); // a button already
   await page.keyboard.press('Escape');
   await expect(blockMore).toBeFocused();
 
-  // "Select section" walks up; the section's toolbar keeps its direct
-  // actions and folds the structural moves into the section menu.
+  // "Select section" walks up; the section's toolbar has its direct actions,
+  // and the menu under its name the rest.
   await blockMore.click();
   await blockMenu.getByRole('menuitem', { name: 'Select section' }).click();
   const sectionTools = canvas(page).getByRole('toolbar', { name: 'Section tools' });
@@ -116,7 +120,7 @@ test('desktop prototype keeps outline, inspector, canvas, and isolated actions s
   await addBlockButton.click();
   const picker = page.getByRole('complementary', { name: 'Add block' });
   await expect(picker).toBeVisible();
-  await expect(picker.getByRole('searchbox', { name: 'Search blocks' })).toBeFocused();
+  await expect(picker.getByRole('searchbox', { name: 'Find a block or a section' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(addBlockButton).toBeFocused();
   await addBlockButton.click();
@@ -141,7 +145,7 @@ test('desktop prototype keeps outline, inspector, canvas, and isolated actions s
   await expect(inspector).toHaveCount(0);
   await expect(canvas(page).locator('.public-site.site-preview')).toContainText('Good things grow together.');
   await page.getByRole('button', { name: 'Back to editor' }).click();
-  await expect(canvas(page).locator('.prototype-canvas')).toBeVisible();
+  await expect(canvas(page).locator('.site-editor')).toBeVisible();
 
   await expectNoHorizontalOverflow(page);
   expect(apiCalls).toEqual([]);
@@ -149,17 +153,17 @@ test('desktop prototype keeps outline, inspector, canvas, and isolated actions s
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop.png'), fullPage: true });
 });
 
-test.describe('phone prototype', () => {
+test.describe('phone', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
 
 test('375px phone flow edits text and image, previews, and simulates publish without API calls', async ({ page }) => {
   const apiCalls = await guardApi(page);
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await openPrototype(page);
+  await openDemo(page);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'phone-initial.png'), fullPage: true });
 
-  await expect(page.locator('.prototype-toolbar')).toHaveCSS('height', '104px');
+  await expect(page.locator('[data-editor-mode]')).toHaveCSS('height', '104px');
   // Actions keep visible words on the phone — no icon-only controls.
   const previewButton = page.getByRole('button', { name: 'Preview', exact: true });
   const publishButton = page.getByRole('button', { name: 'Publish', exact: true });
@@ -169,10 +173,10 @@ test('375px phone flow edits text and image, previews, and simulates publish wit
   await expect(page.getByRole('radio', { name: /Mobile — editable/ })).toBeChecked();
   await expectNoHorizontalOverflow(page);
 
-  // The panel opens under the toolbar even when scrolled deep in the page.
+  // The panel comes up from the bottom, however deep in the page you are.
   // (The editor's own root is the scrolling element, not the document.)
   await page.evaluate(() => {
-    const scroller = document.querySelector('[data-editor-prototype]');
+    const scroller = document.querySelector('[data-web-editor]');
     scroller.scrollTo(0, scroller.scrollHeight);
   });
   await page.getByRole('button', { name: 'Outline', exact: true }).tap();
@@ -180,9 +184,9 @@ test('375px phone flow edits text and image, previews, and simulates publish wit
   await expect(outline).toBeVisible();
   const outlineBox = await outline.boundingBox();
   expect(Math.round(outlineBox.width)).toBe(375);
-  expect(outlineBox.y).toBeLessThan(812);
-  expect(outlineBox.y).toBeGreaterThanOrEqual(100);
-  // The prototype outline shows the section's own short names.
+  expect(Math.round(outlineBox.y + outlineBox.height)).toBe(812);
+  expect(outlineBox.y).toBeGreaterThan(300); // and leaves the page in view
+  // The outline shows the sections' own names.
   await expect(outline.getByText('Welcome', { exact: true })).toBeVisible();
   await expect(outline.getByText('Gather', { exact: true })).toBeVisible();
   await expect(outline.getByText('Grow', { exact: true })).toBeVisible();
@@ -256,19 +260,17 @@ test('375px phone flow edits text and image, previews, and simulates publish wit
 });
 });
 
-test('320px viewport keeps the block picker inside the chrome', async ({ page }) => {
+test('320px: the block list stays under the top bar', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   const apiCalls = await guardApi(page);
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await openPrototype(page);
+  await openDemo(page);
 
-  // On a narrow host the section chrome is hidden — the Outline's "+ Block"
-  // footer button is the way in once a section is selected.
   await page.getByRole('button', { name: 'Outline', exact: true }).click();
   const outline = page.getByRole('complementary', { name: 'Outline panel' });
   await outline.getByText('Gather', { exact: true }).click();
-  await expect(outline).toHaveCount(0); // narrow mode closes the panel on select
+  await expect(outline).toHaveCount(0); // it makes way for the section
   await page.getByRole('button', { name: 'Outline', exact: true }).click();
   await outline.getByRole('button', { name: '+ Block' }).click();
 
@@ -278,7 +280,7 @@ test('320px viewport keeps the block picker inside the chrome', async ({ page })
   expect(box).toBeTruthy();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(320);
-  expect(box.y).toBeGreaterThanOrEqual(100); // below the 104px prototype chrome
+  expect(box.y).toBeGreaterThanOrEqual(100); // below the bar's two rows
   expect(box.y + box.height).toBeLessThanOrEqual(700);
 
   await page.keyboard.press('Escape');

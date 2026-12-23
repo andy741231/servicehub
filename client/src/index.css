@@ -191,9 +191,9 @@
     /* Canvas chrome levels (UX plan Phase 1): sections and blocks never share
        a colour. Fixed in both admin themes — the canvas is always light.
        Section = indigo-600 (6.3:1 on white; the G grid overlay's hue),
-       block = teal-600 (the selection colour blocks always had). */
+       block = a deep teal (4.8:1 on white, so white words on it read well). */
     --editor-section:        243 75% 59%;     /* #4F46E5 */
-    --editor-block:          175 84% 32%;     /* #0D9488 */
+    --editor-block:          175 72% 29%;     /* #157F76 */
     --editor-section-text:   243 75% 59%;     /* the same two, as small text */
     --editor-block-text:     175 77% 24%;
     /* The desk the page sits on while editing (UX plan 2.1). Preview has no
@@ -287,6 +287,11 @@
 .public-site .site-block.bh-size :is(h2, .rcmi-ph-title, .rcmi-fc-title) { font-size: min(var(--bh-size), 12cqi); line-height: 1.15; }
 .public-site .site-block.bh-weight :is(h2, .rcmi-ph-title, .rcmi-fc-title) { font-weight: var(--bh-weight); }
 .public-site .site-block.bh-font :is(h2, .rcmi-ph-title, .rcmi-fc-title) { font-family: var(--bh-font); }
+/* The same for a Text block that holds the page's title (h1). With other
+   headings under it the setting stays theirs, as it was. */
+.public-site .site-block.bh-size:not(:has(h2)) .prose h1 { font-size: min(var(--bh-size), 12cqi); line-height: 1.1; margin-bottom: .4em; }
+.public-site .site-block.bh-weight:not(:has(h2)) .prose h1 { font-weight: var(--bh-weight); }
+.public-site .site-block.bh-font:not(:has(h2)) .prose h1 { font-family: var(--bh-font); }
 /* Every block is a size container; its inner grids use @min-[…] container
    variants, so layout follows the block's own width rather than the window. */
 .public-site .site-block { container-type: inline-size; }
@@ -1282,8 +1287,16 @@
     *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      /* None at all, not a very short one: with that, whatever is measured or
+         focused right after a change still finds the old value. */
+      transition-duration: 0s !important;
       scroll-behavior: auto !important;
+    }
+    /* Except what the drag and drop library moves (forms, emails): it takes a
+       drop as done when a transition ends, so there has to be one. */
+    [data-rfd-draggable-id],
+    [data-rfd-placeholder-context-id] {
+      transition-duration: 0.01ms !important;
     }
   }
 }
@@ -1673,6 +1686,10 @@
   .fluid-grid-desktop { display: none !important; }
   .fluid-grid-mobile { display: grid !important; }
 }
+/* A picture of a section in the editor's lists shows the wide layout, on a
+   phone too, with room for whatever its content needs. */
+.section-picture .fluid-grid-desktop { display: grid !important; grid-template-rows: var(--grow-rows) !important; min-height: 0; align-content: start !important; }
+.section-picture .fluid-grid-mobile { display: none !important; }
 /* A section whose height differs between wide screens and phones
    (SiteSections.publicHeight). */
 .section-height { min-height: var(--section-height); }

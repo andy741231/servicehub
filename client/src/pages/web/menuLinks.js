@@ -1,5 +1,8 @@
 import { isSafeMenuHref } from 'shared/webNav.js';
 
+/** A page's address made from its name: “Plan a visit” becomes plan-a-visit. */
+export const slugify = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
 /** Why visitors couldn't open this address, or null when it is fine. The
  *  server applies the same rule (webPages.js). */
 export function linkProblem(href) {

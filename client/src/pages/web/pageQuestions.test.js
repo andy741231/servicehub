@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deleteQuestion, inMenu, itemsBelow, offlineNote, publishQuestion, whyNotInMenu } from './pageQuestions.js';
+import { deleteQuestion, inMenu, itemsBelow, menuStyleNote, offlineNote, publishQuestion, whyNotInMenu } from './pageQuestions.js';
 
 const page = (id, parentId = null, extra = {}) => ({ id, slug: id.toLowerCase(), title: id, navLabel: null, parentId, isPublished: true, hideFromNav: false, ...extra });
 const pages = [
@@ -25,6 +25,15 @@ describe('deleteQuestion', () => {
   });
 });
 
+it('says when a menu style has nothing to show', () => {
+  expect(menuStyleNote(pages, 'Explore', 'mega')).toBeNull();
+  expect(menuStyleNote(pages, 'Give', 'flyout')).toBeNull();
+  expect(menuStyleNote(pages, 'Give', 'mega')).toMatch(/no published sub-items/);
+  const about = page('About');
+  expect(menuStyleNote([...pages, about, page('Team', 'About', { hideFromNav: true })], 'About', 'mega')).toMatch(/no published sub-items/);
+  expect(menuStyleNote([...pages, about, page('Staff', 'About')], 'About', 'tabs')).toMatch(/one short list instead of tabs/);
+});
+
 describe('going offline', () => {
   it('knows what is in the menu', () => {
     expect(['Home', 'Plan', 'Groups', 'Men', 'Old'].map((id) => inMenu(pages, find(id)))).toEqual([true, true, false, false, false]);
@@ -32,8 +41,8 @@ describe('going offline', () => {
   it('says why an item isn’t in the menu', () => {
     expect(['Home', 'Plan', 'Groups'].map((id) => whyNotInMenu(pages, find(id)))).toEqual([null, null, null]); // Groups is a draft itself: its label says so
     expect(whyNotInMenu(pages, find('Men'))).toBe('“Groups” is a draft, so nothing under it is in the menu.');
-    expect(whyNotInMenu(pages, find('Old'))).toBe('It’s hidden from the menu in its settings.');
-    expect(whyNotInMenu(pages, { parentId: 'Old' })).toBe('“Old” is hidden from the menu, and so is everything under it.');
+    expect(whyNotInMenu(pages, find('Old'))).toBe('It’s not in your menu.');
+    expect(whyNotInMenu(pages, { parentId: 'Old' })).toBe('“Old” is not in your menu, and neither is what’s under it.');
     expect(whyNotInMenu(pages, { parentId: null })).toBeNull();
   });
   it('says what visitors will see and what leaves the menu', () => {

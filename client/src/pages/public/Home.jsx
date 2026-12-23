@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../utils/api';
-import { Globe, FileX } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
 import { SiteHeader, SiteFooter } from '../../site/SiteChrome';
 import SiteSections from '../../site/SiteSections';
+import SystemPage from '../../site/SystemPage';
 
 /**
  * Public site page. Rendering lives in src/site/ (shared with the web
@@ -59,6 +60,17 @@ export default function PublicHome({ previewData = null, previewMode = false }) 
       });
   }, [previewMode, previewData, slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Without a page to show: one of the two system templates, with its own name in the browser's tab.
+  const which = !slug || slug === 'home' ? 'homeDraft' : 'pageDraft';
+  const systemLook = pageData ? null : draftTemplates?.[which];
+  const tabTitle = systemLook?.title;
+  useEffect(() => {
+    if (!tabTitle) return undefined;
+    const before = document.title;
+    document.title = tabTitle;
+    return () => { document.title = before; };
+  }, [tabTitle]);
+
   const siteTokens = resolveSiteTokens(pageData?.siteStyle);
   useSiteFonts(siteTokens, !!pageData);
 
@@ -74,73 +86,7 @@ export default function PublicHome({ previewData = null, previewMode = false }) 
   }
 
   if (!pageData) {
-    const isHome = !slug || slug === 'home';
-    if (draftTemplates) {
-      if (isHome) {
-        const t = draftTemplates.homeDraft;
-        return (
-          <div
-            className="min-h-screen flex flex-col items-center justify-center text-center px-8 py-16"
-            style={{ backgroundColor: t.bgColor, color: t.textColor }}
-          >
-            {t.showLogo && (
-              <div
-                className="w-14 h-14 rounded-xl flex items-center justify-center text-primary-foreground font-bold text-xl mb-6"
-                style={{ backgroundColor: t.accentColor }}
-              >
-                {(t.logoText || 'S').charAt(0).toUpperCase()}
-              </div>
-            )}
-            <div className="w-12 h-0.5 mx-auto mb-8" style={{ backgroundColor: t.accentColor }} />
-            <h1 className="text-4xl font-bold mb-4" style={{ color: t.textColor }}>
-              {t.heading}
-            </h1>
-            <p className="text-lg max-w-xl mx-auto opacity-70" style={{ color: t.textColor }}>
-              {t.message}
-            </p>
-            {t.showContactEmail && t.contactEmail && (
-              <a
-                href={`mailto:${t.contactEmail}`}
-                className="mt-6 text-sm underline opacity-80"
-                style={{ color: t.accentColor }}
-              >
-                {t.contactEmail}
-              </a>
-            )}
-          </div>
-        );
-      } else {
-        const t = draftTemplates.pageDraft;
-        return (
-          <div
-            className="min-h-screen flex flex-col items-center justify-center text-center px-8 py-16"
-            style={{ backgroundColor: t.bgColor, color: t.textColor }}
-          >
-            <div
-              className="w-20 h-20 rounded-full flex items-center justify-center mb-6"
-              style={{ backgroundColor: t.accentColor + '18' }}
-            >
-              <FileX className="w-10 h-10" style={{ color: t.accentColor }} />
-            </div>
-            <h1 className="text-4xl font-bold mb-4" style={{ color: t.textColor }}>
-              {t.heading}
-            </h1>
-            <p className="text-lg max-w-xl mx-auto opacity-70" style={{ color: t.textColor }}>
-              {t.message}
-            </p>
-            {t.showBackLink && (
-              <a
-                href={t.backLinkHref || '/'}
-                className="mt-8 text-sm font-medium underline"
-                style={{ color: t.accentColor }}
-              >
-                {t.backLinkLabel || 'Go back home'}
-              </a>
-            )}
-          </div>
-        );
-      }
-    }
+    if (systemLook) return <SystemPage which={which} look={systemLook} />;
     return (
       <div className="min-h-screen flex flex-col items-center justify-center text-center p-8 bg-background">
         <h1 className="text-3xl font-bold text-text-base mb-4">Page Not Found</h1>

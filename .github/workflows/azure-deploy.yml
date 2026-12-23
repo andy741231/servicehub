@@ -325,6 +325,19 @@ jobs:
           echo "Page data smoke test FAILED after 6 attempts (last: $STATUS)"
           exit 1
 
+      # IIS used to hand out any file in the site folder, the server's own code
+      # included (see web.config). These must all be answered by the app instead.
+      - name: Health check — server code is not public
+        run: |
+          SITE="https://houstonservicehub-staging.azurewebsites.net"
+          for FILE in src/index.js src/controllers/auth.js prisma/seed.js node_modules/express/index.js; do
+            TYPE=$(curl -s -o /dev/null -w "%{content_type}" --max-time 30 "$SITE/$FILE" || true)
+            echo "$FILE is answered as: ${TYPE:-nothing}"
+            case "$TYPE" in
+              *javascript*|"") echo "Server code check FAILED for $FILE"; exit 1 ;;
+            esac
+          done
+
       - name: Health check — Directory SMS & auth guards
         run: |
           SMS_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST \

@@ -20,13 +20,13 @@
  * default ''; the legacy header markup, still rendered under the
  * {header, footer}-shaped provider for un-migrated data, passes 'header.'.
  */
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Menu, X, Plus } from 'lucide-react';
-import { resolveUrl } from './siteRichText';
+import { isSafeUrl, resolveUrl } from './siteRichText';
 import { Text, Image, Link, ListAdd, useSiteEdit } from './fields';
 import { DesktopMenu, MobileMenu } from './SiteMenu';
 import { dropdownColors } from './dropdownColors';
-import { isActivePath } from './menuShape';
+import { isActivePath, safeMenu } from './menuShape';
 
 export const ChromeDataContext = createContext({ nav: [], title: '', currentPath: '/' });
 
@@ -121,7 +121,8 @@ function useMenuFit(rowRef, enabled, content) {
 
 export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'public-container flex items-center justify-between max-w-7xl mx-auto px-6' }) {
   const edit = useSiteEdit();
-  const { nav = [], currentPath = '/', navSettings } = useContext(ChromeDataContext);
+  const { nav: givenNav, currentPath = '/', navSettings } = useContext(ChromeDataContext);
+  const nav = useMemo(() => safeMenu(givenNav || []), [givenNav]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const toggleRef = useRef(null);
   const rowRef = useRef(null);
@@ -245,7 +246,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
               {ctas.filter((b) => b.text).map((b, i) => (
                 <a
                   key={i}
-                  href={b.href || '#'}
+                  href={isSafeUrl(b.href) || '#'}
                   className="public-header-cta hf-cta min-h-[44px] w-full justify-center"
                   style={{
                     '--hf-cta-text': ok(b.textColor) ? b.textColor : undefined,

@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Outlet, Link, NavLink, useLocation, useMatch } from 'react-router-dom';
 import {
   Globe, ClipboardList, Mail, Users, BookOpen, LayoutDashboard, X,
-  ChevronRight, ChevronLeft, ChevronDown, Gauge, Files, PanelTop, Palette, Images, FileStack,
+  ChevronRight, ChevronLeft, ChevronDown, Gauge, Files, PanelTop, Palette, Images, LayoutTemplate,
   Wrench, Inbox, BarChart3, Copy, UserPlus, FileText, Send, IdCard,
 } from 'lucide-react';
 import { APP_IDS } from 'shared';
@@ -19,8 +19,7 @@ export const APPS = [
       { label: 'Header & Footer', path: '/hub-admin/web/header-footer', Icon: PanelTop },
       { label: 'Styles',          path: '/hub-admin/web/styles',        Icon: Palette },
       { label: 'Assets',          path: '/hub-admin/web/assets',        Icon: Images },
-      { label: 'Draft Templates', path: '/hub-admin/web/templates',     Icon: FileStack },
-      { label: 'Page Templates',  path: '/hub-admin/web/page-templates', Icon: Copy },
+      { label: 'Templates',       path: '/hub-admin/web/templates',     Icon: LayoutTemplate },
     ],
   },
   {

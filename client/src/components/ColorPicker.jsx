@@ -31,13 +31,14 @@
  *              onChange(value, { preset: true }) so callers can commit at once.
  *   onClose  — called when the popover closes (Done / Esc / click outside);
  *              lets a caller commit once instead of on every drag tick.
- *   empty    — the value is unset ("theme default"): checkered trigger.
- *   fallback — the color the value defaults to when unset: with `empty`, the
- *              trigger previews it (and the popover seeds from it) instead of
- *              the checkerboard.
+ *   empty    — the value is unset ("theme default").
+ *   fallback — the color in use while the value is unset: with `empty`, the
+ *              trigger shows it and the popover starts from it.
+ * The trigger is always a plain color; the checkerboard is only for colors
+ * that really are see-through.
  */
 
-import { useState, useRef, useEffect, useCallback, useMemo, forwardRef } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, forwardRef } from 'react';
 import { createPortal } from 'react-dom';
 import { HexColorPicker, HexAlphaColorPicker } from 'react-colorful';
 
@@ -147,26 +148,33 @@ export default function ColorPicker({
   useEffect(() => {
     if (!open) return;
     const doc = triggerRef.current?.ownerDocument || document;
-    const onKey = (e) => { if (e.key === 'Escape') handleClose(); };
+    // Before anything else hears it: Escape closes this, not also the window it was opened from.
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      handleClose();
+      triggerRef.current?.focus();
+    };
     const onDown = (e) => {
       if (popoverRef.current?.contains(e.target)) return;
       if (triggerRef.current?.contains(e.target)) return;
       handleClose();
     };
-    doc.addEventListener('keydown', onKey);
+    doc.addEventListener('keydown', onKey, true);
     doc.addEventListener('mousedown', onDown);
     return () => {
-      doc.removeEventListener('keydown', onKey);
+      doc.removeEventListener('keydown', onKey, true);
       doc.removeEventListener('mousedown', onDown);
     };
   }, [open, handleClose]);
 
   const [pos, setPos] = useState(null);
-  usePopoverPosition(open, () => {
+  usePopoverPosition(open, !!pos, () => {
     if (!triggerRef.current) return null;
     const r = triggerRef.current.getBoundingClientRect();
     const POPOVER_W = 220;
-    const POPOVER_H = (allowAlpha ? 320 : 280) + (presets?.length ? 28 + Math.ceil(presets.length / 4) * 46 : 0);
+    const POPOVER_H = popoverRef.current?.offsetHeight || 0; // known once it is there
     const MARGIN = 8;
     const view = triggerRef.current.ownerDocument?.defaultView || window;
     const vw = view.innerWidth;
@@ -184,16 +192,12 @@ export default function ColorPicker({
     return { top, left };
   }, setPos, triggerRef.current?.ownerDocument?.defaultView || window);
 
-  const swatchStyle = empty
-    ? (fallback
-      ? { backgroundColor: display }
-      : { backgroundImage: CHECKER_BG, backgroundSize: CHECKER_SIZE, backgroundColor: '#fff' })
-    : {
-      backgroundColor: display,
-      backgroundImage: parsed.a < 1 ? CHECKER_BG : undefined,
-      backgroundSize: parsed.a < 1 ? CHECKER_SIZE : undefined,
-      backgroundBlendMode: parsed.a < 1 ? 'lighten' : undefined,
-    };
+  const swatchStyle = {
+    backgroundColor: display,
+    backgroundImage: parsed.a < 1 ? CHECKER_BG : undefined,
+    backgroundSize: parsed.a < 1 ? CHECKER_SIZE : undefined,
+    backgroundBlendMode: parsed.a < 1 ? 'lighten' : undefined,
+  };
 
   return (
     <div className={`relative inline-block ${className}`}>
@@ -202,14 +206,14 @@ export default function ColorPicker({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        aria-label={label ? `Pick ${label} color` : 'Pick color'}
+        aria-label={!label ? 'Pick color' : /colou?r$/i.test(label) ? `Pick ${label}` : `Pick ${label} color`}
         title={empty ? `${label || 'Color'}: default${fallback ? ` ${display}` : ''}` : display}
         aria-haspopup="dialog"
         aria-expanded={open}
         className="group relative h-9 w-9 rounded-base border border-border-strong bg-surface p-0 cursor-pointer overflow-hidden focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span className="absolute inset-0.5 rounded-[calc(var(--radius-base-value)-2px)]" style={swatchStyle} />
-        <span className="absolute inset-0 rounded-base ring-1 ring-inset ring-black/10 pointer-events-none" />
+        <span className="absolute inset-0 rounded-base ring-1 ring-inset ring-black/10 dark:ring-white/15 pointer-events-none" />
       </button>
 
       {open && pos && createPortal(
@@ -322,7 +326,7 @@ const ColorPickerPopover = forwardRef(function ColorPickerPopover(
                   className="group h-11 w-11 flex items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <span
-                    className={`h-[30px] w-[30px] rounded-full border border-black/10 ${on ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface-raised' : 'group-hover:scale-110 transition-transform'}`}
+                    className={`h-[30px] w-[30px] rounded-full border border-black/15 dark:border-white/30 ${on ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface-raised' : 'group-hover:scale-110 transition-transform'}`}
                     style={{ backgroundColor: hex }}
                   />
                 </button>
@@ -333,9 +337,10 @@ const ColorPickerPopover = forwardRef(function ColorPickerPopover(
       )}
 
       {/* Hex input */}
-      <label className="block text-label font-medium text-muted mb-1.5">Hex</label>
+      <p className="text-label font-medium text-muted mb-1.5" aria-hidden="true">Hex</p>
       <input
         type="text"
+        aria-label="Hex"
         value={hexInput}
         onChange={onHexChange}
         onBlur={onHexBlur}
@@ -377,9 +382,10 @@ const ColorPickerPopover = forwardRef(function ColorPickerPopover(
 
 // ─── Small helpers ────────────────────────────────────────────────────────────
 
-function usePopoverPosition(open, compute, setter, view = window) {
-  useEffect(() => {
-    if (!open) return;
+function usePopoverPosition(open, there, compute, setter, view = window) {
+  // Twice, before anything is painted: to put it on the page, and then by its real size.
+  useLayoutEffect(() => {
+    if (!open) { setter(null); return undefined; }
     const result = compute();
     if (result) setter(result);
     const onResize = () => {
@@ -393,5 +399,5 @@ function usePopoverPosition(open, compute, setter, view = window) {
       view.removeEventListener('scroll', onResize, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, there]);
 }

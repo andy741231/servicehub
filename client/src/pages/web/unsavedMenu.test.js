@@ -31,13 +31,20 @@ describe('menuWithItem', () => {
     expect(labels(moved.nav)).toEqual(['Explore']);
     expect(labels(moved.nav[0].children)).toEqual(['Visit', 'Give']);
   });
-  it('shows a draft or hidden item with the reason visitors do not see it', () => {
+  it('knows the tab an item is in, and the page it stands for', () => {
+    expect(menuWithItem(pages, byId('Plan'))).toMatchObject({ openId: 'Explore', tabId: 'Visit', path: '/plan' });
+    expect(menuWithItem(pages, { ...byId('Give'), slug: '__heading_1' })).toMatchObject({ openId: 'Give', tabId: undefined, path: '-' });
+  });
+  it('shows a draft with the reason visitors do not see it, and leaves out what is not in the menu', () => {
     const draft = menuWithItem(pages, { ...byId('Kids'), navLabel: 'Children' });
     expect(labels(draft.nav[0].children)).toEqual(['Visit', 'Children']);
     expect(draft.note).toBe('It’s a draft.');
-    const hidden = menuWithItem(pages, { ...byId('Give'), hideFromNav: true });
-    expect(labels(hidden.nav)).toEqual(['Explore', 'Give']);
-    expect(hidden.note).toContain('hidden from the menu');
+    const out = menuWithItem(pages, { ...byId('Give'), hideFromNav: true });
+    expect(labels(out.nav)).toEqual(['Explore']);
+    expect(out).toMatchObject({ note: 'It’s not in your menu.', path: '-' });
+    expect(out.openId).toBeUndefined();
+    const quiet = pages.map((item) => (item.id === 'Visit' ? { ...item, hideFromNav: true } : item));
+    expect(menuWithItem(quiet, quiet[0]).leftOut).toBe(1); // Kids, a draft; Visit has its own place on the screen
     const offline = pages.map((item) => (item.id === 'Explore' ? { ...item, isPublished: false } : item));
     const under = menuWithItem(offline, byId('Visit'));
     expect(labels(under.nav)).toEqual(['Explore', 'Give']);

@@ -17,17 +17,33 @@ export const itemsBelow = (pages, id) => pages
  * itself), or null. A draft or hidden item takes everything under it along.
  */
 export function whyNotInMenu(pages, page) {
-  if (page.hideFromNav) return 'It’s hidden from the menu in its settings.';
+  if (page.hideFromNav) return 'It’s not in your menu.';
   const above = (item) => pages.find((other) => other.id === item.parentId);
   for (let item = above(page); item; item = above(item)) {
     if (!item.isPublished) return `“${nameOf(item)}” is a draft, so nothing under it is in the menu.`;
-    if (item.hideFromNav) return `“${nameOf(item)}” is hidden from the menu, and so is everything under it.`;
+    if (item.hideFromNav) return `“${nameOf(item)}” is not in your menu, and neither is what’s under it.`;
   }
   return null;
 }
 export const inMenu = (pages, page) => page.isPublished && !whyNotInMenu(pages, page);
-/** The reason behind the "Not in menu" label. A plain draft has its own label. */
+/** The same for the sign on its row. A plain draft has its own label. */
 export const notInMenuNote = (pages, page) => (page.isPublished || page.hideFromNav ? whyNotInMenu(pages, page) : null);
+
+/**
+ * What stops a "Mega menu" or "Tabs" style from showing as such, or null:
+ * without sub-items there is no panel, and without links under those there is
+ * nothing to fill the columns with (SiteMenu then shows one short list).
+ */
+export function menuStyleNote(pages, id, display) {
+  if (display !== 'mega' && display !== 'tabs') return null;
+  const seen = (parentId) => pages.filter((page) => page.parentId === parentId && page.isPublished && !page.hideFromNav);
+  const kids = seen(id);
+  if (!kids.length) return 'This item has no published sub-items yet, so there is nothing to open. The style and promo card take effect once it has some.';
+  if (!kids.some((kid) => seen(kid.id).length)) {
+    return `None of its sub-items have links of their own yet, so visitors see one short list instead of ${display === 'mega' ? 'columns' : 'tabs'}.`;
+  }
+  return null;
+}
 
 /** { blocked } when it can't be deleted, otherwise the confirm dialog's text. */
 export function deleteQuestion(pages, page) {
@@ -57,10 +73,6 @@ export function offlineNote(pages, page) {
   const along = itemsBelow(pages, page.id).filter((item) => inMenu(pages, item)).length;
   return `${seen} It also leaves the menu${along ? `, along with the ${count(along)} under it` : ''}.`;
 }
-
-export const offlineQuestion = (pages, page) => ({
-  title: `Take “${nameOf(page)}” offline?`, message: offlineNote(pages, page), confirmLabel: 'Take offline', variant: 'warning',
-});
 
 export const publishQuestion = (page) => ({
   title: `Publish “${nameOf(page)}”?`, message: `Visitors will be able to see it at ${addressOf(page)}.`, confirmLabel: 'Publish',

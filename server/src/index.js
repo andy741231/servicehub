@@ -6,6 +6,7 @@ import { dirname, join } from 'path';
 import { existsSync, readFileSync } from 'fs';
 import routes from './routes/index.js';
 import prisma from './db/client.js';
+import { uploadedFiles } from './middleware/uploadedFiles.js';
 import { startDirectoryJobs } from './jobs/index.js';
 import { startScheduledCampaigns } from './jobs/scheduledCampaigns.js';
 
@@ -41,7 +42,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 // Serve uploaded assets (images, docs, etc.) from the project-root /uploads folder
-app.use('/uploads', express.static(join(__dirname, '../../uploads')));
+app.use('/uploads', uploadedFiles(join(__dirname, '../../uploads')));
 
 // Simple CSRF token generation endpoint
 app.get('/api/csrf-token', (req, res) => {

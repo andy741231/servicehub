@@ -21,7 +21,7 @@
  * implementations through SiteEditContext.
  */
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { resolveUrl } from './siteRichText';
+import { cleanHtml, isSafeUrl } from './siteRichText';
 import { Text, Link, ListAdd } from './fields';
 import { ChromeDataContext, NavBlock } from './ChromeBlocks';
 import SiteSections from './SiteSections';
@@ -130,7 +130,7 @@ export function SiteFooter({ pageData }) {
                     <ListAdd path={`footer.sections.${section.sIdx}.links`} make={() => ({ label: 'New link', href: '/' })} label="Add link" />
                   </Fragment>
                 ))
-                : nav.map((item, i) => <a key={i} href={item.href || '#'}>{item.label}</a>)}
+                : nav.map((item, i) => <a key={i} href={isSafeUrl(item.href) || '#'}>{item.label}</a>)}
             </div>
             <div className="text-sm opacity-80">
               {infoSection?.title && <strong className="block mb-3"><Text as="span" path={`footer.sections.${infoIdx}.title`} plain value={infoSection.title} /></strong>}
@@ -141,9 +141,9 @@ export function SiteFooter({ pageData }) {
             </div>
           </div>
           <div className="public-footer-bottom border-t pt-5 flex flex-wrap justify-between gap-3 text-xs opacity-70">
-            {/* Copyright stays raw HTML (dangerouslySetInnerHTML) — edit it in
-                the form below; an inline rich editor would rewrite the markup. */}
-            <span dangerouslySetInnerHTML={{ __html: copyright }} />
+            {/* Copyright keeps its own HTML — edit it in the form below; an
+                inline rich editor would rewrite the markup. */}
+            <span dangerouslySetInnerHTML={{ __html: cleanHtml(copyright) }} />
             <span><Text as="span" path="footer.tagline" plain value={footer?.tagline || 'Made for belonging.'} /></span>
           </div>
         </div>

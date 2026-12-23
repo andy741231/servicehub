@@ -137,12 +137,15 @@ function HoverCard({ c, item, i, edit }) {
   );
 }
 
-function IconCard({ c, item, i, edit }) {
+/** An icon or a number over the words. Numbers count up unless one is typed. */
+function MarkCard({ c, item, i, edit }) {
   const link = cardLink(item, c.linkNewTab);
   const Icon = ICON_MAP[item.icon] || ICON_MAP.star;
   return (
     <article className={`rcmi-fc ${link.wholeMode ? 'rcmi-fc--linked' : ''}`} style={itemVars(item)}>
-      <span className={`rcmi-fc-icon ${item.icon ? '' : 'rcmi-fc-icon--empty'}`} aria-hidden="true"><Icon /></span>
+      {c.cardType === 'number'
+        ? <Text as="span" plain className="rcmi-fc-icon rcmi-fc-number" path={`items.${i}.number`} value={item.number || String(i + 1)} placeholder={String(i + 1)} />
+        : <span className={`rcmi-fc-icon ${item.icon ? '' : 'rcmi-fc-icon--empty'}`} aria-hidden="true"><Icon /></span>}
       <div className="rcmi-fc-body">
         <Text optional className="rcmi-fc-eyebrow" path={`items.${i}.eyebrow`} value={item.eyebrow} placeholder="Eyebrow" />
         <EditableTitle c={c} item={item} i={i} linked={link.wholeMode} linkProps={link} edit={edit} />
@@ -156,22 +159,24 @@ function IconCard({ c, item, i, edit }) {
 
 export default function FeatureCards({ c, cc, sStyle, edit }) {
   const type = c.cardType || 'content';
-  const layout = type === 'icon' ? 'text' : (c.layout || 'image-top');
+  // Number cards are icon cards with a number for the icon: same styles.
+  const marked = type === 'icon' || type === 'number';
+  const layout = marked ? 'text' : (c.layout || 'image-top');
   const columns = Math.max(1, Math.min(4, Number(c.columns) || 3));
   const classes = [
     'rcmi-fc-grid',
     `rcmi-fc-grid--cols-${columns}`,
-    `rcmi-fc-grid--${type}`,
+    `rcmi-fc-grid--${marked ? 'icon' : type}`,
     type === 'content' ? `rcmi-fc-grid--layout-${layout}` : '',
-    type === 'icon' ? 'rcmi-fc-grid--layout-text' : '',
+    marked ? 'rcmi-fc-grid--layout-text' : '',
     ratioClass(c.imageRatio),
     Number(c.cardRadius) > 0 ? 'rcmi-fc-grid--rounded' : '',
     Number(c.cardMaxWidth) > 0 ? `rcmi-card-layout rcmi-card-layout--${c.cardAlignment || 'left'}` : '',
-    type === 'icon' ? `rcmi-fc-grid--icon-${c.iconStyle === 'rounded' ? 'square' : (c.iconStyle || 'circle')}` : '',
-    type === 'icon' ? `rcmi-fc-grid--icon-size-${c.iconSize || 'md'}` : '',
-    type === 'icon' ? `rcmi-fc-grid--icon-align-${c.iconAlign || 'center'}` : '',
-    type === 'icon' ? `rcmi-fc-grid--text-align-${c.textAlign || 'center'}` : '',
-    type === 'icon' && c.iconHover && c.iconHover !== 'none' ? `rcmi-fc-grid--icon-hover-${c.iconHover}` : '',
+    marked ? `rcmi-fc-grid--icon-${c.iconStyle === 'rounded' ? 'square' : (c.iconStyle || 'circle')}` : '',
+    marked ? `rcmi-fc-grid--icon-size-${c.iconSize || 'md'}` : '',
+    marked ? `rcmi-fc-grid--icon-align-${c.iconAlign || 'center'}` : '',
+    marked ? `rcmi-fc-grid--text-align-${c.textAlign || 'center'}` : '',
+    marked && c.iconHover && c.iconHover !== 'none' ? `rcmi-fc-grid--icon-hover-${c.iconHover}` : '',
   ].filter(Boolean).join(' ');
 
   return (
@@ -180,7 +185,7 @@ export default function FeatureCards({ c, cc, sStyle, edit }) {
         {(c.items || []).map((item, i) => {
           const key = item.id || i;
           if (type === 'hover') return <HoverCard key={key} c={c} item={item} i={i} edit={edit} />;
-          if (type === 'icon') return <IconCard key={key} c={c} item={item} i={i} edit={edit} />;
+          if (marked) return <MarkCard key={key} c={c} item={item} i={i} edit={edit} />;
           return <ContentCard key={key} c={c} item={item} i={i} edit={edit} />;
         })}
       </div>

@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api, FIXTURE_SECTIONS,
-  canvas, sectionTools, openEditor, openEditorMoreMenu, clickEditorMoreMenuItem, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock, openSettingsGroup } from './helpers.mjs';
+  canvas, sectionTools, openEditor, openEditorMoreMenu, clickEditorMoreMenuItem, block, section, selectBlock, selectSection, inspectorTitle, nextSave, pickBlock, putBlock, openSettingsGroup } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -54,11 +54,8 @@ const contrast = (fg, bg) => {
 };
 
 test('U1/U2: a long quote stays inside its block; marks sit inline like the site', async ({ page }) => {
+  await putBlock(fixture.slug, 1, 'quote', { quote: 'Come as you are.', citation: 'The community' });
   await openEditor(page, fixture.slug);
-  let save = nextSave(page, fixture.slug);
-  await addBlock(page, 1, 'Quote');
-  await save;
-  await page.getByRole('complementary', { name: 'Add block' }).getByRole('button', { name: 'Close add block panel' }).click();
   const q = block(page, 'Quote');
   // Quote marks are inline: the editable text is not a separate <p> paragraph.
   await expect(q.locator('blockquote p')).toHaveCount(0);
@@ -81,10 +78,9 @@ test('U1/U2: a long quote stays inside its block; marks sit inline like the site
 test('U3: a block added from the picker is fitted to its content (no empty rows)', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const save = nextSave(page, fixture.slug);
-  await addBlock(page, 1, 'Hero');
+  await addBlock(page, 1, 'Events');
   await save;
-  const heroes = canvas(page).locator('[role="group"][aria-label^="Hero block"]');
-  const added = heroes.nth(1);
+  const added = block(page, 'Events'); // the one in section 1, above the fixture's own
   await expect.poll(async () => {
     const box = await added.boundingBox();
     const content = await added.evaluate((el) => el.firstElementChild.getBoundingClientRect().height);
@@ -121,10 +117,8 @@ test('U5: resize handles of a full-width block are inside the canvas', async ({ 
 });
 
 test('U6: Contact block text is readable on its background', async ({ page }) => {
+  await putBlock(fixture.slug, 1, 'contact', { title: 'Contact us', subtitle: 'We read every message.', email: 'hello@example.com', phone: '555 0100', address: '1 Main St' });
   await openEditor(page, fixture.slug);
-  const save = nextSave(page, fixture.slug);
-  await addBlock(page, 1, 'Contact');
-  await save;
   const sec = block(page, 'Contact').locator('section').first();
   const bg = await sec.evaluate((el) => getComputedStyle(el).backgroundColor);
   for (const el of [sec.locator('h2'), sec.locator('h3').first()]) {
@@ -149,9 +143,8 @@ test('U7/U9/U10: hero background image uploads from the inspector, fills the blo
 });
 
 test('U11: Quote Design background applies (content-level colour no longer overrides it)', async ({ page }) => {
+  await putBlock(fixture.slug, 1, 'quote', { quote: 'Come as you are.', citation: 'The community' });
   await openEditor(page, fixture.slug);
-  await addBlock(page, 1, 'Quote');
-  await page.getByRole('complementary', { name: 'Add block' }).getByRole('button', { name: 'Close add block panel' }).click();
   await selectBlock(page, 'Quote');
   await inspector(page).getByRole('tab', { name: 'Design' }).click();
   const bg = inspector(page).getByRole('textbox', { name: 'Background', exact: true });
@@ -178,7 +171,7 @@ test('U12/U13: Esc from the inspector walks the selection up; version history cl
 test('U14: preview is full screen (no admin navigation)', async ({ page }) => {
   await openEditor(page, fixture.slug);
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Close preview' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to editor' })).toBeVisible();
   // Preview renders in the canvas frame (UX plan 2.3), edge to edge.
   await expect(canvas(page).locator('.public-site.site-preview')).toBeVisible();
   const box = await page.locator('iframe[title="Page canvas"]').boundingBox();
@@ -281,8 +274,7 @@ test('U40/V1: the canvas never shrinks below 80%, controls keep their size, sele
   const picker = page.getByRole('complementary', { name: 'Add block' });
   await expect(picker).toBeVisible();
   expect(await scale()).toBeGreaterThanOrEqual(0.8);
-  await clickEditorMoreMenuItem(page, 'Outline');
-  await expect(page.getByRole('complementary', { name: 'Outline panel' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
   // Raw mouse coordinates (from the block's on-screen box) still hit the right block.
   await selectBlock(page, 'Hero');
@@ -455,6 +447,7 @@ test('R2: the layer order lives in the block menu, not four look-alike buttons (
 });
 
 test('R3/R4/R5: Divider block, Quote button, Gallery layouts', async ({ page }) => {
+  await putBlock(fixture.slug, 1, 'quote', { quote: 'Come as you are.', citation: 'The community' });
   await openEditor(page, fixture.slug);
   const picker = page.getByRole('complementary', { name: 'Add block' });
 
@@ -463,10 +456,7 @@ test('R3/R4/R5: Divider block, Quote button, Gallery layouts', async ({ page }) 
   await addBlock(page, 1, 'Divider');
   await save;
   await expect(block(page, 'Divider').locator('hr')).toHaveCount(1);
-  // Quote and Gallery from the still-open panel.
-  save = nextSave(page, fixture.slug);
-  await (await pickBlock(page, 'Quote')).click();
-  await save;
+  // Gallery from the still-open panel.
   save = nextSave(page, fixture.slug);
   await (await pickBlock(page, 'Gallery')).click();
   await save;
@@ -483,7 +473,7 @@ test('R3/R4/R5: Divider block, Quote button, Gallery layouts', async ({ page }) 
 
   await selectBlock(page, 'Divider');
   save = nextSave(page, fixture.slug);
-  await inspector(page).getByLabel('Style').selectOption('space');
+  await inspector(page).getByRole('radiogroup', { name: 'Style' }).getByRole('radio', { name: 'Just space' }).click();
   await save;
   await expect(block(page, 'Divider').locator('hr')).toHaveCount(0);
   expect((await added('divider')).content.style).toBe('space');
@@ -502,14 +492,14 @@ test('R3/R4/R5: Divider block, Quote button, Gallery layouts', async ({ page }) 
   await expect.poll(cols).toBe(3);
   await selectBlock(page, 'Gallery');
   save = nextSave(page, fixture.slug);
-  await inspector(page).getByRole('combobox', { name: /^Layout/ }).selectOption('logos');
+  await inspector(page).getByRole('radiogroup', { name: 'Layout' }).getByRole('radio', { name: 'Logos' }).click();
   await save;
   await expect.poll(cols).toBe(6);
   save = nextSave(page, fixture.slug);
-  await inspector(page).getByRole('combobox', { name: /^Layout/ }).selectOption('photos');
+  await inspector(page).getByRole('radiogroup', { name: 'Layout' }).getByRole('radio', { name: 'Photos' }).click();
   await save;
   save = nextSave(page, fixture.slug);
-  await inspector(page).getByLabel('Photo shape').selectOption('square');
+  await inspector(page).getByRole('radiogroup', { name: 'Photo shape' }).getByRole('radio', { name: 'Square' }).click();
   await save;
   const tile = gal.getByRole('button', { name: /^Add image/ }).first();
   await expect.poll(() => tile.evaluate((el) => getComputedStyle(el).aspectRatio)).toBe('1 / 1');
@@ -519,11 +509,9 @@ test('R3/R4/R5: Divider block, Quote button, Gallery layouts', async ({ page }) 
 test('R6: the Contact block shows a form from the Forms app (no dead built-in form)', async ({ page, browser }) => {
   // Fake forms list: never read or touch real forms.
   await page.route('**/api/forms', (route) => route.fulfill({ json: { forms: [{ id: 'e2e-form-1', title: 'E2E sign-up' }] } }));
+  await putBlock(fixture.slug, 1, 'contact', { title: 'Contact us', subtitle: '', email: 'hello@example.com' });
   await openEditor(page, fixture.slug);
-  let save = nextSave(page, fixture.slug);
-  await addBlock(page, 1, 'Contact');
-  await save;
-  await page.getByRole('complementary', { name: 'Add block' }).getByRole('button', { name: 'Close add block panel' }).click();
+  let save;
   const contact = block(page, 'Contact');
   await expect(contact.locator('form')).toHaveCount(0); // the old fake form is gone
   await selectBlock(page, 'Contact');
@@ -602,10 +590,10 @@ test('R8: save a section and reuse it from Add section → Saved', async ({ page
   expect(store[0].snapshot.sections[0].blocks[0]).toMatchObject({ type: 'features' });
   expect(store[0].snapshot.sections[0].blocks[0].id).toBeUndefined();
 
-  // Insert it at the end of the page from the Saved tab.
+  // Insert it at the end of the page from the Saved group.
   await canvas(page).getByRole('button', { name: /^Add Section$/ }).last().click();
   const picker = page.getByRole('dialog');
-  await picker.getByRole('tab', { name: 'Saved' }).click();
+  await picker.getByRole('button', { name: 'Saved', exact: true }).click();
   const save = nextSave(page, fixture.slug);
   await picker.getByRole('button', { name: 'Add E2E features band section' }).click();
   await save;
@@ -614,12 +602,12 @@ test('R8: save a section and reuse it from Add section → Saved', async ({ page
   expect(secs.at(-1).blocks[0].type).toBe('features');
   expect(secs.at(-1).blocks[0].content.title).toBe(secs[2].blocks[0].content.title);
 
-  // Delete it from the Saved tab.
+  // Delete it from there.
   await canvas(page).getByRole('button', { name: /^Add Section$/ }).last().click();
-  await picker.getByRole('tab', { name: 'Saved' }).click();
+  await picker.getByRole('button', { name: 'Saved', exact: true }).click();
   await picker.getByRole('button', { name: 'Delete saved section E2E features band' }).click();
   await page.getByRole('alertdialog').or(page.getByRole('dialog').filter({ hasText: 'keep their copy' })).getByRole('button', { name: 'Delete' }).click();
-  await expect(picker.getByText('No saved sections yet')).toBeVisible();
+  await expect(picker.getByText('To use one of your own sections again')).toBeVisible();
   expect(store).toHaveLength(0);
 });
 
@@ -747,27 +735,19 @@ test('RS1: top bar — icon device switcher, solid Publish, rarer actions in the
   // The zoom recovery item is conditional; wait until the docked inspector has scaled the canvas.
   await expect.poll(async () => Number(await page.locator('iframe[title="Page canvas"]').getAttribute('data-canvas-scale'))).toBeLessThan(0.995);
   const menu = await openEditorMoreMenu(page);
-  // ⋯ More carries the secondary controls; the bar keeps only the primary ones.
-  await expect(menu.getByRole('menuitem')).toHaveText([
-    'Outline',
-    'Settings panel',
-    'View at 100 % (hide panels)',
-    'Keyboard shortcuts',
-    'Version history',
-    'Save as template',
-    'Use the new layout',
-  ]);
+  // ⋯ More carries the rarer actions; the bar keeps the primary ones.
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Version history/, /^Save as template/, /^View at 100% \(hide panels\)/, /^Keyboard shortcuts/]);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'More actions' })).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Outline', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Outline', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0);
   await clickEditorMoreMenuItem(page, 'Keyboard shortcuts');
   await expect(page.getByRole('dialog')).toContainText('Keyboard Shortcuts');
   await page.keyboard.press('Escape');
 });
 
-test('RS2/4.2: Add Block — one labelled list grouped by intent; search spans groups; Enter adds the first match', async ({ page }) => {
+test('RS2/4.2: Add Block — one list of pictures in groups; search spans groups; Enter adds the first match', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const s1 = section(page, 1);
   await selectSection(page, s1);
@@ -776,13 +756,13 @@ test('RS2/4.2: Add Block — one labelled list grouped by intent; search spans g
   // Headings in one scroll (no category rail), each with blocks.
   await expect(picker.getByRole('tablist')).toHaveCount(0);
   const groups = picker.getByRole('region', { name: 'Blocks' }).locator('section');
-  await expect(groups.locator('h3')).toHaveText(['Text & buttons', 'Heroes & banners', 'Media', 'Cards & lists', 'Forms & maps', 'Embed & social']);
+  await expect(groups.locator('h3')).toHaveText(['Words', 'Pictures', 'Video, sound and more', 'Lists', 'For your visitors', 'Or a whole section, ready-made']);
   for (const g of await groups.all()) expect(await g.getByRole('button').count()).toBeGreaterThan(0);
-  // Label first: each item shows its name beside a small glyph (no icon tiles).
+  // Each block is a drawing with its name under it.
   const audio = picker.getByRole('button', { name: 'Add Audio block' });
   await expect(audio).toHaveText('Audio');
-  expect(await audio.locator('svg').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(20);
-  await expect(groups.filter({ hasText: 'Media' }).getByRole('button', { name: 'Add Audio block' })).toBeVisible();
+  expect(await audio.locator('svg').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(28);
+  await expect(groups.filter({ hasText: 'Video, sound and more' }).getByRole('button', { name: 'Add Audio block' })).toBeVisible();
   // Arrow keys move through the list; ↑ from the top returns to search.
   await picker.getByRole('searchbox').press('ArrowDown');
   await expect(picker.getByRole('button', { name: 'Add Text block' })).toBeFocused();
@@ -790,10 +770,11 @@ test('RS2/4.2: Add Block — one labelled list grouped by intent; search spans g
   await expect(picker.getByRole('button', { name: 'Add Button block' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(picker.getByRole('searchbox')).toBeFocused();
-  // Search spans every group and shows each result's description.
-  await picker.getByRole('searchbox').fill('faq');
+  // Search spans every group, and the ready-made sections.
+  await picker.getByRole('searchbox').fill('questions');
   await expect(picker.getByRole('button', { name: 'Add Accordion block' })).toBeVisible();
-  await expect(picker.getByRole('button', { name: 'Add Accordion block' })).toContainText('Questions that open to show answers');
+  await expect(picker.getByRole('button', { name: 'Add Accordion block' })).toHaveAttribute('title', /Questions that open to show their answers/);
+  await expect(picker.getByRole('button', { name: 'Add FAQ section' })).toBeVisible();
   const save = nextSave(page, fixture.slug);
   await picker.getByRole('searchbox').press('Enter');
   await save;
@@ -835,19 +816,19 @@ test('RS4/RS5: section inspector — spacing, width, overlay % (old values still
   const sectionTabs = inspector(page).getByRole('tablist', { name: 'Section settings' });
   await sectionTabs.getByRole('tab', { name: 'Background' }).click();
   await expect(inspector(page).getByRole('radio', { name: 'Image' })).toHaveAttribute('aria-checked', 'true');
-  await expect(inspector(page).getByRole('slider', { name: 'Overlay darkness' })).toHaveValue('65');
+  await expect(inspector(page).getByRole('slider', { name: 'How dark' })).toHaveValue('65');
   await expect.poll(() => s1.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/rgba\(0, 0, 0, 0\.65\)/);
 
   await sectionTabs.getByRole('tab', { name: 'Design' }).click();
   let save = nextSave(page, fixture.slug);
-  const left = inspector(page).getByRole('spinbutton', { name: /^Left/ });
+  const left = inspector(page).getByRole('spinbutton', { name: 'Space on the left (px)' });
   await left.fill('40');
   await left.press('Enter');
   await save;
   // Width: the old 'medium' reads as Custom 1100; set Custom 760.
   const width = inspector(page).getByRole('radiogroup', { name: 'Width' });
   await expect(width.getByRole('radio', { name: 'Custom' })).toHaveAttribute('aria-checked', 'true');
-  const px = inspector(page).getByLabel('Custom width in pixels');
+  const px = inspector(page).getByLabel('Custom width (px)');
   await expect(px).toHaveValue('1100');
   save = nextSave(page, fixture.slug);
   await px.fill('760');
@@ -882,14 +863,15 @@ test('RS6: Page settings — rename the page (the address stays on the Pages scr
   await api('PATCH', `/pages/${fixture.id}`, { title: 'E2E editor page' });
 });
 
-test('RS7: new blocks — Accordion, Code, Audio, Social links, Spacer, Form — in the editor and on the site', async ({ page, browser }) => {
+test('RS7: new blocks — Accordion, Code, Audio, Social links, Form — and the older Spacer, in the editor and on the site', async ({ page, browser }) => {
   await page.route('**/api/forms', (route) => route.fulfill({ json: { forms: [{ id: 'e2e-form-1', title: 'E2E sign-up' }] } }));
+  await putBlock(fixture.slug, 1, 'spacer', {}, 1);
   await openEditor(page, fixture.slug);
   // Each one can be added from the panel.
   const s1 = section(page, 1);
   await selectSection(page, s1);
   await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
-  for (const name of ['Accordion', 'Code', 'Audio', 'Social links', 'Spacer', 'Form']) {
+  for (const name of ['Accordion', 'Code', 'Audio', 'Social links', 'Form']) {
     const save = nextSave(page, fixture.slug);
     await (await pickBlock(page, name)).click();
     await save;
@@ -1098,7 +1080,7 @@ test('CM5: Layout tab — column, width and position in the column', async ({ pa
   await selectBlock(page, 'Quote');
   await inspector(page).getByRole('tab', { name: 'Position' }).click();
   let save = nextSave(page, fixture.slug);
-  await inspector(page).getByRole('combobox', { name: /^Column/ }).selectOption({ label: '3 of 3' });
+  await inspector(page).getByRole('radiogroup', { name: 'Column', exact: true }).getByRole('radio', { name: '3' }).click();
   await save;
   expect(byType(await fluids(), 'quote')).toMatchObject({ colStart: 17, rowStart: 1 });
 
@@ -1331,7 +1313,6 @@ test('U37: visiting an unknown URL or editor link does not create a page', async
 
 test('U15/U16: layers panel selects sections, uses picker names, has no fake hide toggle', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  await clickEditorMoreMenuItem(page, 'Outline');
   const layers = page.getByRole('complementary', { name: 'Outline panel' });
   await expect(layers.getByText('Service times 1')).toBeVisible();
   await expect(layers.getByRole('button', { name: /Hide block on canvas/ })).toHaveCount(0);
@@ -1358,16 +1339,14 @@ test('U17: Delete key offers Undo like the toolbar', async ({ page }) => {
 test('U8: list blocks from the picker start with content', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const save = nextSave(page, fixture.slug);
-  await addBlock(page, 1, 'Features');
+  await addBlock(page, 1, 'Events');
   await save;
-  await expect(block(page, 'Features').locator('.public-feature-card')).toHaveCount(3);
+  await expect(block(page, 'Events').locator('.public-event')).toHaveCount(3); // the fixture's own has two
 });
 
 test('U26: site colours reach token classes in blocks; editor chrome keeps the admin palette', async ({ page }) => {
+  await putBlock(fixture.slug, 1, 'features', { title: 'A place to belong.', numbered: false, items: [{ icon: 'heart', title: 'Care', text: 'Someone to talk to.' }] });
   await openEditor(page, fixture.slug);
-  const save = nextSave(page, fixture.slug);
-  await addBlock(page, 1, 'Features');
-  await save;
   const icon = block(page, 'Features').locator('.public-feature-icon').first();
   const { fg, bg, sitePrimary } = await icon.evaluate((el) => {
     const site = el.closest('.public-site');
@@ -1451,7 +1430,7 @@ test('N3: section background photo with overlay is saved and rendered', async ({
   await inspector(page).locator('input[type="file"]').setInputFiles({ name: 'bg.png', mimeType: 'image/png', buffer: png });
   await save;
   save = nextSave(page, fixture.slug);
-  await inspector(page).getByRole('slider', { name: 'Overlay darkness' }).fill('65');
+  await inspector(page).getByRole('slider', { name: 'How dark' }).fill('65');
   await save;
   expect((await saved())[0].fluidConfig).toMatchObject({ backgroundImage: '/uploads/e2e-bg.png', backgroundOverlay: 65 });
   await expect.poll(() => s1.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/linear-gradient.*e2e-bg\.png/);

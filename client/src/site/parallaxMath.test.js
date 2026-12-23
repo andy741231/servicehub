@@ -155,4 +155,8 @@ describe('layerPanStyle and buildScrimGradient', () => {
     expect(buildScrimGradient([{ color: '#000000', opacity: 50, position: 100 }], 'linear', 180)).toBe('linear-gradient(180deg, rgba(0, 0, 0, 0.5) 100%)');
     expect(buildScrimGradient([{ color: '#102030', opacity: 40, position: 0 }], 'radial')).toBe('radial-gradient(circle, rgba(16, 32, 48, 0.4) 0%)');
   });
+  it('fades out where a stop has no darkness, instead of one flat layer', () => {
+    expect(buildScrimGradient([{ color: '#000000', opacity: 0, position: 0 }, { color: '#000000', opacity: 65, position: 100 }], 'linear', 180))
+      .toBe('linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.65) 100%)');
+  });
 });

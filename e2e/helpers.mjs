@@ -43,28 +43,15 @@ export async function sessionToken() {
 }
 
 /**
- * Sign the browser in. The editor's settings default to a popover beside the
- * selection (Squarespace comparison P1-1); most suites were written for the
- * docked inspector, which stays a supported mode, so it's the default here.
- * Pass { dockInspector: false } to test the popover.
- *
- * They were also written for the classic layout, which stays available from the
- * ⋯ menu, so that is what they open. Pass { layout: 'default' } for the layout
- * the editor opens in by itself (web-editor-default-layout.spec.mjs).
+ * Sign the browser in, with the editor's settings panel open: most suites look
+ * at it. (By itself the editor starts without it.)
  */
-export async function authenticate(context, { dockInspector = true, layout = 'classic' } = {}) {
+export async function authenticate(context) {
   const { hostname } = new URL(BASE_URL);
   await context.addCookies([{ name: 'token', value: await sessionToken(), domain: hostname, path: '/' }]);
-  if (layout === 'classic') {
-    await context.addInitScript(() => {
-      try { if (!localStorage.getItem('webEditor.layout')) localStorage.setItem('webEditor.layout', 'classic'); } catch { /* ignore */ }
-    });
-  }
-  if (dockInspector) {
-    await context.addInitScript(() => {
-      try { localStorage.setItem('webEditor.inspectorPinned', '1'); localStorage.setItem('webEditor.inspectorOpen', '1'); } catch { /* ignore */ }
-    });
-  }
+  await context.addInitScript(() => {
+    try { if (!localStorage.getItem('webEditor.settingsPanel')) localStorage.setItem('webEditor.settingsPanel', '1'); } catch { /* ignore */ }
+  });
 }
 
 export async function api(method, url, body) {
@@ -120,6 +107,18 @@ export async function createFixturePage() {
 /** Put the fixture content back (one explicit save). */
 export async function resetFixturePage(slug) {
   await api('PUT', `/${slug}`, { header: {}, footer: {}, sections: FIXTURE_SECTIONS });
+}
+
+/**
+ * Put an older kind of block (Quote, Contact, Features, Spacer…) below what is
+ * in section `n` of the fixture page: these are no longer in the block list,
+ * but pages that have one keep it. Open the editor after this.
+ */
+export async function putBlock(slug, n, type, content, rows = 4) {
+  const sections = JSON.parse(JSON.stringify(FIXTURE_SECTIONS));
+  const { blocks } = sections[n - 1];
+  blocks.push({ type, content, fluid: full(Math.max(...blocks.map((b) => b.fluid.rowEnd)), rows) });
+  await api('PUT', `/${slug}`, { header: {}, footer: {}, sections });
 }
 
 export async function deleteFixturePage(id) {
@@ -219,10 +218,7 @@ export async function hoverSection(page, s) {
   await expect(s.getByRole('toolbar', { name: 'Section tools' })).toBeVisible();
 }
 
-/**
- * A tile in the Add Block panel. The panel shows one category at a time
- * (reskin), so search for the block first — then its tile is on screen.
- */
+/** A tile in the block list, searched for first so that it is on screen. */
 export async function pickBlock(page, name) {
   const picker = page.getByRole('complementary', { name: 'Add block' });
   await picker.getByRole('searchbox').fill(name);
@@ -240,3 +236,28 @@ export async function openSettingsGroup(page, title) {
   const head = page.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: new RegExp(`^${title}`) });
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
 }
+
+/**
+ * Text that is hard to read: every bit of it under `selector` against the
+ * background really behind it. { checked, out: ['words: ratio'] }. `skip`
+ * leaves elements out (e.g. a picture of the site, in the site's own colours).
+ */
+export const faintText = (page, selector, skip = '') => page.evaluate(([sel, not]) => {
+  const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const paint = (colours) => { canvas.clearRect(0, 0, 1, 1); for (const c of colours) { canvas.fillStyle = c; canvas.fillRect(0, 0, 1, 1); } return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const light = (rgb) => { const [r, g, b] = rgb.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const left = ['.sr-only', 'option', ':disabled', '.bg-primary', '.btn-primary', not].filter(Boolean).join(', '); // the app's main button colour is shared
+  const out = []; let checked = 0;
+  for (const root of document.querySelectorAll(sel)) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const el = node.parentElement;
+      if (!node.data.trim() || el.closest(left) || !el.getClientRects().length) continue;
+      const behind = []; for (let up = el; up; up = up.parentElement) behind.unshift(getComputedStyle(up).backgroundColor);
+      const back = paint(['#fff', ...behind]); const text = paint([`rgb(${back.join(',')})`, getComputedStyle(el).color]);
+      const [a, b] = [light(back), light(text)].sort((x, y) => y - x); const ratio = (a + 0.05) / (b + 0.05);
+      checked += 1; if (ratio < 4.5) out.push(`${node.data.trim().slice(0, 30)}: ${ratio.toFixed(2)}`);
+    }
+  }
+  return { checked, out: [...new Set(out)] };
+}, [selector, skip]);

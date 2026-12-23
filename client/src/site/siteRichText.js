@@ -70,20 +70,27 @@ export const resolveUrl = (url) => {
   return `/uploads/${url}`;
 };
 
-/** Safe user-supplied URL (links and media). Returns the trimmed URL or ''. */
+/**
+ * Safe user-supplied URL (links and media). Returns the trimmed URL or ''.
+ * Only these kinds of address may name a scheme: browsers also run spellings
+ * like "java\nscript:", so everything else before a colon is refused.
+ */
 export const isSafeUrl = (raw) => {
   const url = String(raw || '').trim();
-  if (!url) return '';
-  if (/^(javascript|data|vbscript):/i.test(url)) return '';
-  if (url.startsWith('/') || url.startsWith('#')) return url;
-  if (/^(https?:|mailto:|tel:)/i.test(url)) return url;
-  return url.includes(':') ? '' : url;
+  if (/^(https?|mailto|tel|sms|webcal|whatsapp):/i.test(url)) return url;
+  return /^[^/?#]*:/.test(url) ? '' : url;
 };
+
+/** HTML an editor typed, with its formatting but without anything that runs code. */
+export const cleanHtml = (html) => DOMPurify.sanitize(html || '', { USE_PROFILES: { html: true } });
 
 const TABLE_CELL_SANITIZE_OPTS = {
   ALLOWED_TAGS: ['table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col', 'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'strike', 'del', 'ins', 'sub', 'sup', 'small', 'mark', 'a', 'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'img', 'span', 'div'],
   ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'src', 'alt', 'class', 'style', 'colspan', 'rowspan', 'scope'],
 };
+
+/** A table cell's stored HTML, cleaned: what its editor starts from. */
+export const cleanTableCellHtml = (html) => DOMPurify.sanitize(html || '', TABLE_CELL_SANITIZE_OPTS);
 
 const TABLE_TAG_RE = /<\/?table\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
 
@@ -112,7 +119,7 @@ export const hasNestedTableInTable = (html) => maxTableDepth(html) > 1;
  * wrapped (and are rejected by the cell editor before Apply).
  */
 export const renderTableCellHtml = (value) => {
-  let html = DOMPurify.sanitize(value || '', TABLE_CELL_SANITIZE_OPTS);
+  const html = cleanTableCellHtml(value);
   if (!html) return '';
   const doc = document.implementation.createHTMLDocument('');
   doc.body.innerHTML = html;

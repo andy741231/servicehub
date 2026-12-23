@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SHOW, findItems, foldable, withParents } from './pageList.js';
+import { SHOW, findItems, withParents } from './pageList.js';
 
 const page = (id, parentId = null, extra = {}) => ({ id, slug: id, title: id, navLabel: null, parentId, isPublished: true, hideFromNav: false, ...extra });
 const pages = [
@@ -28,9 +28,6 @@ describe('findItems', () => {
     expect(found('__')).toEqual([]); // made-up addresses of links and headings aren't anything you can see
     expect(found('nothing like it')).toEqual([]);
   });
-  it('keeps the items a match sits under, so it has its place', () => {
-    expect([...findItems(pages, 'plan').shown].sort()).toEqual(['explore', 'h1', 'plan']);
-  });
   it('narrows down to a status, together with the text', () => {
     expect(found('', 'draft')).toEqual(['cafe']);
     expect(found('', 'edits')).toEqual(['news']);
@@ -40,8 +37,7 @@ describe('findItems', () => {
   });
 });
 
-it('knows what can be folded, and what to unfold to show an item', () => {
-  expect(foldable(pages)).toEqual(['explore', 'h1']);
+it('knows what to unfold to show an item', () => {
   expect(withParents(pages, 'plan')).toEqual(['plan', 'h1', 'explore']);
   expect(withParents(pages, 'gone')).toEqual([]);
 });

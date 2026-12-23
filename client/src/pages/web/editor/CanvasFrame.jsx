@@ -69,6 +69,11 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, vi
   useEffect(() => {
     const docEl = mountNode?.ownerDocument.documentElement;
     if (!docEl) return undefined;
+    // A frame that grows with its content needs no scrollbar, and must not show
+    // one even while it is still growing: that makes the page narrower, so text
+    // wraps and the height changes, so the frame follows and the scrollbar
+    // goes, and so on. The page trembled for good.
+    docEl.style.scrollbarWidth = viewportHeight ? '' : 'none';
     // As a viewport, the iframe's own vh is right (1vh = 1% of its height).
     if (viewportHeight) { docEl.style.removeProperty('--canvas-vh'); return undefined; }
     const setCanvasVh = () => docEl.style.setProperty('--canvas-vh', `${window.innerHeight / 100}px`);

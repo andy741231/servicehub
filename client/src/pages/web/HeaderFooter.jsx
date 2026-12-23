@@ -58,8 +58,11 @@ export default function HeaderFooter() {
   useEffect(() => {
     // The admin endpoint returns the draft, which is what Save writes to. (The
     // public endpoint returns the published copy, so saving could undo
-    // unpublished header/footer edits.)
+    // unpublished header/footer edits.) Only the last question's answer counts:
+    // React asks twice in development, and a late one would undo what was done since.
+    let wanted = true;
     api.get('/web/admin/home').then(({ data }) => {
+      if (!wanted) return;
       const h = { ...data.header, styles: { ...DEFAULT_HEADER.styles, ...(data.header?.styles || {}) } };
       const f = { ...data.footer, styles: { ...DEFAULT_FOOTER.styles, ...(data.footer?.styles || {}) } };
       // Migrate legacy { logo, cta } / typed-section data to fluid sections.
@@ -74,8 +77,9 @@ export default function HeaderFooter() {
       setNavSettings(data.navSettings || null);
       setTitle(data.title || '');
     }).catch(() => {
-      setOriginal({ header: null, footer: null });
-    }).finally(() => setLoading(false));
+      if (wanted) setOriginal({ header: null, footer: null });
+    }).finally(() => { if (wanted) setLoading(false); });
+    return () => { wanted = false; };
   }, []);
 
   const isDirty = original && JSON.stringify({ header, footer }) !== JSON.stringify(original);

@@ -486,6 +486,17 @@ a.rcmi-fc-cta--button:hover{
 	.rcmi-fc-grid--icon{ --rcmi-fc-icon-pad:24px; }
 }
 
+/* Number cards: a number where the icon is. The shape grows with a long one. */
+.rcmi-fc-icon.rcmi-fc-number{
+	width:auto;
+	min-width:var(--rcmi-fc-icon-box);
+	padding:0 .45em;
+	font-size:calc(var(--rcmi-fc-icon-glyph) * .8);
+	font-weight:700;
+	line-height:1;
+}
+.rcmi-fc-grid--icon-plain .rcmi-fc-icon.rcmi-fc-number{ min-width:0; padding:0; }
+
 /* Icon card hover effects (grid-level iconHover). Triggered by hovering
    or keyboard-focusing anywhere in the card. */
 .rcmi-fc-grid--icon[class*="rcmi-fc-grid--icon-hover-"] .rcmi-fc{
@@ -1176,6 +1187,10 @@ a.rcmi-fc-cta--button:hover{
   .public-site .rcmi-slide-img--mobile{ display:block; }
   .public-site .rcmi-slide-img-wrap--mobile{ display:block; }
 }
+/* Editor: a slide without a photo has its Add button at the top, clear of the words and above their shade
+   (and, on a wide slide, below the section's own buttons). */
+.public-site .rcmi-slide-img[data-demo-image]{ align-items:flex-start; padding-top:clamp(10px, (100% - 400px) * .2, 64px); }
+.public-site .rcmi-slide-img[data-demo-image] > span{ position:relative; z-index:3; }
 .public-site .rcmi-slide-copy{ position:absolute; z-index:2; inset-inline:0; bottom:0; padding:64px 24px 32px; }
 @media (min-width:640px){ .public-site .rcmi-slide-copy{ padding-inline:48px; } }
 .public-site .rcmi-slide-copy--left{ text-align:left; }
@@ -1202,7 +1217,7 @@ a.rcmi-fc-cta--button:hover{
 @media (prefers-reduced-motion: reduce){
   .public-site .rcmi-fc *,
   .public-site .rcmi-carousel *,
-  .public-site .rcmi-ph-img{ transition-duration:.01ms !important; animation-duration:.01ms !important; }
+  .public-site .rcmi-ph-img{ transition-duration:0s !important; animation-duration:.01ms !important; }
   .public-site .rcmi-fc-grid--icon-hover-zoom .rcmi-fc:is(:hover,:focus-within) .rcmi-fc-icon,
   .public-site .rcmi-fc-grid--icon-hover-tilt .rcmi-fc:is(:hover,:focus-within) .rcmi-fc-icon,
   .public-site .rcmi-fc-grid--icon-hover-spin .rcmi-fc:is(:hover,:focus-within) .rcmi-fc-icon,

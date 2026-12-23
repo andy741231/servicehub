@@ -1,6 +1,7 @@
 import prisma from '../db/client.js';
 import { buildNav, sanitizeNavSettings } from 'shared/webNav.js';
 import { DEFAULT_SECTION, buildSnapshot, keepLiveContent, parseJsonField, stringifyJsonField, parseBlock, parseSection } from './webPageContent.js';
+import { startSection } from './webPageStart.js';
 import { findForward } from './webForwards.js';
 
 // Autosaves create a version-history snapshot at most this often.
@@ -497,22 +498,7 @@ export const getAdminPage = async (req, res) => {
       });
 
       const section = await prisma.webSection.create({
-        data: {
-          pageId: page.id,
-          order: 0,
-          ...DEFAULT_SECTION,
-          blocks: {
-            create: [{
-              pageId: page.id,
-              type: 'hero',
-              order: 0,
-              content: JSON.stringify({
-                title: 'Welcome to our platform',
-                subtitle: 'Discover amazing features and build your online presence.',
-              }),
-            }],
-          },
-        },
+        data: startSection(page.id, 'Welcome'),
         include: { blocks: { orderBy: { order: 'asc' } } },
       });
 

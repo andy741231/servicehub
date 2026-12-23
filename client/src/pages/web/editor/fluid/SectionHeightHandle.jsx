@@ -139,6 +139,7 @@ export default function SectionHeightHandle({
   return (
     <div
       className="site-editor-chrome absolute inset-x-0 z-[2001] pointer-events-none"
+      data-height-handle=""
       style={{ bottom: lift, cursor: 'ns-resize', touchAction: 'none' }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

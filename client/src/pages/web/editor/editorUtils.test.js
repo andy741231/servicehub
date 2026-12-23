@@ -13,13 +13,18 @@ import {
   paintsOwnPhoto,
   BLOCK_TYPES,
   BLOCK_CATEGORIES,
+  CHROME_CATEGORY,
+  offeredBlocks,
+  searchRank,
+  isUntouchedSection,
+  missingMedia,
   sectionLabel,
 } from './editorUtils.js';
 import { BLOCK_GLYPHS } from './blockGlyphs.jsx';
 
 // ─── Width defaults (UX plan Phase 3) ─────────────────────────────────
 describe('section width defaults', () => {
-  it('only Parallax hero and Slideshow ask for a full-width section', () => {
+  it('only Moving layers and Slideshow can be made edge to edge', () => {
     expect(BLOCK_TYPES.filter((b) => wantsFullSection(b.id)).map((b) => b.id).sort()).toEqual(['carousel', 'parallax-hero']);
   });
   it('new sections are Standard; full-bleed makes a section edge to edge', () => {
@@ -43,8 +48,8 @@ describe('paintsOwnPhoto', () => {
   });
 });
 
-// ─── Picker glyphs and groups (UX plan 4.1 / 4.2) ────────────────────
-describe('block picker glyphs', () => {
+// ─── The block list: its blocks, groups and pictures ─────────────────
+describe('the block list', () => {
   it('gives every block its own schematic glyph', () => {
     for (const b of BLOCK_TYPES) expect(BLOCK_GLYPHS[b.id], b.id).toBeTruthy();
     const drawn = BLOCK_TYPES.map((b) => JSON.stringify(BLOCK_GLYPHS[b.id]));
@@ -58,11 +63,74 @@ describe('block picker glyphs', () => {
       }
     }
   });
-  it('files every page block under one of the six intent groups, none empty', () => {
-    expect(BLOCK_CATEGORIES).toEqual(['Text & buttons', 'Heroes & banners', 'Media', 'Cards & lists', 'Forms & maps', 'Embed & social']);
-    for (const b of BLOCK_TYPES.filter((t) => !t.chromeOnly)) expect(BLOCK_CATEGORIES, b.id).toContain(b.category);
-    for (const c of BLOCK_CATEGORIES) expect(BLOCK_TYPES.some((b) => b.category === c), c).toBe(true);
+  it('offers twenty blocks in five groups of four', () => {
+    expect(BLOCK_CATEGORIES).toEqual(['Words', 'Pictures', 'Video, sound and more', 'Lists', 'For your visitors']);
+    for (const c of BLOCK_CATEGORIES) expect(offeredBlocks().filter((b) => b.category === c).length, c).toBe(4);
+    expect(offeredBlocks()).toHaveLength(20);
     expect(BLOCK_TYPES.some((b) => b.Icon)).toBe(false);
+  });
+  it('offers the header and footer blocks only there', () => {
+    const extra = offeredBlocks({ chrome: true }).filter((b) => !offeredBlocks().includes(b));
+    expect(extra.map((b) => b.id)).toEqual(['nav', 'logo', 'link-list', 'footer-text']);
+    for (const b of extra) expect(b.category).toBe(CHROME_CATEGORY);
+  });
+  it('keeps what it no longer offers working on the pages that have it', () => {
+    const retired = BLOCK_TYPES.filter((b) => b.retired);
+    expect(retired.map((b) => b.id).sort()).toEqual(['contact', 'features', 'hero', 'highlights', 'intro', 'newsletter', 'parallax-hero', 'quote', 'spacer', 'split-banner', 'testimonials', 'trust-bar']);
+    for (const b of retired) {
+      expect(b.name, b.id).toBeTruthy(); // the outline and the settings call it that
+      expect(createBlock(b.id).content, b.id).toEqual(makeDefaultBlockContent(b.id));
+      expect(offeredBlocks({ chrome: true }), b.id).not.toContain(b);
+    }
+  });
+  it('says in a few words what each block is', () => {
+    for (const b of offeredBlocks({ chrome: true })) {
+      expect(b.description, b.id).toBeTruthy();
+      expect(b.description.length, b.id).toBeLessThanOrEqual(60);
+      expect(b.name.length, b.id).toBeLessThanOrEqual(14); // fits its tile
+    }
+  });
+});
+
+describe('searchRank', () => {
+  const cards = { name: 'Cards', description: 'Cards with a photo, an icon or a number', keywords: 'features highlights' };
+  it('puts the name first, then the other words', () => {
+    expect(searchRank('cards', cards)).toBe(0);
+    expect(searchRank('car', cards)).toBe(1);
+    expect(searchRank(' ARD ', cards)).toBe(2);
+    expect(searchRank('highlight', cards)).toBe(3);
+    expect(searchRank('photo cards', cards)).toBe(3); // both words, in any order
+  });
+  it('finds nothing for other words, or none', () => {
+    expect(searchRank('cards map', cards)).toBeNull();
+    expect(searchRank('', cards)).toBeNull();
+    expect(searchRank(undefined, cards)).toBeNull();
+  });
+});
+
+describe('isUntouchedSection', () => {
+  it('is an empty section nobody has set anything on', () => {
+    expect(isUntouchedSection(createSection())).toBe(true);
+    expect(isUntouchedSection(createSection({ fluidConfig: newSectionConfig({ columns: 3 }) }))).toBe(true);
+    expect(isUntouchedSection(createSection({ blocks: [createBlock('text')] }))).toBe(false);
+    expect(isUntouchedSection(createSection({ backgroundColor: '#fff' }))).toBe(false);
+    for (const set of [{ name: 'News' }, { theme: 'dark' }, { backgroundImage: '/a.jpg' }, { height: 'm' }, { hidden: true }]) {
+      expect(isUntouchedSection(createSection({ fluidConfig: newSectionConfig(set) })), JSON.stringify(set)).toBe(false);
+    }
+    expect(isUntouchedSection(undefined)).toBe(false);
+  });
+});
+
+describe('missingMedia', () => {
+  const waiting = (cfg, over) => missingMedia(createSection({ fluidConfig: newSectionConfig({ wantsMedia: 'image', ...cfg }), ...over }));
+  it('asks until there is a photo, a video or a colour', () => {
+    expect(waiting()).toBe('image');
+    expect(waiting({ wantsMedia: 'video' })).toBe('video');
+    expect(waiting({ backgroundImage: '/a.jpg' })).toBeNull();
+    expect(waiting({ backgroundVideo: '/a.mp4' })).toBeNull();
+    expect(waiting({}, { backgroundColor: '#123456' })).toBeNull();
+    expect(missingMedia(createSection())).toBeNull();
+    expect(missingMedia(undefined)).toBeNull();
   });
 });
 
@@ -106,6 +174,13 @@ describe('createBlock', () => {
   it('populates default content for known types', () => {
     const block = createBlock('hero');
     expect(block.content).toEqual(makeDefaultBlockContent('hero'));
+  });
+
+  it('starts with words that can go live, not with instructions for the editor', () => {
+    const says = (value) => (typeof value === 'string' ? [value] : Object.values(value || {}).flatMap(says));
+    offeredBlocks({ chrome: true }).forEach((b) => {
+      expect(says(makeDefaultBlockContent(b.id)).filter((s) => /^(add|choose|click|enter|paste|start|type|write)\b/i.test(s)), b.id).toEqual([]);
+    });
   });
 
   it('accepts custom fluid coordinates', () => {
