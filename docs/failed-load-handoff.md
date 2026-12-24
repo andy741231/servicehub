@@ -8,7 +8,7 @@ Both faults are older than the sign-in fixes of 24 December. Those fixes make th
 
 ## 1. Styles can overwrite the site's styles
 
-**Where:** `client/src/pages/web/Styles.jsx`, the `.catch` at line 121. Address: `/hub-admin/web/styles`.
+**Where:** `client/src/pages/web/Styles.jsx`, the `.catch` after `api.get('/web/styles')`. Address: `/hub-admin/web/styles`.
 
 **What happens:** when `GET /api/web/styles` fails, the screen fills in `DEFAULT_TOKENS` as if they were the site's own styles, and says nothing. As soon as one value is changed, Save is on. It sends the whole set, and `updateSiteStyles` in `server/src/controllers/webStyles.js` replaces everything stored. The site's own colors, fonts and palette are gone.
 
@@ -56,4 +56,4 @@ All 30 screens were opened with their data failing. Only these two do harm. Mino
 
 ## State of the checkout
 
-Branch `web-editor-ux-polish`. The sign-in fixes are finished but not committed, and the checkout also holds uncommitted web editor work. Don't reset, stash or overwrite anything. When this was written, `Styles.jsx` and `MyProfile.jsx` had no uncommitted changes.
+The sign-in fixes and the web editor work are committed, and all branches are merged into the local `main` (24 December 2026). `Styles.jsx` now also keeps theme keys it does not edit, such as `buttons`; keep that when fixing item 1.
