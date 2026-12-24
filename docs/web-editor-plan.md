@@ -568,3 +568,20 @@ Brief: `docs/editor-ux-polish-prompt.md`. Editor-only; nothing in `client/src/si
   inert). Separate clipboard from blocks.
 - Tests: `blockClipboard.test.js` (placement, deep copies) + 5 e2e cases in `web-editor.spec.mjs`;
   existing tests select sections (`selectSection` helper) instead of hovering them.
+
+## Site color palette (2026-11-22, branch `web-site-palette`)
+
+- `tokens.palette` = [{ name, value: '#rrggbb' }] inside the existing `WebSiteStyle.tokens` JSON
+  (no schema/endpoint change; the PUT stores tokens verbatim). Seeded default (client
+  `DEFAULT_SITE_TOKENS`, which the Styles page now reuses, and the server's first-run default):
+  White #ffffff, Ink #0f1c2e, Soft Blue #eaf0f4, Sand #eadfc9, Sage #8aa39b, Warm Gray #8c857b,
+  Terracotta #b55d4c, Deep Teal #2f5d62.
+- `siteColorPresets(tokens)`, `normalizeHex`, `cleanPalette` in `client/src/site/siteTheme.js`.
+- Styles page: "Color palette" card (swatch, name, hex, delete, Add color, empty state, validation,
+  hex normalised on save). Fixed: the page's load merge dropped theme keys it doesn't edit (the
+  stored `buttons` key was deleted on every save).
+- `ColorPicker`: optional `presets` ("Site colors" grid, 44px targets), `onClose`, `empty`.
+- Presets in: inspector `ColorField` (now the shared picker; preset = one commit, wheel/hex
+  commit once on close), Styles token + palette rows, Header & Footer, Draft Templates
+  (`useSiteColorPresets` hook).
+- Tests P1, P1b, P2, P3 (the theme is faked — the real one is never written).

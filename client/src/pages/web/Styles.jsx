@@ -106,8 +106,11 @@ export default function Styles() {
     api.get('/web/styles').then(({ data }) => {
       if (!wanted) return;
       const t = data.tokens || DEFAULT_TOKENS;
-      // Merge with defaults so any missing keys are filled
+      // Merge with defaults so any missing keys are filled. Keys this page
+      // doesn't edit (e.g. `buttons`) are kept — the old 4-key merge dropped
+      // them, so saving the Styles page deleted them from the theme.
       const merged = {
+        ...t,
         colors:       { ...DEFAULT_TOKENS.colors,       ...(t.colors || {}) },
         fonts:        { ...DEFAULT_TOKENS.fonts,        ...(t.fonts  || {}) },
         spacing:      { ...DEFAULT_TOKENS.spacing,      ...(t.spacing || {}) },
