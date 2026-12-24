@@ -247,51 +247,29 @@ inline-flex items-center px-2 py-0.5 rounded-sm text-small font-medium
 | Neutral/Draft | `bg-surface-raised text-muted` |
 | Info | `bg-primary-light text-primary` |
 
-### Sidebar Navigation (Conditional)
+### Side Menu (`SideMenu` in `AppShell.jsx`)
 
-The sidebar renders differently based on how many sub-apps the user can access:
+What it does is in `agent.md` ("Side menu"). How it looks:
 
-- **Single app** → **Accordion sidebar** (`AccordionSidebar`): the one app is a
-  parent row with a `ChevronDown` that rotates 180° when expanded. Clicking
-  toggles expand/collapse inline (children render indented below, no level
-  navigation). Auto-expanded if the current route belongs to that app.
-- **Multiple apps** → **Drill-down sidebar** (`DrilldownSidebar`): clicking a
-  sub-app parent navigates *into* that level — the app list is replaced by the
-  app's section children, and a Back button appears to return to the parent
-  level. Stack-based navigation (like iOS Settings), not an accordion. The
-  active app auto-drills on route change.
-
-Both variants share:
-- Width: `240px` fixed
-- Background: `surface` with right `border-r border-border`
-- Apps and children defined in the `APPS` registry in `AppShell.jsx`
-- Brand row (`h-14`, `border-b border-border`): "Service Hub" link + mobile
-  close button
-- "Users & Roles" admin link (super_admin only) below a divider
-
-**Drill-down specific:**
-- Context bar (`border-b border-border-soft`): at root shows an "Applications"
-  label; when drilled in shows a Back button (`ArrowLeft` + "Back") and the
-  current app label as a title.
-- Parent row: `flex items-center gap-3 px-3 min-h-[44px] text-body font-medium
-  rounded-base` button — click drills in. Trailing `ChevronRight` icon.
-  Active parent: `text-primary font-semibold`.
-- Child row: `NavLink` with active state `bg-primary-light text-primary
-  font-semibold`, inactive `text-muted hover:bg-surface-raised
-  hover:text-base`.
-- Slide animation: nav list re-mounts on level change (React `key`) and plays
-  `.drill-enter-forward` (slide from right, 220ms) when drilling in or
-  `.drill-enter-back` (slide from left, 180ms) when going back. Keyframes
-  `drillIn` / `drillBack` defined in `index.css`.
-
-**Accordion specific:**
-- Parent row: same styling as drill-down parent but with `ChevronDown` (rotates
-  180° when open). Uses `aria-expanded` / `aria-controls` for accessibility.
-- Child row: `NavLink` with `pl-11` indent, `min-h-[36px]`, active state
-  `bg-primary-light text-primary font-medium`, inactive `text-muted
-  hover:bg-surface-raised hover:text-base`.
-
-- Section label: `text-label text-subtle uppercase tracking-widest px-3 mb-1 mt-4`
+- Width `280px` fixed, background `surface`, `border-r border-border`. Brand row
+  on top (`h-14`, `border-b border-border`): "Service Hub", and an X in a small
+  window.
+- **Every row is the same row**, on both levels: `flex min-h-[44px] items-center
+  gap-3 rounded-base px-3 text-body`, a sign of `h-5 w-5`, then the words. So all
+  signs are below each other, and all words. "All apps" too: its arrow is in the
+  place of the sign.
+- At rest: `font-medium text-muted`, sign `text-subtle`. Pointed at:
+  `bg-surface-raised text-text-base`. The page you are on: `bg-primary-light
+  font-semibold text-primary`, sign and words alike.
+- The app's name heads its sections: `font-semibold text-text-base` with a
+  `text-primary` sign, and otherwise a row like the others.
+- A line (`border-b border-border-soft`) below "All apps": what is above it leads
+  out of the app.
+- In the list of apps each row ends in a `ChevronRight`: there is more inside.
+  "Admin" (Users & Roles, `super_admin` only) is a group of its own below.
+- Group label: `text-xs font-semibold uppercase tracking-wide text-subtle`.
+- Going in slides from the right (`.drill-enter-forward`, 220ms), out from the
+  left (`.drill-enter-back`, 180ms); a page that opens doesn't slide.
 
 ### Welcome Page
 
@@ -317,7 +295,7 @@ Shown after login for all users with at least one accessible sub-app
 
 ```
 background min-h-screen
-├── Sidebar (240px fixed left, drill-down parents + children)
+├── Side menu (280px fixed left: the apps, or an app's name and its sections)
 └── Main content area
     ├── Top bar (h-14, border-b border-border bg-surface)
     └── Page body (p-8)
@@ -329,8 +307,8 @@ background min-h-screen
 
 ### TopBar
 
-The TopBar no longer hosts sub-app section tabs — those moved into the sidebar
-drill-down. The TopBar layout is: **left** (hamburger on mobile + sub-app title),
+The TopBar has no tabs for an app's sections: those are in the side menu. The
+TopBar layout is: **left** (hamburger on mobile + sub-app title),
 **center** (global search bar, hidden on mobile), **right** (sub-app actions +
 shared user menu with theme toggle + logout).
 
@@ -662,14 +640,14 @@ To change colors, fonts, spacing, or any token:
 - [x] **Batch action bar** — Documented in Batch Action Bar section.
 - [x] **Empty state** — `.empty-state` utility class documented in Ready-made Utility Classes. Pattern documented in Empty State section (including ChartCard `empty` prop for charts).
 - [x] **Folder sidebar** — Documented in Folder Sidebar section.
-- [x] **Tab bar (TopBar)** — Replaced by conditional sidebar (drill-down for multi-app, accordion for single-app). TopBar now hosts title + global search + actions + user menu. See Sidebar Navigation (Conditional) and Global Search sections.
+- [x] **Tab bar (TopBar)** — Replaced by the side menu. TopBar now hosts title + global search + actions + user menu. See Side Menu and Global Search sections.
 - [x] **Recharts tooltip styling** — Custom `ChartTooltip.jsx` component created. Uses semantic tokens (surface, border, text, shadow-dropdown). All 4 chart components (SimpleAreaChart, SimpleBarChart, SimpleLineChart, SimplePieChart) updated to use it.
 - [x] **Chart axis & grid colors** — All chart components use `useChartColors()` for axis (`c.axis`), tick labels (`c.axisTick`), and grid lines (`c.grid`). These resolve from `--chart-axis`, `--chart-axis-tick`, `--chart-grid` CSS variables and adapt to dark mode.
 - [x] **Empty chart state** — `ChartCard` now supports `empty` and `emptyMessage` props. When `empty={true}`, renders a centered "No data yet" message with a chart icon instead of children.
 - [x] **Removed page headers** — Documented in Dashboard Patterns section: "Dashboards omit an `h1` page title (the sidebar/topbar already identifies the app)."
 - [x] **Standard dashboard wrapper** — Documented in Dashboard Patterns section: `bg-background min-h-screen` > `max-w-7xl mx-auto p-6 lg:p-8`.
 - [x] **Dashboard section order** — Documented in Dashboard Patterns section: "(1) bento stats grid → (2) CTA bar → (3) charts row."
-- [x] **Conditional sidebar (drill-down / accordion)** — Single-app users get an accordion sidebar; multi-app users get a stack-based drill-down with Back button and slide animations. Documented in Sidebar Navigation (Conditional) section.
+- [x] **Side menu** — One form for everybody: the list of apps, and inside an app its name and its sections (it replaced a drill-down for people with several apps and an accordion for people with one). Documented in Side Menu section.
 - [x] **Welcome page** — Post-login landing at `/hub-admin/welcome` with user greeting, app cards, access-scoped quick stats, and recent activity. Documented in Welcome Page section.
 - [x] **Global search** — Always-visible search bar in TopBar with dropdown results + full search page at `/hub-admin/search`. Pluggable provider registry at `client/src/search/registry.js`, scoped to user's accessible apps. Documented in Global Search section.
 - [x] **Drill-down animations** — `@keyframes drillIn` / `drillBack` and `.drill-enter-forward` / `.drill-enter-back` utility classes defined in `index.css`.

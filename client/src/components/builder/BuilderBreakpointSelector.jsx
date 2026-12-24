@@ -26,20 +26,14 @@ const BREAKPOINTS = [
 ];
 
 /**
- * `mode` (web editor, UX plan 2.4): 'edit' → Desktop and Mobile edit, Tablet
- * opens Preview; 'live' → every device is a preview. Omitted → the original
- * labels (Header & Footer screen).
- */
-/**
- * `unseen` (web editor, Squarespace comparison P3-17): device ids whose
- * layout has changed since you last looked at them — a small dot on that
- * device, and "has changes you haven't checked" in its name.
+ * `mode`: 'edit' → Desktop and Mobile edit, Tablet opens Preview; 'live' →
+ * every device is a preview.
+ * `unseen`: device ids whose layout has changed since you last looked at them —
+ * a small dot on that device, and "has changes you haven't checked" in its name.
  */
 export default function BuilderBreakpointSelector({ value, onChange, mode, unseen = [] }) {
   const active = BREAKPOINTS.find((b) => b.id === value) || BREAKPOINTS[0];
-  const state = (bp) => (mode === 'live' ? 'preview'
-    : mode === 'edit' && !bp.editable ? 'opens Preview'
-      : bp.editable ? 'editable' : 'preview only');
+  const state = (bp) => (mode === 'live' ? 'preview' : bp.editable ? 'editable' : 'opens Preview');
 
   const handleKeyDown = (e, idx) => {
     let nextIdx = null;
@@ -60,7 +54,7 @@ export default function BuilderBreakpointSelector({ value, onChange, mode, unsee
   return (
     <div className="flex items-center">
       <div
-        className="flex items-center gap-0.5 rounded-lg bg-[color:hsl(var(--editor-chrome-raised))] p-0.5"
+        className="flex items-center gap-0.5 rounded-[11px] bg-[color:hsl(var(--editor-chrome-raised))] p-0.5"
         role="radiogroup"
         aria-label="Breakpoint"
         data-group-id="breakpoint-radiogroup"
@@ -77,8 +71,8 @@ export default function BuilderBreakpointSelector({ value, onChange, mode, unsee
               data-idx={idx}
               onClick={() => onChange(bp.id)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
-              className={`relative flex items-center justify-center w-11 h-11 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                isActive ? 'bg-[color:hsl(var(--editor-chrome-active))] text-white shadow-sm' : 'text-[color:hsl(var(--editor-chrome-muted))] hover:text-white'
+              className={`relative flex items-center justify-center w-11 h-10 rounded-[9px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isActive ? 'bg-[color:hsl(var(--editor-chrome-active))] text-white' : 'text-[color:hsl(var(--editor-chrome-muted))] hover:text-white'
               }`}
               title={`${bp.label} — ${state(bp)} (${bp.widthLabel})`}
             >

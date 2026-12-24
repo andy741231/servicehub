@@ -13,7 +13,7 @@ import {
   paintsOwnPhoto,
   BLOCK_TYPES,
   BLOCK_CATEGORIES,
-  CHROME_CATEGORY,
+  FOOTER_CATEGORY,
   offeredBlocks,
   searchRank,
   isUntouchedSection,
@@ -24,7 +24,7 @@ import { BLOCK_GLYPHS } from './blockGlyphs.jsx';
 
 // ─── Width defaults (UX plan Phase 3) ─────────────────────────────────
 describe('section width defaults', () => {
-  it('only Moving layers and Slideshow can be made edge to edge', () => {
+  it('only Parallax and Slideshow can be made edge to edge', () => {
     expect(BLOCK_TYPES.filter((b) => wantsFullSection(b.id)).map((b) => b.id).sort()).toEqual(['carousel', 'parallax-hero']);
   });
   it('new sections are Standard; full-bleed makes a section edge to edge', () => {
@@ -69,18 +69,18 @@ describe('the block list', () => {
     expect(offeredBlocks()).toHaveLength(20);
     expect(BLOCK_TYPES.some((b) => b.Icon)).toBe(false);
   });
-  it('offers the header and footer blocks only there', () => {
-    const extra = offeredBlocks({ chrome: true }).filter((b) => !offeredBlocks().includes(b));
-    expect(extra.map((b) => b.id)).toEqual(['nav', 'logo', 'link-list', 'footer-text']);
-    for (const b of extra) expect(b.category).toBe(CHROME_CATEGORY);
+  it('offers what is made for the footer only there', () => {
+    const extra = offeredBlocks({ footer: true }).filter((b) => !offeredBlocks().includes(b));
+    expect(extra.map((b) => b.id)).toEqual(['logo', 'link-list', 'footer-text']);
+    for (const b of extra) expect(b.category).toBe(FOOTER_CATEGORY);
   });
   it('keeps what it no longer offers working on the pages that have it', () => {
     const retired = BLOCK_TYPES.filter((b) => b.retired);
-    expect(retired.map((b) => b.id).sort()).toEqual(['contact', 'features', 'hero', 'highlights', 'intro', 'newsletter', 'parallax-hero', 'quote', 'spacer', 'split-banner', 'testimonials', 'trust-bar']);
+    expect(retired.map((b) => b.id).sort()).toEqual(['contact', 'features', 'hero', 'highlights', 'intro', 'nav', 'newsletter', 'parallax-hero', 'quote', 'spacer', 'split-banner', 'testimonials', 'trust-bar']);
     for (const b of retired) {
       expect(b.name, b.id).toBeTruthy(); // the outline and the settings call it that
       expect(createBlock(b.id).content, b.id).toEqual(makeDefaultBlockContent(b.id));
-      expect(offeredBlocks({ chrome: true }), b.id).not.toContain(b);
+      expect(offeredBlocks({ footer: true }), b.id).not.toContain(b);
     }
   });
   it('says in a few words what each block is', () => {

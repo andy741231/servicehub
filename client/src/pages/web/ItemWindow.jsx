@@ -108,7 +108,7 @@ function BadgeChoice({ text, tone, onChange, site }) {
   const shown = text.trim() || 'New';
   const look = useMemo(() => siteThemeStyle(resolveSiteTokens(site?.siteStyle)), [site]);
   return (
-    <Choice label="Badge" value={tone} onChange={onChange} options={[[null, 'No badge'], ['accent', 'Badge in the accent colour'], ['primary', 'Badge in the main colour'], ['neutral', 'Grey badge']]}>
+    <Choice label="Badge" value={tone} onChange={onChange} options={[[null, 'No badge'], ['accent', 'Badge in the accent color'], ['primary', 'Badge in the main color'], ['neutral', 'Grey badge']]}>
       {(id) => (id
         ? <span className="public-site max-w-full overflow-hidden" style={{ ...look, background: 'none' }}><span className="hf-nav block"><span className={`hf-badge hf-badge-${id}`}>{shown.slice(0, 8)}</span></span></span>
         : 'None')}

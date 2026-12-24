@@ -4,33 +4,24 @@ import { getPageBySlug, updatePage, publishPage, unpublishPage, getAdminPage, pu
 import { listPages, createPage, updatePageMeta, deletePage, reorderPages } from '../controllers/webPages.js';
 import { getSiteStyles, updateSiteStyles } from '../controllers/webStyles.js';
 import { getDraftTemplates, updateDraftTemplates } from '../controllers/webDraftTemplates.js';
-import { listWebTemplates, createWebTemplate, deleteWebTemplate, applyWebTemplate, listWebPageVersions, restoreWebPageVersion } from '../controllers/webTemplates.js';
-import { listAssets, uploadAsset, deleteAsset } from '../controllers/webAssets.js';
+import { listWebTemplates, createWebTemplate, deleteWebTemplate, applyWebTemplate, listWebPageVersions, restoreWebPageVersion, keepWebPageCopy } from '../controllers/webTemplates.js';
+import { listAssets, uploadAsset, getAssetUse, renameAsset, deleteAsset } from '../controllers/webAssets.js';
 import { getNavSettings, updateNavSettings } from '../controllers/webNavSettings.js';
 import { verifyToken } from '../middleware/auth.js';
+import { pageBody } from '../middleware/jsonBody.js';
 import { requireAppAccess } from '../middleware/permissions.js';
+import { ALL_FILE_TYPES, MAX_FILE_BYTES } from 'shared/webFiles.js';
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB for video backgrounds
-  fileFilter: (req, file, cb) => {
-    const allowed = [
-      'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml',
-      'video/mp4', 'video/webm', 'video/ogg',
-      // Audio block (sermon recordings, podcasts)
-      'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/x-wav', 'audio/ogg',
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.ms-excel',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ];
-    cb(null, allowed.includes(file.mimetype));
-  },
+  defParamCharset: 'utf8', // names of files, as browsers send them: “Año nuevo.jpg”
+  limits: { fileSize: MAX_FILE_BYTES },
+  fileFilter: (req, file, cb) => cb(null, ALL_FILE_TYPES.includes(file.mimetype)),
 });
 
 const router = Router();
-const protect = [verifyToken, requireAppAccess('web')];
+// The body is read after the check, so only someone signed in can send a big one.
+const protect = [verifyToken, requireAppAccess('web'), ...pageBody];
 
 // ── Named routes FIRST (must come before /:slug catch-all) ──
 
@@ -61,11 +52,14 @@ router.post('/page-templates/:id/apply/:slug', ...protect, applyWebTemplate);
 
 // Saved Web Builder page versions
 router.get('/page/:slug/versions', ...protect, listWebPageVersions);
+router.post('/page/:slug/versions', ...protect, keepWebPageCopy);
 router.post('/page/:slug/versions/:versionId/restore', ...protect, restoreWebPageVersion);
 
 // Assets
 router.get('/assets', ...protect, listAssets);
 router.post('/assets', ...protect, upload.single('file'), uploadAsset);
+router.get('/assets/:id/use', ...protect, getAssetUse);
+router.patch('/assets/:id', ...protect, renameAsset);
 router.delete('/assets/:id', ...protect, deleteAsset);
 
 // ── Admin page fetch (always returns live draft, bypasses publishedSnapshot) ──

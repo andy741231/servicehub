@@ -372,8 +372,9 @@ a.rcmi-fc-cta:hover{ text-decoration:underline; }
 	justify-content:center;
 	gap:.4em;
 	box-sizing:border-box;
-	padding:.7em 1.25em;
-	min-height:44px;
+	padding:var(--btn-y,.7em) var(--btn-x,1.25em);
+	min-height:var(--btn-h,44px);
+	font-size:min(var(--btn-text,.8rem),var(--btn-most,99px));
 	background:var(--rcmi-fc-cta-bg,var(--red,hsl(var(--accent, 38 43% 49%))));
 	color:hsl(var(--text-inverse, 0 0% 100%));
 	border-radius:4px;
@@ -400,7 +401,7 @@ a.rcmi-fc-cta--button:hover{
 	bottom:0;
 	z-index:1;
 	padding:80px 20px 20px;
-	color:hsl(var(--text-inverse, 0 0% 100%));
+	color:var(--rcmi-fc-over-text,hsl(var(--text-inverse, 0 0% 100%)));
 	/* Bottom of the scrim is floored at ~80% opaque so white text holds
 	   ≥4.5:1 over bright images; the slider still shapes the top fade. */
 	background:linear-gradient(to top,
@@ -408,9 +409,9 @@ a.rcmi-fc-cta--button:hover{
 		color-mix(in srgb, var(--rcmi-fc-overlay,hsl(var(--text-base, 176 21% 14%))) calc(var(--rcmi-fc-overlay-opacity,.5) * 100%), transparent) 62%,
 		transparent 100%);
 }
-/* Overlay copy is always white for AA contrast on the scrim; the accent
-   color stays as a non-text decoration. */
-.rcmi-fc-grid--layout-overlay .rcmi-fc-eyebrow{ color:hsl(var(--text-inverse, 0 0% 100%)); }
+/* Overlay copy is white for AA contrast on the scrim unless a text color is
+   chosen for it; the accent color stays as a non-text decoration. */
+.rcmi-fc-grid--layout-overlay .rcmi-fc-eyebrow{ color:var(--rcmi-fc-over-text,hsl(var(--text-inverse, 0 0% 100%))); }
 .rcmi-fc-grid--layout-overlay .rcmi-fc-eyebrow::before{
 	content:'';
 	display:block;
@@ -419,10 +420,10 @@ a.rcmi-fc-cta--button:hover{
 	background:var(--rcmi-fc-accent,hsl(var(--accent, 38 43% 49%)));
 	margin-bottom:8px;
 }
-.rcmi-fc-grid--layout-overlay .rcmi-fc-title{ color:hsl(var(--text-inverse, 0 0% 100%)); }
-.rcmi-fc-grid--layout-overlay .rcmi-fc-text{ color:rgba(255,255,255,.85); }
+.rcmi-fc-grid--layout-overlay .rcmi-fc-title{ color:var(--rcmi-fc-over-text,hsl(var(--text-inverse, 0 0% 100%))); }
+.rcmi-fc-grid--layout-overlay .rcmi-fc-text{ color:color-mix(in srgb, var(--rcmi-fc-over-text,#fff) 85%, transparent); }
 .rcmi-fc-grid--layout-overlay .rcmi-fc-cta{
-	color:hsl(var(--text-inverse, 0 0% 100%));
+	color:var(--rcmi-fc-over-text,hsl(var(--text-inverse, 0 0% 100%)));
 	align-self:flex-start;
 	border-bottom:2px solid var(--rcmi-fc-accent,hsl(var(--accent, 38 43% 49%)));
 	padding-bottom:4px;
@@ -563,14 +564,14 @@ a.rcmi-fc-cta--button:hover{
 	position:absolute;
 	inset:0;
 	padding:clamp(.7em,5cqi,2em);
-	color:hsl(var(--text-inverse, 0 0% 100%));
+	color:var(--rcmi-fc-over-text,hsl(var(--text-inverse, 0 0% 100%)));
 	text-transform:uppercase;
 	backface-visibility:hidden;
 }
 .rcmi-fc-grid--hover .rcmi-fc figcaption::before,
 .rcmi-fc-grid--hover .rcmi-fc figcaption::after{ pointer-events:none; }
 :where(.rcmi-fc-grid--hover .rcmi-fc .rcmi-fc-title){
-	font-family:var(--font-display,'League Gothic','Arial Narrow',sans-serif);
+	font-family:var(--font-heading,var(--font-body,sans-serif));
 	font-size:clamp(1.15rem,9cqi,2.1rem);
 	font-weight:400;
 	line-height:1.05;
@@ -581,14 +582,10 @@ a.rcmi-fc-cta--button:hover{
 	-webkit-line-clamp:2;
 	overflow:hidden;
 }
-/* Linked titles keep their line boxes inside the anchor — clamp it too. */
-:where(.rcmi-fc-grid--hover .rcmi-fc .rcmi-fc-link){
-	display:-webkit-box;
-	-webkit-box-orient:vertical;
-	-webkit-line-clamp:2;
-	overflow:hidden;
-}
-.rcmi-fc-grid--hover .rcmi-fc-eyebrow{ font-size:clamp(.55rem,2.6cqi,.72rem); margin-bottom:.45em; color:hsl(var(--text-inverse, 0 0% 100%)); opacity:.86; }
+/* The link is around the title, which clamps itself. It must not clip: most
+   effects move the title out of the link's own box. */
+:where(.rcmi-fc-grid--hover .rcmi-fc .rcmi-fc-link){ display:block; }
+.rcmi-fc-grid--hover .rcmi-fc-eyebrow{ font-size:clamp(.55rem,2.6cqi,.72rem); margin-bottom:.45em; color:var(--rcmi-fc-over-text,hsl(var(--text-inverse, 0 0% 100%))); opacity:.86; }
 :where(.rcmi-fc-grid--hover .rcmi-fc .rcmi-fc-text){
 	font-size:clamp(.7rem,3.4cqi,.92rem);
 	letter-spacing:1px;
@@ -617,16 +614,17 @@ a.rcmi-fc-cta--button:hover{
 	left:0;
 	padding:clamp(.5em,5cqi,2em);
 	width:100%;
-	height:50%;
+	box-sizing:border-box;
 }
 .rcmi-fc--effect-lily .rcmi-fc-title,
-.rcmi-fc--effect-lily .rcmi-fc-text{ transform:translate3d(0,clamp(12px,15cqi,40px),0); }
+.rcmi-fc--effect-lily .rcmi-fc-text{ transform:translate3d(0,clamp(6px,4cqi,14px),0); }
 .rcmi-fc--effect-lily .rcmi-fc-title{ transition:transform .35s; }
 .rcmi-fc--effect-lily .rcmi-fc-text{
-	color:rgba(255,255,255,.8);
+	color:color-mix(in srgb, var(--rcmi-fc-over-text,#fff) 80%, transparent);
 	opacity:0;
 	transition:opacity .2s, transform .35s;
 }
+
 .rcmi-fc--effect-lily:is(:hover,:focus-within) .rcmi-fc-img{
 	opacity:1;
 	transform:translate3d(0,0,0);
@@ -655,8 +653,7 @@ a.rcmi-fc-cta--button:hover{
 	top:50%;
 	left:0;
 	width:100%;
-	color:var(--rcmi-fc-overlay,hsl(var(--text-base, 176 21% 14%)));
-	transition:transform .35s, color .35s;
+	transition:transform .35s;
 	transform:translate3d(0,-50%,0);
 }
 .rcmi-fc--effect-sadie figcaption::before,
@@ -670,10 +667,7 @@ a.rcmi-fc-cta--button:hover{
 	opacity:0;
 	transform:translate3d(0,10px,0);
 }
-.rcmi-fc--effect-sadie:is(:hover,:focus-within) .rcmi-fc-title{
-	color:hsl(var(--text-inverse, 0 0% 100%));
-	transform:translate3d(0,-50%,0) translate3d(0,-40px,0);
-}
+.rcmi-fc--effect-sadie:is(:hover,:focus-within) .rcmi-fc-title{ transform:translate3d(0,-50%,0) translate3d(0,-40px,0); }
 .rcmi-fc--effect-sadie:is(:hover,:focus-within) figcaption::before,
 .rcmi-fc--effect-sadie:is(:hover,:focus-within) .rcmi-fc-text{
 	opacity:1;
@@ -759,9 +753,9 @@ a.rcmi-fc-cta--button:hover{
 	content:'';
 }
 .rcmi-fc--effect-oscar .rcmi-fc-title{
-	margin:20% 0 10px;
+	margin:14% 0 10px;
 	transition:transform .35s;
-	transform:translate3d(0,100%,0);
+	transform:translate3d(0,clamp(10px,8cqi,30px),0);
 }
 .rcmi-fc--effect-oscar figcaption::before,
 .rcmi-fc--effect-oscar .rcmi-fc-text{
@@ -830,11 +824,14 @@ a.rcmi-fc-cta--button:hover{
 	padding:clamp(.4em,3cqi,1em) clamp(.6em,5cqi,1.5em);
 	text-align:left;
 }
-.rcmi-fc--effect-honey .rcmi-fc-title{ transform:translate3d(0,-30px,0); }
+.rcmi-fc--effect-honey .rcmi-fc-eyebrow,
+.rcmi-fc--effect-honey .rcmi-fc-title{ transform:translate3d(0,-30px,0); transition:transform .35s; }
+.rcmi-fc--effect-honey:is(:hover,:focus-within) .rcmi-fc-eyebrow,
+.rcmi-fc--effect-honey.rcmi-fc--has-cta .rcmi-fc-eyebrow{ transform:none; }
 .rcmi-fc--effect-honey .rcmi-fc-text{
 	margin:0 0 .4em;
 	text-transform:none;
-	color:rgba(255,255,255,.85);
+	color:color-mix(in srgb, var(--rcmi-fc-over-text,#fff) 85%, transparent);
 	opacity:0;
 	transform:translate3d(0,-30px,0);
 }
@@ -872,6 +869,7 @@ a.rcmi-fc-cta--button:hover{
 	transition:transform .35s;
 	transform:translate3d(0,200%,0);
 }
+.rcmi-fc--effect-zoe .rcmi-fc-eyebrow{ color:inherit; }
 .rcmi-fc--effect-zoe .rcmi-fc-text{
 	font-size:clamp(.68rem,3.2cqi,.85rem);
 	letter-spacing:0;
@@ -928,69 +926,77 @@ a.rcmi-fc-cta--button:hover{
 	transition-delay:.1s;
 }
 
-/*----- Hover-card CTA: a stable anchor pinned to the caption's bottom
-   strip — outside .rcmi-fc-cap so effect transforms never move it and it
-   stays reachable without hovering. .rcmi-fc--has-cta reserves the bottom
-   space per effect so nothing overlaps it. -----*/
-.rcmi-fc-grid--hover .rcmi-fc--has-cta .rcmi-fc-cta{
-	position:absolute;
-	bottom:clamp(.6em,4cqi,1.3em);
-	left:50%;
-	transform:translateX(-50%);
-	z-index:4;
-	margin:0;
-	padding:0;
-	max-width:calc(100% - 1.5em);
-	color:hsl(var(--text-inverse, 0 0% 100%));
-}
-.rcmi-fc-grid--hover .rcmi-fc--has-cta .rcmi-fc-cta--button{
-	padding:.7em 1.25em;
-}
-/* CTA-mode copy is trimmed so the ~4.2em strip never collides: the text
-   clamps to two lines and tall top offsets are reduced per effect. */
-.rcmi-fc-grid--hover .rcmi-fc--has-cta .rcmi-fc-text{ -webkit-line-clamp:2; }
-/* Lily's cap is bottom-anchored at fixed 50% height — let it grow upward
-   so a title+text never spills onto the CTA strip. */
-.rcmi-fc--effect-lily.rcmi-fc--has-cta .rcmi-fc-cap{
-	height:auto;
-	max-height:calc(100% - 2.6em);
-	padding-bottom:4.5em;
-}
-.rcmi-fc--effect-sadie.rcmi-fc--has-cta .rcmi-fc-text{ bottom:4em; }
-.rcmi-fc--effect-layla.rcmi-fc--has-cta figcaption,
-.rcmi-fc--effect-oscar.rcmi-fc--has-cta figcaption,
-.rcmi-fc--effect-ruby.rcmi-fc--has-cta figcaption,
-.rcmi-fc--effect-apollo.rcmi-fc--has-cta figcaption{ padding-bottom:4.5em; }
-/* Top offsets that push copy toward the strip are reduced in CTA mode. */
-.rcmi-fc--effect-layla.rcmi-fc--has-cta .rcmi-fc-title{ padding-top:14%; }
-.rcmi-fc--effect-oscar.rcmi-fc--has-cta .rcmi-fc-title{ margin-top:12%; }
-.rcmi-fc--effect-ruby.rcmi-fc--has-cta .rcmi-fc-title{ margin-top:10%; }
-/* Honey's copy sits on the accent bar — lift it fully clear of the CTA. */
-.rcmi-fc--effect-honey.rcmi-fc--has-cta .rcmi-fc-cap{ bottom:4.2em; }
-/* Zoe's figcaption is a sliding caption bar parked below the card until
-   hover — with a CTA the bar instead peeks ~4.2em so the CTA (reordered to
-   the top of the bar) stays reachable, then slides up fully on hover. */
-.rcmi-fc--effect-zoe.rcmi-fc--has-cta figcaption{
+/*----- Hover card with a button: title, text and button lie below each
+   other instead of being placed over the photo one by one, so they never
+   meet. The card keeps its photo shape and grows only when the words need
+   more. The button never moves and shows without hovering. -----*/
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta{ overflow:clip; }
+/* The photo shape is the words' minimum here, so that the card can stretch
+   to the tallest one in its row; so do the cards without a button. */
+.rcmi-fc-grid--hover[class*="--ratio-"] .rcmi-fc.rcmi-fc--has-cta{ aspect-ratio:auto; --rcmi-fc-least:56.25cqi; }
+.rcmi-fc-grid--hover.rcmi-fc-grid--ratio-4-3 .rcmi-fc.rcmi-fc--has-cta{ --rcmi-fc-least:75cqi; }
+.rcmi-fc-grid--hover.rcmi-fc-grid--ratio-1-1 .rcmi-fc.rcmi-fc--has-cta{ --rcmi-fc-least:100cqi; }
+.rcmi-fc-grid--hover.rcmi-fc-grid--ratio-3-4 .rcmi-fc.rcmi-fc--has-cta{ --rcmi-fc-least:133.33cqi; }
+.rcmi-fc-grid--hover:has(.rcmi-fc--has-cta):not(.rcmi-card-layout) .rcmi-fc:not(.rcmi-fc--has-cta){ width:100%; min-height:100%; }
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta figcaption{
+	position:relative;
+	inset:auto;
+	flex:1 0 auto;
+	box-sizing:border-box;
+	min-height:var(--rcmi-fc-least);
 	display:flex;
 	flex-direction:column;
-	/* Peek sized for the tallest CTA (44px button + bar padding + margin). */
-	transform:translate3d(0,calc(100% - 4.2em),0);
 }
-.rcmi-fc--effect-zoe.rcmi-fc--has-cta .rcmi-fc-cta{
-	position:static;
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta .rcmi-fc-cap{
+	position:relative;
+	inset:auto;
+	flex:1 0 auto;
+	display:flex;
+	flex-direction:column;
+	justify-content:center;
+	height:auto;
+	padding:0;
+}
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta .rcmi-fc-title{
+	position:relative;
+	inset:auto;
+	margin:0;
+	padding:0;
 	transform:none;
+}
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta .rcmi-fc-text{
+	position:relative;
+	inset:auto;
+	margin:.5em 0 0;
+	padding:0;
+}
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta .rcmi-fc-cta-strip{
+	position:relative;
+	margin-top:clamp(.6em,4cqi,1.2em);
+	padding:0;
+}
+.rcmi-fc-grid--hover .rcmi-fc--has-cta .rcmi-fc-cta{ color:var(--rcmi-fc-over-text,hsl(var(--text-inverse, 0 0% 100%))); }
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta:is(.rcmi-fc--effect-lily,.rcmi-fc--effect-honey) .rcmi-fc-cap{ justify-content:flex-end; }
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta.rcmi-fc--effect-ruby .rcmi-fc-text{ padding:clamp(.4em,3cqi,1em); }
+/* Layla's lines go around the button instead of through it. */
+.rcmi-fc--effect-layla.rcmi-fc--has-cta figcaption::before{ top:clamp(14px,8cqi,30px); bottom:clamp(14px,8cqi,30px); }
+.rcmi-fc--effect-layla.rcmi-fc--has-cta figcaption::after{ left:clamp(14px,8cqi,30px); right:clamp(14px,8cqi,30px); }
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta.rcmi-fc--effect-apollo .rcmi-fc-cap{ justify-content:space-between; }
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta.rcmi-fc--effect-apollo .rcmi-fc-text{ align-self:flex-end; padding:0 1em; }
+/* Zoe's bar shows its button (44px and the bar's padding) until pointed at. */
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta.rcmi-fc--effect-zoe{ display:grid; }
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta.rcmi-fc--effect-zoe::before{ content:''; grid-area:1/1; height:var(--rcmi-fc-least); }
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta.rcmi-fc--effect-zoe figcaption{ grid-area:1/1; align-self:end; min-width:0; min-height:0; }
+.rcmi-fc--effect-zoe.rcmi-fc--has-cta figcaption{ transform:translate3d(0,calc(100% - 44px - 1.6em),0); }
+.rcmi-fc--effect-zoe.rcmi-fc--has-cta:is(:hover,:focus-within) figcaption{ transform:translate3d(0,0,0); }
+.rcmi-fc-grid--hover .rcmi-fc.rcmi-fc--has-cta.rcmi-fc--effect-zoe .rcmi-fc-cta-strip{
 	order:-1;
-	display:inline-block;
-	margin:0 0 .6em;
-	text-align:left;
-	color:var(--rcmi-fc-accent,hsl(var(--accent, 38 43% 49%)));
+	display:flex;
+	align-items:center;
+	min-height:44px;
+	margin:0 0 .8em;
 }
-.rcmi-fc--effect-zoe.rcmi-fc--has-cta:is(:hover,:focus-within) figcaption{
-	transform:translate3d(0,0,0);
-}
-/* Apollo's copy is a bottom-right text block — lift it clear of the
-   centered CTA strip so narrow cards can't collide horizontally. */
-.rcmi-fc--effect-apollo.rcmi-fc--has-cta .rcmi-fc-text{ bottom:4em; }
+.rcmi-fc-grid--hover .rcmi-fc--effect-zoe.rcmi-fc--has-cta .rcmi-fc-cta{ color:var(--rcmi-fc-accent,hsl(var(--accent, 38 43% 49%))); }
 
 /* The filled-button variant must stay white-on-red even where an effect
    or layout recolors the text CTA (overlay scrim, hover captions, zoe's
@@ -1018,14 +1024,14 @@ a.rcmi-fc-cta--button:hover{
 		opacity:1;
 		transform:none;
 	}
+	.rcmi-fc-grid--hover .rcmi-fc .rcmi-fc-eyebrow{
+		transform:none;
+	}
 	.rcmi-fc-grid--hover .rcmi-fc .rcmi-fc-img{ transform:none; }
 	.rcmi-fc-grid--hover .rcmi-fc--effect-apollo figcaption::before{
 		transform:scale3d(1.9,1.4,1) rotate3d(0,0,1,45deg) translate3d(0,100%,0);
 	}
-	.rcmi-fc-grid--hover .rcmi-fc--effect-sadie .rcmi-fc-title{
-		color:hsl(var(--text-inverse, 0 0% 100%));
-		transform:translate3d(0,-50%,0) translate3d(0,-40px,0);
-	}
+	.rcmi-fc-grid--hover .rcmi-fc--effect-sadie .rcmi-fc-title{ transform:translate3d(0,-50%,0) translate3d(0,-40px,0); }
 }
 
 @media (prefers-reduced-motion: reduce){
@@ -1147,6 +1153,8 @@ a.rcmi-fc-cta--button:hover{
 .public-site .rcmi-ph-layer--fg{ z-index:2; }
 .public-site .rcmi-ph-img-wrap{ position:absolute; inset:0; overflow:visible; pointer-events:auto; }
 .public-site .rcmi-ph-img{ position:absolute; left:50%; top:50%; max-width:none; max-height:none; display:block; will-change:transform; }
+/* A mouse goes in steps, and leaves: the photos glide after it. */
+.public-site .rcmi-parallax-hero--mouse :is(.rcmi-ph-motion,.rcmi-ph-content){ transition:transform .5s cubic-bezier(.2,.7,.3,1); }
 .public-site .rcmi-ph-img--mobile,
 .public-site .rcmi-ph-img-wrap--mobile{ display:none; }
 @media (max-width:767px){
@@ -1157,7 +1165,8 @@ a.rcmi-fc-cta--button:hover{
 .public-site .rcmi-ph-scrim{ position:absolute; inset:0; z-index:3; pointer-events:none; }
 .public-site .rcmi-parallax-inner{ position:relative; z-index:4; height:100%; min-height:100%; display:flex; align-items:center; box-sizing:border-box; padding:48px 24px; }
 .public-site .rcmi-parallax-hero--motion .rcmi-parallax-inner{ overflow:hidden; }
-.public-site .rcmi-parallax-hero--edit .rcmi-parallax-inner{ overflow:auto; }
+/* Editor: words that don't fit can be scrolled to while the block is edited. */
+.public-site .rcmi-parallax-hero--edit .rcmi-parallax-inner{ overflow:auto; scrollbar-width:none; }
 /* Phones: the hero's share of the window is a minimum, so it grows when its
    text needs more room instead of cutting it off or running over what
    follows. !important because the height is inline. */

@@ -55,6 +55,56 @@ export const buildSnapshot = (page) => ({
   sections: (page.sections || []).map(parseSection),
 });
 
+/** Parse a stored publishedSnapshot back into usable shape. */
+export const parseSnapshot = (raw) => {
+  if (!raw) return null;
+  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  return {
+    template: parsed.template,
+    header: parsed.header,
+    footer: parsed.footer,
+    sections: (parsed.sections || []).map(parseSection),
+  };
+};
+
+// Content-only view of a snapshot for comparing draft and published: every
+// save recreates the section / block rows, so ids, foreign keys, order and
+// timestamps always differ and say nothing about the content.
+const ROW_KEYS = new Set(['id', 'pageId', 'sectionId', 'createdAt', 'updatedAt', 'order']);
+const stripRowKeys = (value) => {
+  if (Array.isArray(value)) return value.map(stripRowKeys);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).filter(([k]) => !ROW_KEYS.has(k)).map(([k, v]) => [k, stripRowKeys(v)]));
+  }
+  return value;
+};
+const comparableSnapshot = (snap) => JSON.stringify(stripRowKeys({
+  template: snap?.template ?? null,
+  sections: (snap?.sections || []).map((s) => ({ ...s, blocks: s.blocks || [] })),
+}));
+
+/**
+ * Does the draft differ from what visitors see? (UX plan 5.3.) A page that
+ * was never published has nothing live to differ from: false. `page` needs
+ * its sections + blocks loaded. Only the page's own content: the header and
+ * footer kept with the home page are the whole site's (headerFooterIsLive).
+ */
+export const hasUnpublishedChanges = (page) => {
+  if (!page?.publishedSnapshot) return false;
+  return comparableSnapshot(buildSnapshot(page)) !== comparableSnapshot(parseSnapshot(page.publishedSnapshot));
+};
+
+/**
+ * Are the header and footer as edited last the ones visitors see? Without a
+ * published copy the site shows the draft, so then they are.
+ */
+export const headerFooterIsLive = (page) => {
+  if (!page.publishedSnapshot) return true;
+  const live = parseJsonField(page.publishedSnapshot);
+  const same = (part) => JSON.stringify(parseJsonField(page[part]) ?? null) === JSON.stringify(live[part] ?? null);
+  return same('header') && same('footer');
+};
+
 /**
  * A published page without a published copy shows visitors its draft. Save this
  * along with a content change, so what is live now stays live until someone

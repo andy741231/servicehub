@@ -32,6 +32,7 @@ const GAP = 10; // px between toolbar and selection
 const safeTopOf = () => (document.querySelector('[data-editor-mode]')?.getBoundingClientRect().bottom ?? 52) + VIEWPORT_MARGIN;
 
 export default function InlineTextEditor({
+  field, // its path in the block's content
   content,
   onChange,
   onEditingStart,
@@ -46,8 +47,8 @@ export default function InlineTextEditor({
   // 'inline' — titles, subtitles: bold/italic/underline/strike, link, clear
   // 'none'   — plain fields (dates, numbers, labels): no formatting at all
   toolbar = multiline ? 'full' : 'inline',
-  // Focus (caret at the end) on mount — an optional field opened from its
-  // "+ Subtitle" chip starts in editing.
+  // Focus (caret at the end) on mount — a text just added to the block starts
+  // in editing.
   autoFocus = false,
 }) {
   const plainOnly = toolbar === 'none';
@@ -472,6 +473,7 @@ export default function InlineTextEditor({
         suppressContentEditableWarning
         data-placeholder={isEmpty ? placeholder : undefined}
         data-inline-editor="1"
+        data-field={field}
         onMouseDown={handleMouseDown}
         onFocus={handleFocus}
         onBlur={handleBlurSanitize}

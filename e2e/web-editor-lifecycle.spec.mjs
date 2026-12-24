@@ -81,6 +81,7 @@ test('editor lifecycle: draft → undo/redo → publish → mobile edit → rest
     // Second explicit save: snapshots the baseline so it is restorable (the
     // first PUT's snapshot captured the pre-baseline fixture content).
     await api('PUT', `/${slug}`, fixtureBody);
+    const baselineVersion = (await api('GET', `/page/${slug}/versions`)).versions[0].versionNumber; // newest first
     const baseline = comparable((await getPage(slug)).sections);
     expect(baseline).toHaveLength(1);
     const seeded = baseline[0].blocks[0];
@@ -171,18 +172,14 @@ test('editor lifecycle: draft → undo/redo → publish → mobile edit → rest
     await expect(canvas(page).locator('.public-site.site-preview')).toContainText('Lifecycle starting title revised phone');
     await visitorPage.reload();
     await expect(visitorPage.getByRole('heading', { name: 'Lifecycle starting title revised', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Back to editor' }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(canvas(page).locator('.public-site.site-editor')).toBeVisible();
 
     // ── Version history: restore the baseline snapshot ───────────────────
     await clickEditorMoreMenuItem(page, 'Version history');
     const dialog = page.getByRole('dialog', { name: 'Page version history' });
     await expect(dialog).toBeVisible();
-    const { versions } = await api('GET', `/page/${slug}/versions`);
-    const matches = versions.filter((v) => v.snapshot?.sections?.[0]?.blocks?.[0]?.content?.title === 'Lifecycle starting title');
-    expect(matches.length).toBeGreaterThan(0);
-    const version = matches[matches.length - 1]; // earliest baseline snapshot
-    await dialog.getByRole('button', { name: new RegExp(`v${version.versionNumber}\\b`) }).click();
+    await dialog.getByRole('button', { name: new RegExp(`v${baselineVersion}\\b`) }).click();
     await dialog.getByRole('button', { name: 'Restore this version' }).click();
     await expect(dialog).toHaveCount(0);
 
@@ -190,7 +187,7 @@ test('editor lifecycle: draft → undo/redo → publish → mobile edit → rest
     const restored = await getPage(slug);
     expect(comparable(restored.sections)).toEqual(baseline); // style + placements + section config included
     expect(restored.hasUnpublishedChanges).toBe(true); // the live copy is still "revised"
-    await expect(page.getByTestId('page-subtitle')).toHaveText('Changes not published');
+    await expect(page.getByTestId('page-subtitle')).toHaveText('Saved · not live yet');
     await visitorPage.reload();
     await expect(visitorPage.getByRole('heading', { name: 'Lifecycle starting title revised', exact: true })).toBeVisible();
 

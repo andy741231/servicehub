@@ -76,7 +76,7 @@ service-hub/
 │   ├── src/
 │   │   ├── components/             # Shared UI (Button, Modal, Table, GlobalSearch, etc.)
 │   │   ├── layouts/
-│   │   │   ├── AppShell.jsx        # Sidebar (drill-down/accordion) + topbar wrapper
+│   │   │   ├── AppShell.jsx        # Side menu (the apps, and an app's sections) + topbar wrapper
 │   │   │   └── AuthLayout.jsx      # Login/register pages
 │   │   ├── pages/
 │   │   │   ├── auth/               # Login, Register
@@ -191,22 +191,20 @@ export const APPS = [
   {
     id: APP_IDS.WEB, label: 'Website', path: '/hub-admin/web/dashboard', Icon: Globe,
     children: [
-      { label: 'Dashboard',       path: '/hub-admin/web/dashboard',     Icon: Gauge },
-      { label: 'Pages',           path: '/hub-admin/web/pages',         Icon: Files },
-      { label: 'Header & Footer', path: '/hub-admin/web/header-footer', Icon: PanelTop },
-      { label: 'Styles',          path: '/hub-admin/web/styles',        Icon: Palette },
-      { label: 'Assets',          path: '/hub-admin/web/assets',        Icon: Images },
-      { label: 'Draft Templates', path: '/hub-admin/web/templates',     Icon: FileStack },
-      { label: 'Page Templates',  path: '/hub-admin/web/page-templates', Icon: Copy },
+      { label: 'Pages',     path: '/hub-admin/web/pages',     Icon: Files },
+      { label: 'Styles',    path: '/hub-admin/web/styles',    Icon: Palette },
+      { label: 'Assets',    path: '/hub-admin/web/assets',    Icon: Images },
+      { label: 'Templates', path: '/hub-admin/web/templates', Icon: LayoutTemplate },
     ],
   },
   // ... other apps follow the same pattern with their own children
 ];
 ```
 
-Each app entry has: `id` (APP_IDS key), `label`, `path` (dashboard route),
-`Icon` (lucide-react), and `children` (array of section pages shown as
-drill-down/accordion items in the sidebar).
+Each app entry has: `id` (APP_IDS key, also the part of the address after
+`/hub-admin/`), `label`, `path` (the app's first page, which its name in the
+menu leads to), `Icon` (lucide-react), and `children` (its other sections). The
+first page is not listed in `children`: there is no "Dashboard" row.
 
 **`shared/constants.js`** (backend app IDs):
 ```js
@@ -231,24 +229,29 @@ To add a new sub-app:
 
 ## Navigation & Shell Architecture
 
-### Sidebar (Conditional)
+### Side menu (`SideMenu` in `AppShell.jsx`)
 
-The sidebar in `AppShell.jsx` renders differently based on how many apps the
-user can access:
+The menu goes with the page. Its level comes from the address, so the two can't
+differ:
 
-- **Single app** → **Accordion sidebar**: the one app is a parent row with a
-  `ChevronDown` that expands/collapses inline to show its section children.
-- **Multiple apps** → **Drill-down sidebar**: clicking a parent navigates
-  *into* that level (replacing the list with children), with a Back button to
-  return. Stack-based navigation with slide animations.
+- **Inside an app**: "All apps", then the app's name (a link to its first page)
+  and its sections. The row of the page you are on is lit.
+- **Anywhere else**: the list of apps. A row is a link: one click opens the app's
+  first page and, with it, its sections.
+- **"All apps"** shows that list without leaving the page (the app you are in is
+  lit, and leads back to its sections). It must stay harmless: the Forms and
+  Email builders don't ask before work is lost.
+- **Someone with one app** always has its sections, and no "All apps".
+- **Small windows**: the menu opens over the page. An app's row keeps it open (now
+  with the sections), any other row shuts it. Shut, nothing in it can be reached.
 
-Both variants share the `APPS` registry's `children` arrays for their nav items.
+Tests: `e2e/side-menu.spec.mjs`.
 
 ### Sub-App Shells
 
 Each sub-app has a `<App>Shell.jsx` that is a **pass-through wrapper** rendering
-`<Outlet />`. Section navigation lives in the sidebar (as drill-down/accordion
-children), not in the TopBar. Shells may optionally register TopBar actions via
+`<Outlet />`. Section navigation lives in the side menu (an app's `children`),
+not in the TopBar. Shells may optionally register TopBar actions via
 `useTopBar().registerActions` (e.g. WebShell's "View site" link).
 
 ### TopBar
@@ -559,7 +562,7 @@ Work through these in order. Complete each phase before moving to the next.
 | **2** | Database | `prisma/schema.prisma` (core tables + soft delete patterns), `prisma db push`, seed script |
 | **3** | Auth & Security | Register, login, logout, JWT & CSRF middlewares, refresh token |
 | **4** | User Management | User CRUD, role assignment, app permission toggles (`/admin/users`) |
-| **5** | App Shell | React Router v6, lazy-loaded routes, conditional sidebar (drill-down/accordion) from `APPS` registry, welcome page, global search, permission guards |
+| **5** | App Shell | React Router v6, lazy-loaded routes, side menu from the `APPS` registry, welcome page, global search, permission guards |
 | **6** | App 1 — CMS | Block editor UI, public homepage render, image upload |
 | **7** | App 2 — Forms | Drag-and-drop builder, submission inbox, CSV export |
 | **8** | App 3 — Email | Template builder, mailing lists, campaign scheduler, send logs |

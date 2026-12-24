@@ -162,7 +162,7 @@ function UserMenu({ user, onLogout }) {
 }
 
 // ── TopBar ───────────────────────────────────────────────────────────────
-export default function TopBar({ onMenuClick }) {
+export default function TopBar({ onMenuClick, menuOpen }) {
   const { actions, title } = useTopBar();
   const { user } = useAuthStore();
 
@@ -175,6 +175,7 @@ export default function TopBar({ onMenuClick }) {
           onClick={onMenuClick}
           className="lg:hidden flex items-center justify-center w-10 h-10 rounded-base text-text-base hover:bg-surface-raised transition-colors flex-shrink-0"
           aria-label="Open navigation menu"
+          aria-expanded={menuOpen}
         >
           <Menu className="w-5 h-5" />
         </button>

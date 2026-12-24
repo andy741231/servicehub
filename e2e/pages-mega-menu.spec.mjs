@@ -399,7 +399,7 @@ test('Pages screen: a save error is in view, in plain words, at the field to fix
 
 test('Pages screen: the window shows the menu as it will be, on a computer and on a phone', async ({ context, page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  // A header as Header & Footer saves it, with its own copy of the menu for phones.
+  // A header as its editor saves it, with its own copy of the menu for phones.
   const nav = (id) => ({ id, type: 'nav', order: 0, content: { logo: { text: 'Fixture Church' }, ctas: [] }, fluid: { colStart: 1, colEnd: 25, rowStart: 1, rowEnd: 2, zIndex: 0 } });
   const home = { slug: 'home', title: 'Fixture Church', siteStyle: null, sections: [], nav: [], navSettings: { openOn: 'click', panelWidth: 'container', showViewAll: false },
     header: { fluid: true, styles: { backgroundColor: 'rgb(1, 2, 3)', textColor: '#ffffff' }, sections: [{ id: 'h', columns: 1, paddingTop: 0, paddingBottom: 0, fluidConfig: { gridColumns: 24, rowHeight: 82, gap: { horizontal: 8, vertical: 8 }, minHeight: 0 }, blocks: [nav('n')] }] } };
@@ -825,7 +825,7 @@ test('Pages screen: a long list can be searched, narrowed down and folded', asyn
   // A match keeps the items it sits under; nothing can be dragged meanwhile.
   await find.fill('plan');
   await expect(rows).toHaveCount(3);
-  await expect(page.getByText('1 of 18 items')).toBeVisible();
+  await expect(page.getByText('1 of 19 items')).toBeVisible(); // the header and footer count as one
   await expect(row('grand')).toContainText('/plan');
   await expect(page.getByRole('button', { name: /^Move/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Not in your menu' })).toHaveCount(0);
@@ -1126,7 +1126,7 @@ test('public menu: a crowded bar tightens, then collapses; sparse menus are shor
   await expect(bar).toBeVisible(); // and back
 });
 
-test('header editor outlines the menu item that was clicked and keeps its colours clear of the panel', async ({ context, page }) => {
+test('header editor opens the dropdown that was clicked and keeps the menu’s colours clear of it', async ({ context, page }) => {
   const nav = [
     { id: 'about', label: 'About', href: '/about', display: 'flyout', children: [{ id: 'team', label: 'Team', href: '/team' }] },
     { id: 'explore', label: 'Explore', href: '/explore', display: 'flyout', children: [{ id: 'visit', label: 'Visit', href: '/visit' }] },
@@ -1134,14 +1134,15 @@ test('header editor outlines the menu item that was clicked and keeps its colour
   await page.route('**/api/web/**', (route) => (route.request().method() === 'GET' ? route.continue() : route.abort()));
   await page.route('**/api/web/admin/home', (route) => route.fulfill({ json: { slug: 'home', nav, header: { logo: { text: 'E2E' }, navigation: [], styles: {} }, footer: { sections: [], styles: {} }, headerFooterLive: true } }));
   await authenticate(context);
-  await page.goto('/hub-admin/web/header-footer');
-  const frame = page.frameLocator('iframe[title="Header preview"]');
-  await frame.getByRole('button', { name: /Explore/ }).click();
-  await expect(frame.locator('.hfe-sel')).toHaveCount(1);
-  await expect(frame.locator('.hfe-sel')).toContainText('Explore');
-  const popover = page.getByRole('dialog', { name: 'Dropdown settings' });
+  await page.goto('/hub-admin/web/pages/header-footer');
+  const header = page.frameLocator('iframe[title="Page canvas"]').locator('[data-part="header"]');
+  await header.locator('.hf-nav').getByText('Explore').locator('visible=true').first().click();
+  const panel = header.locator('[data-menu-open] .hf-dd-panel');
+  await expect(panel).toHaveCount(1);
+  await expect(panel).toContainText('Visit');
+  const popover = page.getByRole('dialog', { name: 'Menu settings' });
   await expect(popover).toBeVisible();
-  const [a, b] = [await popover.boundingBox(), await frame.locator('[data-menu-open] .hf-dd-panel').boundingBox()];
+  const [a, b] = [await popover.boundingBox(), await panel.boundingBox()];
   expect(a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height).toBe(true);
 });
 

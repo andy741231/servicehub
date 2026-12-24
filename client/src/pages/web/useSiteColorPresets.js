@@ -1,6 +1,6 @@
 /**
  * Site color presets (theme colors + palette) for admin screens outside the
- * editor (Header & Footer, Templates). Loads GET /web/styles once per
+ * editor (Templates). Loads GET /web/styles once per
  * page load and shares it between every picker on the screen.
  */
 import { useEffect, useState } from 'react';

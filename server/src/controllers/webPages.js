@@ -1,7 +1,7 @@
 import prisma from '../db/client.js';
 import { analyzeNavConfig, isSafeMenuHref } from 'shared/webNav.js';
 import { forwardAddress } from './webForwards.js';
-import { hasUnpublishedChanges } from './web.js';
+import { hasUnpublishedChanges, headerFooterIsLive } from './webPageContent.js';
 import { startSection } from './webPageStart.js';
 
 const parseJsonField = (v) => (v == null ? null : typeof v === 'string' ? JSON.parse(v) : v);
@@ -69,23 +69,26 @@ const addressTaken = (page) => `The address /${page.slug} is already used by “
 const isAddressClash = (e) => e?.code === 'P2002';
 const ADDRESS_CLASH = 'That address is already used by another page. Choose a different one.';
 
-// Ids of the live pages whose latest edits visitors can't see yet. Only an extra
-// for the list, so a page it can't read never takes the list down.
-async function pagesWithChanges() {
+// What visitors can't see yet: the latest edits of which live pages (their ids),
+// and of the site's header and footer, which are kept with the home page. Only an
+// extra for the list, so a page it can't read never takes the list down.
+async function notLiveYet() {
   try {
     const live = await prisma.webPage.findMany({
       where: { isPublished: true, publishedSnapshot: { not: null } },
       include: { sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } } } },
     });
-    return new Set(live.filter(hasUnpublishedChanges).map((page) => page.id));
+    const home = live.find((page) => page.slug === 'home');
+    return { ids: new Set(live.filter(hasUnpublishedChanges).map((page) => page.id)), headerFooterLive: !home || headerFooterIsLive(home) };
   } catch (e) {
     console.error('listPages changes error:', e);
-    return new Set();
+    return { ids: new Set(), headerFooterLive: true };
   }
 }
 
 // GET /api/web/pages — list all pages (top-level first, then children).
-// ?changes=1 adds hasUnpublishedChanges, which has to read every live page.
+// ?changes=1 adds hasUnpublishedChanges, and headerFooterLive to the home page.
+// It has to read every live page for that.
 export const listPages = async (req, res) => {
   try {
     const pages = await prisma.webPage.findMany({
@@ -96,11 +99,12 @@ export const listPages = async (req, res) => {
         order: true, isReserved: true, hideFromNav: true, navConfig: true,
       },
     });
-    const changed = req.query?.changes ? await pagesWithChanges() : null;
+    const waiting = req.query?.changes ? await notLiveYet() : null;
     res.json(pages.map((page) => ({
       ...page,
       navConfig: parseJsonField(page.navConfig),
-      ...(changed ? { hasUnpublishedChanges: changed.has(page.id) } : {}),
+      ...(waiting ? { hasUnpublishedChanges: waiting.ids.has(page.id) } : {}),
+      ...(waiting && page.slug === 'home' ? { headerFooterLive: waiting.headerFooterLive } : {}),
     })));
   } catch (e) {
     console.error('listPages error:', e);

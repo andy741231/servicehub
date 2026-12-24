@@ -3,9 +3,14 @@
  *
  *  a block   → Content (what it links to or shows; left out when everything is
  *              edited on the page) · Design · Position
- *  a section → Design (width · height · spacing · grid) · Background (colour /
- *              image / video) · Colors (theme)
+ *  a section → width · height · bottom edge · columns · spacing. Not its
+ *              background: that has its own button on the section
+ *              (BackgroundPopover).
  *  nothing   → the Page (title; the address is changed on the Pages screen)
+ *
+ * With the header and footer of the site (no `page`) it is for the footer: its
+ * blocks, and its own width, columns and spacing. The header has everything on
+ * the page (HeaderOnPage).
  *
  * Text, images and button labels are still edited directly on the canvas;
  * this panel holds everything that has no on-canvas affordance.
@@ -13,18 +18,18 @@
  * Number/text/color fields keep local state and commit on blur/Enter, so a
  * value typed as "120" is one undo step (and one autosave), not three.
  */
-import { useEffect, useLayoutEffect, useMemo, useState, Fragment } from 'react';
-import { siteColorPresets, resolveSiteTokens, SECTION_THEMES, siteThemeStyle } from '../../../site/siteTheme';
+import { useLayoutEffect, useMemo, useState, Fragment } from 'react';
+import { siteColorPresets, resolveSiteTokens } from '../../../site/siteTheme';
 import { sectionWidth, CUSTOM_WIDTH_RANGE, sectionHeight, sectionHeightPatch, SECTION_HEIGHTS, SECTION_HEIGHT_RANGE } from '../../../site/SiteSections';
-import { AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, X, ChevronRight, EyeOff, FileText, Image as ImageIcon, Move, Palette, PencilLine, Rows3, Ruler } from 'lucide-react';
+import { AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, X, ChevronRight, EyeOff, FileText, Move, Palette, PencilLine, Rows3 } from 'lucide-react';
+import HeaderFooterIcon from '../HeaderFooterIcon';
 import { BlockSettingsFields } from './BlockSettingsPanel';
-import ImageField from './ImageField';
 import BlockDesign from './BlockDesign';
 import { BlockGlyph } from './blockGlyphs';
-import { ColumnPosition, FreePosition } from './BlockPosition';
+import BlockPosition from './BlockPosition';
 import { blockTabs, openingTab } from './blockPanelRules';
-import { SiteLookContext, ChoiceField, CommitInput, ColorField, Segmented, SliderField, Group, labelCls, useSectionLook } from './inspectorControls';
-import { blockTypeLabel, isTextEntryTarget, wantsFullSection, fullBleedPatch, missingMedia, sectionLabel } from './editorUtils';
+import { SiteLookContext, ChoiceField, CommitInput, Segmented, SliderField, StylesLink, Group, labelCls } from './inspectorControls';
+import { blockTypeLabel, isTextEntryTarget, wantsFullSection, fullBleedPatch, sectionLabel } from './editorUtils';
 import { COLUMN_OPTIONS, sectionColumns, applyColumns } from './fluid/columnLayout';
 
 // The tab used last, for the next block you pick (see openingTab).
@@ -51,15 +56,6 @@ function Tabs({ label, tabs, value, onChange }) {
     </div>
   );
 }
-
-// Darkening over a background photo or video, as a percentage. Older pages store
-// none/light/medium/dark, which read as the same darkness
-// (SiteSections.SECTION_OVERLAYS: 0/25/45/65).
-const OVERLAY_ENUM = { none: 0, light: 25, medium: 45, dark: 65 };
-const overlayPercent = (v) => (typeof v === 'number' ? v : (OVERLAY_ENUM[v] ?? 0));
-const OverlayField = ({ value, onCommit }) => (
-  <SliderField label="How dark" value={value} min={0} max={80} step={5} unit="%" resettable={false} onCommit={(v) => onCommit(v ?? 0)} />
-);
 
 // ── Section ────────────────────────────────────────────────────────────────
 /**
@@ -88,7 +84,7 @@ function SectionWidthField({ cfg, standardWidth, onChange }) {
         />
       )}
       {mode === 'standard' && (
-        <p className="text-xs text-subtle">As wide as the rest of the site: {standardWidth} px, set in <a className="text-primary hover:underline" href="/hub-admin/web/styles" target="_blank" rel="noreferrer">Styles</a>.</p>
+        <p className="text-xs text-subtle">As wide as the rest of the site: {standardWidth} px, set in <StylesLink />.</p>
       )}
     </div>
   );
@@ -173,109 +169,16 @@ function SectionHeightField({ cfg, isMobile, measure, onChange }) {
   );
 }
 
-/**
- * Section colour theme (Squarespace comparison P2-7): tiles showing "Aa" in
- * each theme's own colours, computed from the site's tokens.
- */
-function ThemePicker({ value, tokens, onChange, overridden, onClearOverride }) {
-  const st = useMemo(() => siteThemeStyle(tokens), [tokens]);
-  const tile = (id, name, bg, text, accent) => {
-    const on = (value || '') === id;
-    return (
-      <button
-        key={id || 'default'}
-        type="button"
-        role="radio"
-        aria-checked={on}
-        aria-label={`${name} theme`}
-        onClick={() => onChange(id || undefined)}
-        className={`flex flex-col items-stretch rounded-[10px] border text-left overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${on ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-border-strong'}`}
-      >
-        <span className="h-10 flex items-center justify-between px-2" style={{ background: `hsl(${bg})`, color: `hsl(${text})` }}>
-          <span className="text-[15px] font-bold leading-none">Aa</span>
-          <span className="w-3 h-3 rounded-full" style={{ background: `hsl(${accent})` }} aria-hidden="true" />
-        </span>
-        <span className="px-2 py-1 text-[11px] font-medium text-text-base bg-surface">{name}</span>
-      </button>
-    );
-  };
-  return (
-    <div>
-      <div className={`${labelCls} mb-1.5`}>Color theme</div>
-      <div role="radiogroup" aria-label="Color theme" className="grid grid-cols-3 gap-1.5">
-        {tile('', 'Default', st['--background'], st['--text-base'], st['--primary'])}
-        {SECTION_THEMES.map((t) => tile(t.id, t.name, st[`--th-${t.id}-background`], st[`--th-${t.id}-text-base`], st[`--th-${t.id}-primary`]))}
-      </div>
-      {overridden && (
-        <p className="mt-1.5 text-[11px] text-subtle">
-          This section's own background colour covers the theme's.{' '}
-          <button type="button" onClick={onClearOverride} className="font-semibold text-primary hover:underline">Use the theme's</button>
-        </p>
-      )}
-    </div>
-  );
-}
-
-// Section settings in three tabs, as Squarespace's Edit Section: Design
-// (size, spacing, grid), Background (colour / image / video) and Colors (the
-// section's colour theme).
-const SECTION_TABS = [['design', 'Design', Ruler], ['background', 'Background', ImageIcon], ['colors', 'Colors', Palette]];
-
-function SectionSettings({ section, onUpdate, standardWidth, tokens, isMobile = false, measure }) {
+function SectionSettings({ section, onUpdate, standardWidth, isMobile = false, measure }) {
   const cfg = section.fluidConfig || {};
-  const setCfg = (patch) => onUpdate({ fluidConfig: { ...cfg, ...patch } });
-  const initialTab = cfg.backgroundVideo ? 'video' : cfg.backgroundImage ? 'image' : missingMedia(section) || 'color';
-  const [bgTab, setBgTab] = useState(initialTab);
-  const [tab, setTab] = useState('design');
-  useEffect(() => { setBgTab(initialTab); setTab('design'); }, [section.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const overlay = overlayPercent(cfg.backgroundOverlay);
-  const look = useSectionLook(() => measure?.()?.el, `${section.id}|${section.backgroundColor}|${cfg.theme}|${tab}`);
+  const setCfg = (patch) => onUpdate((now) => ({ fluidConfig: { ...now.fluidConfig, ...patch } }));
   return (
-    <>
-      <Tabs label="Section settings" tabs={SECTION_TABS} value={tab} onChange={setTab} />
-      <div className="web-editor-panel-body p-4" role="tabpanel" aria-label={SECTION_TABS.find(([id]) => id === tab)[1]}>
+    <div className="web-editor-panel-body p-4">
       {cfg.hidden && <p className="mb-4 flex items-center gap-1.5 text-xs font-medium text-warning"><EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> Hidden on the site</p>}
-      {tab === 'colors' && (
-        <div className="space-y-3">
-          {tokens && (
-            <ThemePicker
-              value={cfg.theme}
-              tokens={tokens}
-              onChange={(theme) => setCfg({ theme })}
-              overridden={!!cfg.theme && !!section.backgroundColor}
-              onClearOverride={() => onUpdate({ backgroundColor: null })}
-            />
-          )}
-          <p className="text-xs text-subtle">For this section’s background, text and buttons.</p>
-        </div>
-      )}
-
-      {tab === 'background' && (
-      <div className="space-y-3">
-        <Segmented label="Background" value={bgTab} options={[['color', 'Color'], ['image', 'Image'], ['video', 'Video']]} onChange={setBgTab} />
-        {bgTab === 'color' && (
-          <ColorField label="Color" value={section.backgroundColor || undefined} inherited={look.background} behind={look.behind} onCommit={(v) => onUpdate({ backgroundColor: v || null })} />
-        )}
-        {bgTab === 'image' && (
-          <>
-            <ImageField label="Image" value={cfg.backgroundImage} shade={overlay} onChange={(v) => setCfg({ backgroundImage: v })} />
-            {cfg.backgroundImage && <OverlayField value={overlay} onCommit={(v) => setCfg({ backgroundOverlay: v })} />}
-          </>
-        )}
-        {bgTab === 'video' && (
-          <>
-            <ImageField kind="video" label="Video" value={cfg.backgroundVideo} onChange={(v) => setCfg({ backgroundVideo: v })} />
-            {cfg.backgroundVideo && <OverlayField value={overlay} onCommit={(v) => setCfg({ backgroundOverlay: v })} />}
-            <p className="text-xs text-subtle">Plays without sound, over and over. While it loads, and for people who switched movement off, the photo from Image shows.</p>
-          </>
-        )}
-      </div>
-      )}
-
-      {tab === 'design' && (
-      <>
       <div className="pb-4 space-y-3">
         <SectionWidthField cfg={cfg} standardWidth={standardWidth} onChange={setCfg} />
+        {/* The footer is as high as what is in it, and ends the page. */}
+        {!section.part && <>
         <SectionHeightField cfg={cfg} isMobile={isMobile} measure={measure} onChange={setCfg} />
         {/* Where the content sits in a section taller than it — so only then
             (Squarespace: under Fill Screen). */}
@@ -295,6 +198,7 @@ function SectionSettings({ section, onUpdate, standardWidth, tokens, isMobile = 
           onChange={(v) => setCfg({ divider: v || undefined })}
         />
         {cfg.divider && <SliderField label="Edge height" value={cfg.dividerHeight ?? 60} min={16} max={240} step={4} resettable={false} onCommit={(v) => setCfg({ dividerHeight: v ?? 60 })} />}
+        </>}
         {(() => {
           // A Parallax hero / Slideshow alone in a section that still has a
           // width cap or padding (e.g. made before Full width existed): offer
@@ -334,7 +238,7 @@ function SectionSettings({ section, onUpdate, standardWidth, tokens, isMobile = 
         <SpaceAround section={section} onUpdate={onUpdate} />
       </Group>
 
-      <Group title="Advanced" defaultOpen={false}>
+      {!section.part && <Group title="Advanced" defaultOpen={false}>
         <p className="text-xs text-subtle">The grid blocks snap to, in px.</p>
         <div className="grid grid-cols-3 gap-3">
           <label className={labelCls}>Row height
@@ -347,11 +251,8 @@ function SectionSettings({ section, onUpdate, standardWidth, tokens, isMobile = 
             <CommitInput type="number" min={0} max={120} value={cfg.gap?.vertical ?? 8} onCommit={(v) => setCfg({ gap: { ...cfg.gap, vertical: v ?? 8 } })} />
           </label>
         </div>
-      </Group>
-      </>
-      )}
-      </div>
-    </>
+      </Group>}
+    </div>
   );
 }
 
@@ -361,7 +262,6 @@ function SectionSettings({ section, onUpdate, standardWidth, tokens, isMobile = 
 // addresses of the other pages. (No SEO description: WebPage has no column for
 // it yet — adding one needs a database migration.)
 function PageSettings({ page, onUpdatePageMeta, demo = false }) {
-  if (!page) return null;
   return (
     <div className="space-y-4">
       <label className={labelCls}>Page title
@@ -421,13 +321,15 @@ export default function EditorInspector({
   selection, // { kind: 'block', sIdx, bIdx, block, placement, columns, mobileAuto } | { kind: 'section', sIdx, section }
   isMobile,
   onUpdateBlockContent,
-  onUpdateBlock,
+  onPlaceBlock, // (sIdx, bIdx, placement)
+  onUpdateStyle,
   onUpdateSection,
   onClose,
-  page, // { id, title, slug }
+  page, // { id, title, slug }; null: the header and footer
   onUpdatePageMeta,
   onPlaceInColumns,
-  onLayerBlock, // (sIdx, bIdx, 'forward' | 'backward')
+  onPreviewPlace, // (sIdx, placement | null): shown on the page while it is being chosen
+  onLayerBlock, // (sIdx, bIdx, 'front' | 'back')
   siteTokens, // the site theme (tokens) — its colors are offered as presets
   onSelectSection, // (sIdx) — one level up
   onSelectPage, // () — all the way up: clear the selection (the Page)
@@ -438,6 +340,7 @@ export default function EditorInspector({
   const presets = useMemo(() => siteColorPresets(siteTokens), [siteTokens]);
   const lookContext = useMemo(() => ({ presets, tokens: siteTokens }), [presets, siteTokens]);
   const blockId = selection?.kind === 'block' ? selection.block.id : null;
+  const blockRef = blockId ?? selection?.bIdx; // finds the block wherever it is by then
   // Chosen when the selection changes and kept from then on: filling in a
   // block's picture mustn't switch tabs under the pointer.
   const [kept, setOpened] = useState({ id: null, tab: null });
@@ -452,17 +355,24 @@ export default function EditorInspector({
   if (!selection) {
     return (
       <aside className="web-editor-panel web-editor-settings" aria-label="Inspector">
-        <PanelHead icon={<FileText className="h-[18px] w-[18px]" />} name="Page" onClose={onClose} />
-        <div className="web-editor-panel-body space-y-5 p-4">
-          <PageSettings page={page} onUpdatePageMeta={onUpdatePageMeta} demo={demo} />
-          <p className="border-t border-border pt-4 text-xs text-subtle">Select a block or a section on the page to see its settings here.</p>
-        </div>
+        <PanelHead icon={page ? <FileText className="h-[18px] w-[18px]" /> : <HeaderFooterIcon className="h-[18px] w-[18px]" />} name={page ? 'Page' : 'Header & footer'} onClose={onClose} />
+        {page ? (
+          <div className="web-editor-panel-body space-y-5 p-4">
+            <PageSettings page={page} onUpdatePageMeta={onUpdatePageMeta} demo={demo} />
+            <p className="border-t border-border pt-4 text-xs text-subtle">Select a block or a section on the page to see its settings here.</p>
+          </div>
+        ) : (
+          <div className="web-editor-panel-body space-y-2 p-4 text-[13px] leading-relaxed text-muted">
+            <p>Select a block in the footer to see its settings here.</p>
+            <p>The logo, the menu and the buttons in the header are changed right there: click one.</p>
+          </div>
+        )}
       </aside>
     );
   }
 
   const secLabel = sectionLabel(selection.section, selection.sIdx);
-  const pageStep = { label: 'Page', onSelect: () => onSelectPage?.() };
+  const above = page ? [{ label: 'Page', onSelect: () => onSelectPage?.() }] : [];
 
   return (
     <SiteLookContext.Provider value={lookContext}>
@@ -478,7 +388,7 @@ export default function EditorInspector({
         <PanelHead
           icon={<BlockGlyph type={selection.block.type} className="h-5 w-5" />}
           colour="--editor-block"
-          parents={[pageStep, { label: secLabel, onSelect: () => onSelectSection?.(selection.sIdx) }]}
+          parents={[...above, { label: secLabel, onSelect: () => onSelectSection?.(selection.sIdx) }]}
           name={blockTypeLabel(selection.block.type)}
           onClose={onClose}
         />
@@ -486,7 +396,7 @@ export default function EditorInspector({
         <PanelHead
           icon={<Rows3 className="h-[18px] w-[18px]" />}
           colour="--editor-section"
-          parents={[pageStep]}
+          parents={above}
           name={secLabel}
           onRename={onRenameSection && (() => onRenameSection(selection.sIdx))}
           onClose={onClose}
@@ -503,38 +413,31 @@ export default function EditorInspector({
                 key={blockId}
                 tab="content"
                 block={selection.block}
-                onUpdateContent={(u) => onUpdateBlockContent(selection.sIdx, selection.bIdx, u)}
+                onUpdateContent={(u) => onUpdateBlockContent(selection.sIdx, blockRef, u)}
               />
             )}
             {tab === 'design' && (
               <BlockDesign
                 key={blockId}
                 block={selection.block}
-                onUpdateContent={(u) => onUpdateBlockContent(selection.sIdx, selection.bIdx, u)}
-                onStyle={(patch) => {
-                  const next = { ...(selection.block.style || {}), ...patch };
-                  Object.keys(next).forEach((k) => (next[k] === undefined || next[k] === '') && delete next[k]);
-                  onUpdateBlock(selection.sIdx, selection.bIdx, { style: next });
-                }}
+                onUpdateContent={(u) => onUpdateBlockContent(selection.sIdx, blockRef, u)}
+                onStyle={(patch) => onUpdateStyle(selection.sIdx, blockRef, patch)}
               />
             )}
-            {tab === 'layout' && !isMobile && sectionColumns(selection.section) && (
-              <ColumnPosition section={selection.section} bIdx={selection.bIdx} onPlace={(change) => onPlaceInColumns?.(selection.sIdx, selection.bIdx, change)} />
-            )}
-            {tab === 'layout' && (isMobile || !sectionColumns(selection.section)) && (
-              <FreePosition
+            {tab === 'layout' && (
+              <BlockPosition
+                section={selection.section}
                 block={selection.block}
-                blocks={selection.section.blocks || []}
                 bIdx={selection.bIdx}
-                onLayer={(action) => onLayerBlock?.(selection.sIdx, selection.bIdx, action)}
                 placement={selection.placement}
                 columns={selection.columns}
                 mobileAuto={selection.mobileAuto}
                 isMobile={isMobile}
-                onPlace={(patch) => {
-                  const key = isMobile ? 'fluidMobile' : 'fluid';
-                  onUpdateBlock(selection.sIdx, selection.bIdx, { [key]: { ...selection.placement, ...patch } });
-                }}
+                onPlace={(patch) => onPlaceBlock(selection.sIdx, selection.bIdx, { ...selection.placement, ...patch })}
+                onPlaceInColumns={(change) => onPlaceInColumns?.(selection.sIdx, selection.bIdx, change)}
+                onLayer={(action) => onLayerBlock?.(selection.sIdx, selection.bIdx, action)}
+                onPreview={(placement) => onPreviewPlace?.(selection.sIdx, placement)}
+                onSelectSection={() => onSelectSection?.(selection.sIdx)}
               />
             )}
           </div>
@@ -542,9 +445,8 @@ export default function EditorInspector({
       ) : (
         <SectionSettings
           section={selection.section}
-          onUpdate={(u) => onUpdateSection(selection.sIdx, u)}
+          onUpdate={(u) => onUpdateSection(selection.section.id ?? selection.sIdx, u)}
           standardWidth={resolveSiteTokens({ tokens: siteTokens }).layout.standardWidth}
-          tokens={resolveSiteTokens({ tokens: siteTokens })}
           isMobile={isMobile}
           measure={() => measureSection?.(selection.sIdx)}
         />

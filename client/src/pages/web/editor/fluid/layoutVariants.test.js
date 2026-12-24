@@ -30,7 +30,10 @@ describe('View Layouts (Squarespace comparison P3-18)', () => {
   it('reads blocks top-to-bottom, then left-to-right', () => {
     expect(readingOrder([b(13, 25, 1, 2), b(1, 13, 1, 2), b(1, 25, 2, 3)])).toEqual([1, 0, 2]);
   });
-  it('one block: only the full-width and centred options', () => {
+  it('two blocks: none twice ("Feature on top" would be "Stacked")', () => {
+    expect(generateLayouts([b(1, 12, 1, 6), b(13, 25, 1, 5)]).map((l) => l.id)).toEqual(['stack', 'centered', 'two', 'feature-left']);
+  });
+  it('one block: only the full-width and centered options', () => {
     expect(generateLayouts([b(1, 9, 1, 3)]).map((l) => l.id)).toEqual(['stack', 'centered']);
   });
 });

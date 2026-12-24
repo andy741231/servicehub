@@ -14,8 +14,9 @@ export const CONTROL_KEYS = {
   background: ['backgroundColor'],
   textColor: ['color'],
   align: ['textAlign'],
-  title: ['titleFontSize', 'titleFontWeight', 'titleTextAlign'],
-  heading: ['headingFontSize', 'headingFontWeight', 'headingFont'],
+  title: ['titleFontSize', 'titleFontWeight', 'titleTextAlign', 'subtitleFontSize'],
+  sizes: ['headingFontSize', 'textFontSize'],
+  heading: ['headingFontWeight', 'headingFont'],
   button: ['buttonBg', 'buttonColor', 'buttonBorderColor', 'buttonBorderWidth', 'buttonRadius', 'buttonShadow'],
   opacity: ['opacity'],
   effects: ['borderRadius', 'borderWidth', 'borderStyle', 'borderColor', 'shadow', 'opacity'],
@@ -23,33 +24,38 @@ export const CONTROL_KEYS = {
   animation: ['appear', 'hover'],
 };
 
-const HEADING = new Set(['intro', 'features', 'highlights', 'gallery', 'testimonials', 'contact', 'video', 'events', 'split-banner', 'text', 'feature-cards', 'parallax-hero']);
+const HEADING = new Set(['intro', 'features', 'highlights', 'gallery', 'testimonials', 'contact', 'video', 'events', 'split-banner', 'accordion', 'newsletter']);
 // Blocks whose text follows the block's alignment (the others have their own).
-const ALIGNED = new Set(['text', 'quote', 'intro', 'features', 'highlights', 'gallery', 'testimonials', 'events', 'contact', 'video', 'split-banner', 'trust-bar', 'accordion', 'newsletter']);
+const ALIGNED = new Set(['text', 'quote', 'intro', 'features', 'highlights', 'gallery', 'testimonials', 'events', 'contact', 'video', 'split-banner', 'trust-bar', 'accordion', 'newsletter', 'link-list', 'footer-text']);
 // The thing you see is smaller than the block: these settings style the area
 // around it, so the panel says so.
 export const AREA_BLOCKS = new Set(['button', 'map', 'social', 'divider', 'shape', 'audio', 'search', 'embed', 'embed-url']);
 
+// `sizes`: how big the heading and the text are, for those the block has.
 const LAYOUTS = {
-  text: { top: ['align', 'textColor', 'background'], more: ['heading', 'effects', 'spacing', 'animation'] },
+  text: { top: ['sizes', 'align', 'textColor', 'background'], more: ['heading', 'effects', 'spacing', 'animation'] },
   hero: { top: ['title', 'textColor', 'background'], more: ['effects', 'spacing', 'animation'] },
   button: { top: ['button', 'opacity'], more: ['animation', 'area'] },
-  image: { top: ['effects'], more: ['background', 'animation'] },
+  // Only beside a photo that shows whole is there any background.
+  image: (c) => ({ top: ['effects'], more: [...(c?.fit === 'contain' ? ['background'] : []), 'animation'] }),
   spacer: { top: ['background'], more: [] },
   shape: { top: ['opacity'], more: ['animation', 'area'] },
   divider: { top: [], more: ['spacing', 'animation', 'area'] },
-  carousel: { top: [], more: ['effects', 'spacing', 'animation'] },
-  'parallax-hero': { top: ['textColor'], more: ['heading', 'effects', 'animation'] },
-  // The words have colours of their own there (Card colors, Table colors).
-  'feature-cards': { top: ['background'], more: ['heading', 'effects', 'spacing', 'animation'] },
-  table: { top: ['background'], more: ['effects', 'spacing', 'animation'] },
+  carousel: { top: ['sizes', 'textColor'], more: ['heading', 'effects', 'spacing', 'animation'] },
+  // Its title and subtitle have a color each, and so do the links and buttons of a menu.
+  logo: { top: [], more: ['background', 'effects', 'spacing', 'animation'] },
+  nav: { top: ['background'], more: ['effects', 'spacing', 'animation'] },
+  'parallax-hero': { top: ['sizes', 'textColor'], more: ['heading', 'effects', 'animation'] },
+  // They have colors of their own (Card colors, Table colors); a table covers its background.
+  'feature-cards': { top: ['sizes', 'background'], more: ['heading', 'effects', 'spacing', 'animation'] },
+  table: { top: ['sizes'], more: ['effects', 'spacing', 'animation'] },
 };
 
-function layoutFor(type) {
-  if (LAYOUTS[type]) return LAYOUTS[type];
-  if (AREA_BLOCKS.has(type)) return { top: ['opacity'], more: ['animation', 'area'] };
+function layoutFor({ type, content } = {}) {
+  if (LAYOUTS[type]) return typeof LAYOUTS[type] === 'function' ? LAYOUTS[type](content) : LAYOUTS[type];
+  if (AREA_BLOCKS.has(type)) return { top: [...(type === 'audio' ? ['sizes'] : []), 'opacity'], more: ['animation', 'area'] };
   return {
-    top: ['background', 'textColor', ...(ALIGNED.has(type) ? ['align'] : [])],
+    top: ['sizes', 'background', 'textColor', ...(ALIGNED.has(type) ? ['align'] : [])],
     more: [...(HEADING.has(type) ? ['heading'] : []), 'effects', 'spacing', 'animation'],
   };
 }
@@ -60,10 +66,10 @@ const hasValue = (style, control) => (CONTROL_KEYS[control] || []).some((k) => s
 
 /** { top: [control], more: [control] } for a block, including anything already set. */
 export function designLayout(block) {
-  const { top, more } = layoutFor(block?.type);
+  const { top, more } = layoutFor(block);
   const shown = new Set([...top, ...more]);
   if (shown.has('area')) AREA_PARTS.forEach((p) => shown.add(p));
-  const stranded = ['background', 'textColor', 'align', 'title', 'heading', 'effects', 'spacing', 'animation']
+  const stranded = ['background', 'textColor', 'align', 'title', 'sizes', 'heading', 'effects', 'spacing', 'animation']
     .filter((c) => !shown.has(c) && hasValue(block?.style, c)
       // Opacity alone is already covered by its own slider.
       && !(c === 'effects' && shown.has('opacity') && !['borderRadius', 'borderWidth', 'shadow'].some((k) => block.style[k] != null)));
@@ -90,23 +96,61 @@ export function openingTab(block, last) {
   return tabs.includes(last) ? last : tabs[0];
 }
 
-/** Across the section: placement patch for left / center / right / full width. */
-export function alignPlacement(p, columns, where) {
-  const w = Math.min(columns, p.colEnd - p.colStart);
+// ── Position ───────────────────────────────────────────────────────────────
+// `columns`: the grid's (24, or 6 on phones). `step`: how many of them a block
+// moves by: one, or a whole column in a section with columns.
+const within = (v, min, max) => Math.max(min, Math.min(max, v));
+
+/**
+ * Across the section: placement patch for left / center / right / full width.
+ * The block keeps its width, except that
+ *  - one as wide as the section becomes half as wide: there would be no side;
+ *  - one that can't stand exactly in the middle becomes a step wider (or
+ *    narrower, where wider would be the whole section).
+ */
+export function alignPlacement(p, columns, where, step = 1) {
   if (where === 'full') return { colStart: 1, colEnd: columns + 1 };
-  const start = where === 'left' ? 1 : where === 'right' ? columns + 1 - w : Math.floor((columns - w) / 2) + 1;
-  return { colStart: start, colEnd: start + w };
+  const most = columns / step;
+  let w = within(Math.round((p.colEnd - p.colStart) / step), 1, most);
+  if (w === most) w = Math.max(1, Math.floor(most / 2));
+  if (where === 'center' && (most - w) % 2) w = w + 1 < most ? w + 1 : Math.max(1, w - 1);
+  const before = where === 'left' ? 0 : where === 'right' ? most - w : Math.floor((most - w) / 2);
+  return { colStart: before * step + 1, colEnd: (before + w) * step + 1 };
 }
 /** Which of those the block sits at now, if any. */
 export function placementAlign(p, columns) {
-  if (p.colStart <= 1 && p.colEnd >= columns + 1) return 'full';
-  return ['left', 'center', 'right'].find((where) => alignPlacement(p, columns, where).colStart === p.colStart);
+  const before = p.colStart - 1;
+  const after = columns + 1 - p.colEnd;
+  if (before <= 0) return after <= 0 ? 'full' : 'left';
+  if (after <= 0) return 'right';
+  return before === after ? 'center' : undefined;
 }
 /** Set a width in columns, moving left only when it would run off the edge. */
 export function widthPlacement(p, columns, width) {
-  const w = Math.min(columns, Math.max(1, width));
-  const colStart = Math.max(1, Math.min(p.colStart, columns + 1 - w));
+  const w = within(width, 1, columns);
+  const colStart = within(p.colStart, 1, columns + 1 - w);
   return { colStart, colEnd: colStart + w };
+}
+/** Pulled sideways by `by` steps: the whole block ('place'), or one of its sides ('left', 'right'). */
+export function pulledPlacement(p, columns, part, by, step = 1) {
+  if (part === 'left') return { colStart: within(p.colStart + by * step, 1, p.colEnd - step), colEnd: p.colEnd };
+  if (part === 'right') return { colStart: p.colStart, colEnd: within(p.colEnd + by * step, p.colStart + step, columns + 1) };
+  const w = p.colEnd - p.colStart;
+  const colStart = within(p.colStart + by * step, 1, columns + 1 - w);
+  return { colStart, colEnd: colStart + w };
+}
+
+const sharesRows = (a, b) => a.rowStart < b.rowEnd && b.rowStart < a.rowEnd;
+const sharesColumns = (a, b) => a.colStart < b.colEnd && b.colStart < a.colEnd;
+/** The blocks next to block `i`, as their places in the list. */
+export const besideBlock = (placements, i) => placements.map((_, j) => j).filter((j) => j !== i && sharesRows(placements[j], placements[i]));
+/** Against the blocks it overlaps, block `i` is in 'front', at the 'back' or 'between' them; null when it overlaps none. */
+export function overlapOrder(placements, i) {
+  const over = besideBlock(placements, i).filter((j) => sharesColumns(placements[j], placements[i]));
+  if (!over.length) return null;
+  const order = layerOrder(placements.map((p) => p.zIndex ?? 0), i);
+  if (over.every((j) => order[i] > order[j])) return 'front';
+  return over.every((j) => order[i] < order[j]) ? 'back' : 'between';
 }
 
 /**

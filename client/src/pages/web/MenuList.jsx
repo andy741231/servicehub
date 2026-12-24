@@ -1,16 +1,20 @@
 /**
- * The list on the Pages screen: the menu as visitors get it, then what isn't in
- * it. A row goes to any place and level by dragging its grip, or with the arrow
- * keys on it. What is possible is worked out in menuPlaces.js.
+ * The list on the Pages screen: the header and footer, which are on every page,
+ * then the menu as visitors get it, then what isn't in it. An item goes to any
+ * place and level by dragging its grip, or with the arrow keys on it. What is
+ * possible is worked out in menuPlaces.js.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Ellipsis, Eye, EyeOff, File, GripVertical, House, Link2, ListPlus, Menu, Settings2, Trash2, Type } from 'lucide-react';
+import { ChevronDown, ChevronRight, Ellipsis, Eye, EyeOff, File, Files, GripVertical, House, Link2, ListPlus, Menu, Settings2, Trash2, Type } from 'lucide-react';
 import { menuIcon } from '../../site/menuIcons';
 import EditorMenu from './editor/EditorMenu.jsx';
+import { HEADER_FOOTER_PATH } from './editorRoute';
+import HeaderFooterIcon from './HeaderFooterIcon.jsx';
 import { linkProblem } from './menuLinks';
 import { landing, rowsBelow, step, whereIs } from './menuPlaces';
 import MenuStyleChoice, { MENU_STYLES } from './menuPictures.jsx';
+import { headerFooterEdited } from './pageList';
 import { addressOf, isMenuOnly, menuStyleNote, nameOf, notInMenuNote } from './pageQuestions';
 import { useMedia } from './useMedia';
 
@@ -97,6 +101,28 @@ function StyleButton({ page, pages, onStyle }) {
   );
 }
 
+const EditedChip = () => <span title="Visitors don’t see the latest edits yet. Open the editor and press Publish." className={`${CHIP} bg-warning-light text-warning-strong`}>Unpublished edits</span>;
+
+/** Like the items below it: its name and "Edit" are in line with theirs. */
+function HeaderFooterRow({ edited, narrowed }) {
+  return (
+    <div role="group" aria-label="Header & footer" className="flex items-center gap-x-3 min-h-[44px] pr-1 rounded-base hover:bg-surface-raised">
+      <div className="flex-1 min-w-0 flex items-center gap-1.5">
+        <span className={`shrink-0 ${narrowed ? 'w-2' : 'w-7'}`} />
+        <span className="shrink-0 w-6 -ml-1" />
+        <HeaderFooterIcon className="shrink-0 w-[18px] h-[18px] text-muted" aria-hidden="true" />
+        <div className="flex-1 min-w-0 ml-1.5 flex items-center gap-x-2 gap-y-0.5 flex-wrap">
+          <span className="text-[15px] font-semibold text-text-base">Header &amp; footer</span>
+          {edited && <EditedChip />}
+        </div>
+      </div>
+      <div className="shrink-0 -ml-2 mr-10 sm:ml-0 sm:mr-20">
+        <Link to={HEADER_FOOTER_PATH} className={EDIT} title="Edit the header and footer">Edit</Link>
+      </div>
+    </div>
+  );
+}
+
 const MenuRow = memo(function MenuRow({ page, pages, depth, parentName, below, open, note, narrowed, roomy, faded, lit, grabbed, actions, onGrab, onGripKey }) {
   const name = nameOf(page);
   const kind = kindOf(page);
@@ -155,7 +181,7 @@ const MenuRow = memo(function MenuRow({ page, pages, depth, parentName, below, o
           {kind === 'page' && !page.isPublished && (
             <button type="button" data-control="status" onClick={() => actions.onPublish(page)} title="Publish…" className={`${CHIP} bg-border text-text-base transition-colors hover:ring-2 hover:ring-border-strong`}>Draft</button>
           )}
-          {page.hasUnpublishedChanges && <span title="Visitors don’t see the latest edits yet. Open the editor and press Publish." className={`${CHIP} bg-warning-light text-warning-strong`}>Unpublished edits</span>}
+          {page.hasUnpublishedChanges && <EditedChip />}
           {badLink && <span title={badLink} className={`${CHIP} bg-danger-light text-danger-strong`}>Broken link</span>}
           {note && <span title={note} className="shrink-0 text-muted"><EyeOff className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Not in the menu: {note}</span></span>}
           {address && <span className={`min-w-0 truncate text-xs text-muted font-mono ${narrowed ? '' : 'hidden sm:group-hover:inline sm:group-focus-within:inline'}`}>{address}</span>}
@@ -228,10 +254,11 @@ function PartHeading({ Icon, title, empty, ...props }) {
 
 /**
  * `rows` is everything (menuRows), `view` what is on screen (rowsOnScreen);
- * `narrowed` when only what was looked for is. `onMove(id, spot)` gets a place
- * from landing(). `onTooDeep` is called when a key would make a fourth level.
+ * `narrowed` when only what was looked for is; `headerFooter`: are those on
+ * screen? `onMove(id, spot)` gets a place from landing(). `onTooDeep` is called
+ * when a key would make a fourth level.
  */
-export default function MenuList({ pages, rows, view, folded, narrowed, actions, onMove, onTooDeep }) {
+export default function MenuList({ pages, rows, view, folded, narrowed, headerFooter, actions, onMove, onTooDeep }) {
   const roomy = useMedia('(min-width: 640px)'); // on a phone a row has one button and a menu
   const listRef = useRef(null);
   const labelRef = useRef(null);
@@ -378,6 +405,12 @@ export default function MenuList({ pages, rows, view, folded, narrowed, actions,
   return (
     <div ref={listRef} onKeyDown={moveBetweenRows} className={`relative p-2 sm:px-3 bg-surface border border-border rounded-card shadow-sm ${drag ? 'select-none' : ''}`}>
       <p id="menu-move-help" className="sr-only">Up and down change the order, left and right the level.</p>
+      {headerFooter && (
+        <>
+          <PartHeading Icon={Files} title="On every page" />
+          <HeaderFooterRow edited={headerFooterEdited(pages)} narrowed={narrowed} />
+        </>
+      )}
       {(!narrowed || line > 0) && <PartHeading Icon={Menu} title="In your menu" empty={!narrowed && line === 0 && 'Nothing yet. Drag an item here, or add one.'} />}
       {view.map((row, i) => (row.line ? (
         (!narrowed || i < view.length - 1) && <PartHeading key={row.id} data-nav-line="" Icon={EyeOff} title="Not in your menu" empty={!narrowed && i === view.length - 1 && 'Drag an item here to take it out of the menu. The page itself stays.'} />

@@ -542,8 +542,9 @@ export function DesktopMenu({ nav = [], isActive, edit = false, navSettings, fit
       }}
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget)) return;
-        // A press on a panel's blank space or scrollbar isn't leaving it.
-        if (!event.relatedTarget && pressInside.current) return;
+        // A press on a panel's blank space or scrollbar isn't leaving it. In the
+        // editor, nor is choosing its colors: that is in a window beside it.
+        if (!event.relatedTarget && (edit || pressInside.current)) return;
         clearClose();
         setOpenState(null);
       }}

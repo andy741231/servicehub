@@ -6,26 +6,29 @@
 import { BlockSettingsFields } from './BlockSettingsPanel';
 import { designLayout, designChanged, AREA_BLOCKS } from './blockPanelRules';
 import { paintsOwnPhoto } from './editorUtils';
-import {
-  AlignField, AnimationField, ColorField, ContrastCheck, Group, SliderField, Segmented, ShadowField,
-  inputCls, labelCls, useBlockLook,
-} from './inspectorControls';
+import { AlignField, AnimationField, ColorField, ContrastCheck, Group, SliderField, Segmented, ShadowField, useBlockLook } from './inspectorControls';
+import { SiteFontField } from './previewFields';
 
-const WEIGHTS = [['', 'Default'], ['400', 'Regular'], ['500', 'Medium'], ['600', 'Semibold'], ['700', 'Bold'], ['800', 'Extra bold']];
-const FONTS = [['', 'Default'], ['heading', 'Site heading font'], ['body', 'Site body font'], ['serif', 'Site serif font']];
+const WEIGHTS = [['400', 'Regular'], ['500', 'Medium'], ['600', 'Semibold'], ['700', 'Bold']];
 const APPEAR = [['', 'Fade up'], ['fade', 'Fade'], ['zoom', 'Zoom in'], ['slide', 'Slide in'], ['none', 'None']];
 const HOVER = [['', 'None'], ['grow', 'Grow'], ['lift', 'Lift'], ['glow', 'Glow'], ['dim', 'Dim']];
 const BORDER_STYLES = [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']];
 
-function Select({ label, value, options, onChange }) {
+/** Left alone, the weight in use is marked. (Fonts are loaded up to Bold: anything heavier looks the same.) */
+function WeightField({ label, value, inherited, onChange }) {
+  const now = Number(value || inherited);
   return (
-    <label className={labelCls}>{label}
-      <select className={`${inputCls} mt-1`} value={value || ''} onChange={(e) => onChange(e.target.value || undefined)}>
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    </label>
+    <Segmented
+      label={label}
+      value={now ? String(Math.min(700, Math.max(400, Math.round(now / 100) * 100))) : undefined}
+      set={!!value}
+      onReset={() => onChange(undefined)}
+      options={WEIGHTS}
+      onChange={onChange}
+    />
   );
 }
+
 
 export default function BlockDesign({ block, onUpdateContent, onStyle }) {
   const st = block.style || {};
@@ -33,8 +36,12 @@ export default function BlockDesign({ block, onUpdateContent, onStyle }) {
   const { top, more: rest } = designLayout(block);
   const look = useBlockLook(id, JSON.stringify([block.style, block.content]));
   const opacityOnTop = top.includes('opacity');
-  // Nothing to style yet in a text without a heading.
-  const more = rest.filter((c) => c !== 'heading' || look.headingSize || designChanged(block, c));
+  // Nothing to style yet in a text without a heading; no size of a text that isn't there.
+  const more = rest.filter((c) => !['heading', 'sizes'].includes(c) || look.headingSize || designChanged(block, c));
+  const textSize = (key) => (
+    <SliderField label="Text size" value={st[key]} inherited={look.textSize} min={10} max={48} numberMax={96} blockId={id}
+      preview={(el, v) => { if (key === 'subtitleFontSize') el.querySelector('.site-text').style.fontSize = `${v}px`; else { el.classList.add('bt-size'); el.style.setProperty('--bt-size', `${v}px`); } }} onCommit={(v) => onStyle({ [key]: v })} />
+  );
 
   const background = <ColorField key="bg" label="Background" value={st.backgroundColor} inherited={look.background} behind={look.behind} onCommit={(v) => onStyle({ backgroundColor: v })} />;
   const spacing = (
@@ -53,6 +60,7 @@ export default function BlockDesign({ block, onUpdateContent, onStyle }) {
     <div key="effects" role="group" aria-label="Effects" className="space-y-4">
       <SliderField label="Corners" value={st.borderRadius} inherited={look.radius} min={0} max={64} blockId={id}
         preview={(el, v) => { el.style.borderRadius = `${v}px`; el.style.overflow = v ? 'hidden' : ''; }} onCommit={(v) => onStyle({ borderRadius: v })} />
+      {look.rounds === false && <p className="!mt-1.5 text-xs text-subtle">Shows once the block has a background or a border.</p>}
       <ShadowField value={st.shadow} onChange={(v) => onStyle({ shadow: v })} />
       <SliderField label="Border" value={st.borderWidth} inherited={0} min={0} max={12} blockId={id}
         preview={(el, v) => { el.style.borderStyle = st.borderStyle || 'solid'; el.style.borderWidth = `${v}px`; if (!st.borderColor) el.style.borderColor = 'hsl(var(--border-strong))'; }} onCommit={(v) => onStyle({ borderWidth: v })} />
@@ -82,18 +90,24 @@ export default function BlockDesign({ block, onUpdateContent, onStyle }) {
       <div key="title" role="group" aria-label="Title" className="space-y-3">
         <SliderField label="Title size" value={st.titleFontSize} inherited={look.titleSize} min={12} max={160} blockId={id}
           preview={(el, v) => { const h = el.querySelector('h1'); if (h) h.style.fontSize = `${v}px`; }} onCommit={(v) => onStyle({ titleFontSize: v })} />
-        <Select label="Title weight" value={st.titleFontWeight} options={WEIGHTS} onChange={(v) => onStyle({ titleFontWeight: v })} />
+        <WeightField label="Title weight" value={st.titleFontWeight} inherited={look.titleWeight} onChange={(v) => onStyle({ titleFontWeight: v })} />
         <AlignField label="Title alignment" value={st.titleTextAlign} inherited={look.titleAlign} onChange={(v) => onStyle({ titleTextAlign: v })} />
+        {(look.textSize || st.subtitleFontSize) && textSize('subtitleFontSize')}
+      </div>
+    ),
+    sizes: (look.headingSize || look.textSize || designChanged(block, 'sizes')) && (
+      <div key="sizes" role="group" aria-label="Sizes" className="space-y-3">
+        {(look.headingSize || st.headingFontSize) && (
+          <SliderField label="Heading size" value={st.headingFontSize} inherited={look.headingSize} min={12} max={120} blockId={id}
+            preview={(el, v) => { el.classList.add('bh-size'); el.style.setProperty('--bh-size', `${v}px`); }} onCommit={(v) => onStyle({ headingFontSize: v })} />
+        )}
+        {(look.textSize || st.textFontSize) && textSize('textFontSize')}
       </div>
     ),
     heading: (
       <div key="heading" className="space-y-3">
-        <SliderField label="Size" value={st.headingFontSize} inherited={look.headingSize} min={12} max={120} blockId={id}
-          preview={(el, v) => { el.classList.add('bh-size'); el.style.setProperty('--bh-size', `${v}px`); }} onCommit={(v) => onStyle({ headingFontSize: v })} />
-        <div className="grid grid-cols-2 gap-3">
-          <Select label="Weight" value={st.headingFontWeight} options={WEIGHTS} onChange={(v) => onStyle({ headingFontWeight: v })} />
-          <Select label="Font" value={st.headingFont} options={FONTS} onChange={(v) => onStyle({ headingFont: v })} />
-        </div>
+        <SiteFontField note value={st.headingFont} inherited={look.headingFont} onChange={(v) => onStyle({ headingFont: v })} />
+        <WeightField label="Weight" value={st.headingFontWeight} inherited={look.headingWeight} onChange={(v) => onStyle({ headingFontWeight: v })} />
       </div>
     ),
     animation: (
@@ -127,7 +141,8 @@ export default function BlockDesign({ block, onUpdateContent, onStyle }) {
     textColor: 'Text color',
     align: 'Text alignment',
     title: 'Title',
-    heading: 'Heading',
+    sizes: 'Sizes',
+    heading: 'Heading font',
     effects: AREA_BLOCKS.has(block.type) ? 'Area behind the block' : 'Corners, border and shadow',
     spacing: 'Spacing',
     animation: 'Animation',

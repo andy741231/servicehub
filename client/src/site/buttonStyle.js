@@ -28,6 +28,24 @@ export function buttonOwnStyle(style) {
   return Object.keys(set).length ? set : undefined;
 }
 
+/** How big a block's buttons are: height, room beside the words, size of the words (px). */
+const BUTTON_SIZES = { small: [36, 14, 12], medium: [45, 20, 12], large: [56, 30, 15] };
+const buttonSizeOf = (c) => BUTTON_SIZES[c?.buttonSize] || BUTTON_SIZES.medium;
+/** The size of the words that comes with the size of the button. */
+export const buttonTextSize = (c) => buttonSizeOf(c)[2];
+
+/**
+ * The size chosen for the buttons of a block, as CSS variables on the block:
+ * .public-slider-button and the cards' buttons read them. With bigger words a
+ * button grows around them. Medium is what the style sheet has: nothing to set.
+ */
+export function buttonSizeVars(c) {
+  const [height, side, usual] = buttonSizeOf(c);
+  const text = Number(c?.buttonTextSize) || usual;
+  if (text === usual && buttonSizeOf(c) === BUTTON_SIZES.medium) return undefined;
+  return { '--btn-h': `${height}px`, '--btn-x': `max(${side}px, 1.2em)`, '--btn-y': '.5em', '--btn-text': `${text}px` };
+}
+
 /** Picking a button style shows that style: colours chosen before are dropped. */
 export function withoutButtonColors(style) {
   if (!style) return style;

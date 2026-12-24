@@ -28,7 +28,7 @@ describe('section width (Full / Standard / Custom)', () => {
   });
 
   it('emits the layout variables from Styles', () => {
-    expect(siteLayoutVars(resolveSiteTokens({}).layout)).toEqual({ '--site-standard-width': '1152px', '--site-margin': 'clamp(16px, 4vw, 32px)' });
+    expect(siteLayoutVars(resolveSiteTokens({}).layout)).toEqual({ '--site-standard-width': '1152px', '--site-margin': 'clamp(16px, 4 * var(--canvas-vw, 1vw), 32px)' });
     expect(siteLayoutVars({ standardWidth: 1200, siteMargin: 8 })).toEqual({ '--site-standard-width': '1200px', '--site-margin': '8px' });
   });
 });

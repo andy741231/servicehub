@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { Text, Image, Link, ListAdd } from './fields';
+import { Text, Image, Link, ListAdd, useOpened } from './fields';
 import { ICON_MAP } from './iconRegistry';
 import { isSafeUrl } from './siteRichText';
 
@@ -8,33 +8,36 @@ const cleanHex = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : '');
 const ratioClass = (ratio) => `rcmi-fc-grid--ratio-${['16-9', '4-3', '1-1', '3-4'].includes(ratio) ? ratio : '16-9'}`;
 const headingTag = (level) => (['h2', 'h3', 'h4'].includes(level) ? level : 'h3');
 
+/** The colors chosen for the cards, or for one card, as CSS variables. (overText: words on a photo.) */
+export function cardColorVars(of) {
+  const out = {};
+  const set = (name, color) => { if (cleanHex(color)) out[name] = color; };
+  set('--rcmi-fc-bg', of.cardBg);
+  set('--rcmi-fc-text', of.cardText);
+  set('--rcmi-fc-over-text', of.overText);
+  set('--rcmi-fc-accent', of.accentColor);
+  set('--rcmi-fc-overlay', of.overlayColor);
+  set('--rcmi-fc-icon-color', of.iconColor);
+  set('--rcmi-fc-icon-bg', of.iconBg);
+  return out;
+}
+
+/** One card's own colors. What lies over the photo is the same for all of them. */
+const itemVars = (item) => cardColorVars({ ...item, overlayColor: undefined });
+
 function gridVars(c) {
   const out = {
     '--rcmi-card-columns': c.columns || 3,
     '--rcmi-card-gap': '24px',
+    ...cardColorVars(c),
   };
-  if (cleanHex(c.cardBg)) out['--rcmi-fc-bg'] = c.cardBg;
-  if (cleanHex(c.cardText)) out['--rcmi-fc-text'] = c.cardText;
-  if (cleanHex(c.accentColor)) out['--rcmi-fc-accent'] = c.accentColor;
-  if (cleanHex(c.overlayColor)) out['--rcmi-fc-overlay'] = c.overlayColor;
   if (c.overlayOpacity != null) out['--rcmi-fc-overlay-opacity'] = Math.max(0, Math.min(100, Number(c.overlayOpacity))) / 100;
-  if (cleanHex(c.iconColor)) out['--rcmi-fc-icon-color'] = c.iconColor;
-  if (cleanHex(c.iconBg)) out['--rcmi-fc-icon-bg'] = c.iconBg;
   if (Number(c.cardRadius) > 0) out['--rcmi-fc-radius'] = `${Number(c.cardRadius)}px`;
   if (Number(c.cardMaxWidth) > 0) out['--rcmi-card-max-width'] = `${Number(c.cardMaxWidth)}px`;
   out['--rcmi-card-justify'] = c.cardAlignment === 'center' ? 'center' : c.cardAlignment === 'right' ? 'flex-end' : 'flex-start';
   return out;
 }
 
-function itemVars(item) {
-  const out = {};
-  if (cleanHex(item.cardBg)) out['--rcmi-fc-bg'] = item.cardBg;
-  if (cleanHex(item.cardText)) out['--rcmi-fc-text'] = item.cardText;
-  if (cleanHex(item.accentColor)) out['--rcmi-fc-accent'] = item.accentColor;
-  if (cleanHex(item.iconColor)) out['--rcmi-fc-icon-color'] = item.iconColor;
-  if (cleanHex(item.iconBg)) out['--rcmi-fc-icon-bg'] = item.iconBg;
-  return out;
-}
 
 function cardLink(item, linkNewTab) {
   const url = isSafeUrl(item.url);
@@ -83,16 +86,17 @@ function CardCta({ item, i, link, edit }) {
   );
 }
 
-function CardImage({ item, i, cover = false }) {
+function CardImage({ item, i, underWords }) {
   return (
     <Image
       path={`items.${i}.imageUrl`}
       value={item.imageUrl}
       alt={item.imageAlt || stripHtml(item.title)}
       className="rcmi-fc-img"
-      wrapperClassName={cover ? 'absolute inset-0' : undefined}
+      wrapperClassName="absolute inset-0"
+      underWords={underWords}
       style={{ objectPosition: `${item.positionX ?? 50}% ${item.positionY ?? 50}%` }}
-      placeholder="Add card image"
+      placeholder="Add image"
     />
   );
 }
@@ -100,14 +104,14 @@ function CardImage({ item, i, cover = false }) {
 function ContentCard({ c, item, i, edit }) {
   const link = cardLink(item, c.linkNewTab);
   const layout = c.layout || 'image-top';
-  const media = layout !== 'text' && <div className="rcmi-fc-media"><CardImage item={item} i={i} cover /></div>;
+  const media = layout !== 'text' && <div className="rcmi-fc-media"><CardImage item={item} i={i} underWords={layout === 'overlay'} /></div>;
   return (
     <article className={`rcmi-fc ${link.wholeMode ? 'rcmi-fc--linked' : ''}`} style={itemVars(item)}>
       {media}
       <div className="rcmi-fc-body">
-        <Text optional className="rcmi-fc-eyebrow" path={`items.${i}.eyebrow`} value={item.eyebrow} placeholder="Eyebrow" />
+        <Text optional className="rcmi-fc-eyebrow" path={`items.${i}.eyebrow`} value={item.eyebrow} placeholder="Line above the title" />
         <EditableTitle c={c} item={item} i={i} linked={link.wholeMode} linkProps={link} edit={edit} />
-        <Text optional as="p" className="rcmi-fc-text" path={`items.${i}.text`} value={item.text} placeholder="Card text" multiline />
+        <Text optional as="p" className="site-text rcmi-fc-text" path={`items.${i}.text`} value={item.text} placeholder="Card text" multiline />
         {(link.ctaMode || edit) && <CardCta item={item} i={i} link={link} edit={edit} />}
       </div>
       {link.wholeMode && !stripHtml(item.title) && !edit && <a className="rcmi-fc-link rcmi-fc-link--bare" href={link.url} target={link.target} rel={link.rel} aria-label="Open card" />}
@@ -117,17 +121,18 @@ function ContentCard({ c, item, i, edit }) {
 
 function HoverCard({ c, item, i, edit }) {
   const link = cardLink(item, c.linkNewTab);
+  const writing = useOpened(`items.${i}.buttonText`); // in the editor: its link text has its place before there is a word in it
   return (
-    <figure className={`rcmi-fc rcmi-fc--effect-${c.effect || 'lily'} ${link.wholeMode ? 'rcmi-fc--linked' : ''}`} style={itemVars(item)}>
-      <CardImage item={item} i={i} cover />
+    <figure className={`rcmi-fc rcmi-fc--effect-${c.effect || 'lily'} ${link.wholeMode ? 'rcmi-fc--linked' : ''} ${link.ctaMode || (link.url && writing) ? 'rcmi-fc--has-cta' : ''}`} style={itemVars(item)}>
+      <CardImage item={item} i={i} underWords />
       <figcaption>
         <div className="rcmi-fc-cap">
-          <Text optional className="rcmi-fc-eyebrow" path={`items.${i}.eyebrow`} value={item.eyebrow} placeholder="Eyebrow" />
+          <Text optional className="rcmi-fc-eyebrow" path={`items.${i}.eyebrow`} value={item.eyebrow} placeholder="Line above the title" />
           <EditableTitle c={c} item={item} i={i} linked={link.wholeMode} linkProps={link} edit={edit} />
-          <Text optional as="p" className="rcmi-fc-text" path={`items.${i}.text`} value={item.text} placeholder="Hover text" multiline />
+          <Text optional as="p" className="site-text rcmi-fc-text" path={`items.${i}.text`} value={item.text} placeholder="Hover text" multiline />
         </div>
         {(link.ctaMode || edit) && (
-          <div className="rcmi-fc-cta-strip">
+          <div className="rcmi-fc-cta-strip" data-optional={edit ? '' : undefined}>
             <CardCta item={item} i={i} link={link} edit={edit} />
           </div>
         )}
@@ -147,9 +152,9 @@ function MarkCard({ c, item, i, edit }) {
         ? <Text as="span" plain className="rcmi-fc-icon rcmi-fc-number" path={`items.${i}.number`} value={item.number || String(i + 1)} placeholder={String(i + 1)} />
         : <span className={`rcmi-fc-icon ${item.icon ? '' : 'rcmi-fc-icon--empty'}`} aria-hidden="true"><Icon /></span>}
       <div className="rcmi-fc-body">
-        <Text optional className="rcmi-fc-eyebrow" path={`items.${i}.eyebrow`} value={item.eyebrow} placeholder="Eyebrow" />
+        <Text optional className="rcmi-fc-eyebrow" path={`items.${i}.eyebrow`} value={item.eyebrow} placeholder="Line above the title" />
         <EditableTitle c={c} item={item} i={i} linked={link.wholeMode} linkProps={link} edit={edit} />
-        <Text optional as="p" className="rcmi-fc-text" path={`items.${i}.text`} value={item.text} placeholder="Card text" multiline />
+        <Text optional as="p" className="site-text rcmi-fc-text" path={`items.${i}.text`} value={item.text} placeholder="Card text" multiline />
         {(link.ctaMode || edit) && <CardCta item={item} i={i} link={link} edit={edit} />}
       </div>
       {link.wholeMode && !stripHtml(item.title) && !edit && <a className="rcmi-fc-link rcmi-fc-link--bare" href={link.url} target={link.target} rel={link.rel} aria-label="Open card" />}

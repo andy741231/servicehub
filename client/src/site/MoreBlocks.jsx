@@ -38,31 +38,26 @@ export function Marquee({ c, cc, sStyle, edit }) {
   const sep = c.separator ?? '✦';
   const size = MARQUEE_SIZE[c.size] || MARQUEE_SIZE.medium;
   const itemStyle = { fontSize: size, fontFamily: 'var(--font-heading)', fontWeight: 700, whiteSpace: 'nowrap', paddingRight: '1.5em' };
-  if (edit) {
-    // Editing: the text stands still (and is editable); it scrolls on the site.
-    return (
-      <section className={`flex items-center h-full overflow-hidden px-6 ${cc}`} style={sStyle}>
-        <Text as="span" plain path="text" value={c.text} placeholder="Scrolling text" style={itemStyle} />
-        <span aria-hidden="true" style={{ ...itemStyle, opacity: 0.6 }}>{sep}</span>
-      </section>
-    );
-  }
-  const unit = (
-    <>
+  const run = (first) => (
+    <div className="rcmi-marquee-run">
       {Array.from({ length: 6 }, (_, i) => (
-        <span key={i} style={itemStyle}>{text}<span style={{ opacity: 0.6, paddingLeft: '1.5em' }}>{sep}</span></span>
+        <span key={i} style={itemStyle} aria-hidden={edit && !(first && i === 0) ? 'true' : undefined}>
+          {edit && first && i === 0 ? <Text as="span" plain prompt path="text" value={c.text} placeholder="All are welcome" /> : text}
+          <span style={{ opacity: 0.6, paddingLeft: '1.5em' }}>{sep}</span>
+        </span>
       ))}
-    </>
+    </div>
   );
   return (
     <section className={`rcmi-marquee flex items-center h-full overflow-hidden ${cc}`} style={sStyle} aria-label={text}>
+      {/* On the editor canvas it stands still, and the first text is the one to edit. */}
       <div
         className={`rcmi-marquee-track ${c.direction === 'right' ? 'is-reverse' : ''}`}
-        style={{ '--marquee-duration': `${MARQUEE_SPEED[c.speed] || MARQUEE_SPEED.medium}s` }}
-        aria-hidden="true"
+        style={edit ? { animation: 'none' } : { '--marquee-duration': `${MARQUEE_SPEED[c.speed] || MARQUEE_SPEED.medium}s` }}
+        aria-hidden={edit ? undefined : 'true'}
       >
-        <div className="rcmi-marquee-run">{unit}</div>
-        <div className="rcmi-marquee-run">{unit}</div>
+        {run(true)}
+        {run(false)}
       </div>
     </section>
   );
@@ -77,15 +72,16 @@ export function Marquee({ c, cc, sStyle, edit }) {
 export function Newsletter({ c, cc, sStyle, edit }) {
   const [sent, setSent] = useState(false);
   return (
-    <section className={`px-6 py-10 ${cc}`} style={sStyle}>
+    <section className={`relative px-6 py-10 ${cc}`} style={sStyle}>
+      {edit && (
+        // In the space above the words, where it moves nothing.
+        <p className="site-editor-chrome pointer-events-none absolute inset-x-0 top-2 text-center text-[11px] font-semibold text-warning" data-newsletter-note="">
+          Not connected yet — sign-ups aren’t saved
+        </p>
+      )}
       <div className="max-w-xl mx-auto text-center">
-        {edit && (
-          <p className="site-editor-chrome mb-4 inline-flex items-center gap-1.5 rounded-full border border-dashed border-warning px-3 py-1 text-[11px] font-semibold text-warning" data-newsletter-note="">
-            Not connected yet — sign-ups aren’t saved
-          </p>
-        )}
         <Text as="h2" className="text-3xl font-bold mb-2" path="title" value={c.title} placeholder="Stay in the loop" />
-        <Text optional as="p" className="opacity-80 mb-6" path="description" value={c.description} placeholder="News and events, once a month." multiline />
+        <Text optional as="p" className="site-text opacity-80 mb-6" path="description" value={c.description} placeholder="News and events, once a month." label="Text" multiline />
         <form
           className="flex flex-col sm:flex-row gap-2 justify-center"
           onSubmit={(e) => { e.preventDefault(); if (!edit) setSent(true); }}

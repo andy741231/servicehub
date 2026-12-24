@@ -3,7 +3,7 @@
  * Audio, Social links and Form. Rendered by SiteBlock for the public site and
  * the editor canvas (`edit` = editing helpers from SiteEditContext).
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Plus, ArrowRight } from 'lucide-react';
 import { Text, ListAdd } from './fields';
 import { isSafeUrl, resolveUrl } from './siteRichText';
@@ -12,22 +12,13 @@ import FormEmbed from './FormEmbed';
 const editorNote = 'site-editor-chrome flex items-center justify-center rounded-lg border-2 border-dashed border-border text-sm text-muted';
 
 // ── Spacer ─────────────────────────────────────────────────────────────────
-// Empty space; its height is the block's height. Visible only in the editor.
-export function Spacer({ cc, sStyle, edit }) {
-  return (
-    <section className={`h-full ${cc}`} style={{ ...sStyle, minHeight: 16 }} aria-hidden={edit ? undefined : 'true'}>
-      {edit && (
-        <div className={`${editorNote} h-full min-h-[40px] text-xs uppercase tracking-[0.08em] font-semibold`} style={{ borderColor: 'hsl(var(--admin-border-strong, 215 16% 80%))' }}>
-          Spacer
-        </div>
-      )}
-    </section>
-  );
+// Empty space; its height is the block's height.
+export function Spacer({ cc, sStyle }) {
+  return <section className={`h-full ${cc}`} style={{ ...sStyle, minHeight: 16 }} aria-hidden="true" />;
 }
 
 // ── Accordion ──────────────────────────────────────────────────────────────
 // Native <details> on the site (keyboard + screen reader support for free).
-// In the editor every answer is shown open so it can be edited in place.
 // Accordion options (Squarespace comparison P3-19): icon (chevron / plus /
 // arrow / none) and its side, dividers, row spacing, and "one open at a
 // time" (the native exclusive <details name>).
@@ -37,33 +28,71 @@ const ACC_ICON = {
   arrow: { Icon: ArrowRight, open: 'group-open:rotate-90' },
 };
 const ACC_PAD = { compact: 'py-2.5', normal: 'py-4', roomy: 'py-6' };
+
+/**
+ * Which answers are open in the editor. While the block isn't selected: those
+ * that visitors find open. Editing a question opens its answer, and so does
+ * adding one. A click beside its text opens and closes it, as on the site.
+ */
+function useOpenAnswers({ openFirst, oneAtATime, count, edit }) {
+  const active = !!edit?.selected;
+  const [opened, setOpened] = useState(null); // null: as visitors find them
+  const open = opened || (openFirst ? [0] : []);
+  useEffect(() => { setOpened(null); }, [openFirst, active]);
+  const show = (i) => setOpened((now) => {
+    const list = now || open;
+    if (list.includes(i)) return now;
+    return oneAtATime ? [i] : [...list, i];
+  });
+  const counted = useRef(count);
+  useEffect(() => {
+    if (active && count === counted.current + 1) show(count - 1);
+    counted.current = count;
+  }, [active, count]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { open, changed: !!opened, show, hide: (i) => setOpened(open.filter((k) => k !== i)) };
+}
+
 let accordionSeq = 0;
 export function Accordion({ c, cc, sStyle, edit }) {
   const items = c.items || [];
   const [group] = useState(() => `acc-${(accordionSeq += 1)}`);
+  const answers = useOpenAnswers({ openFirst: !!c.openFirst, oneAtATime: !!c.oneAtATime, count: items.length, edit });
   const icon = ACC_ICON[c.icon || 'chevron'];
   const pad = ACC_PAD[c.spacing] || ACC_PAD.normal;
   const lines = c.dividers !== false;
   const line = lines ? { borderColor: 'hsl(var(--border))' } : { borderColor: 'transparent' };
   const iconEl = icon && <icon.Icon className={`w-5 h-5 shrink-0 transition-transform ${icon.open}`} aria-hidden="true" data-acc-icon={c.icon || 'chevron'} />;
+  const row = `group ${pad} border-b`;
+  const head = `flex cursor-pointer list-none items-center gap-4 text-[1.125em] leading-[calc(1.75/1.125)] font-semibold [&::-webkit-details-marker]:hidden ${c.iconSide === 'left' ? 'justify-start' : 'justify-between'}`;
+  const question = (it, i) => (
+    <>
+      {c.iconSide === 'left' && iconEl}
+      <Text as="span" className="site-question" path={`items.${i}.question`} value={it.question} placeholder="Question" />
+      {c.iconSide !== 'left' && iconEl}
+    </>
+  );
+  const answer = (it, i) => <Text as="div" className="mt-2 opacity-80" path={`items.${i}.answer`} value={it.answer} placeholder="Answer" multiline />;
   return (
-    <section className={`py-12 px-6 ${cc}`} style={sStyle}>
+    <section className={`py-12 px-6 ${cc}`} style={sStyle} data-answers-open={answers.changed ? '' : undefined}>
       <div className="max-w-3xl mx-auto">
-        <Text optional as="h2" className="text-3xl font-bold text-center mb-8" path="title" value={c.title} placeholder="Title (optional)" />
-        <div className="border-t" style={line}>
+        <Text optional as="h2" className="text-3xl font-bold text-center mb-8" path="title" value={c.title} placeholder="Title" />
+        <div className="site-text border-t" style={line}>
           {items.map((it, i) => (edit ? (
-            <div key={i} className={`${pad} border-b`} style={line}>
-              <Text as="h3" className="text-lg font-semibold" path={`items.${i}.question`} value={it.question} placeholder="Question" />
-              <Text as="div" className="mt-2 opacity-80" path={`items.${i}.answer`} value={it.answer} placeholder="Answer" multiline />
+            // Not a <details>: in one, a space typed in the question would close it.
+            <div key={i} className={row} style={line} open={answers.open.includes(i)}>
+              <div
+                className={head}
+                onFocus={() => answers.show(i)}
+                onClick={(e) => { if (e.target.closest('[contenteditable]') || !answers.open.includes(i)) answers.show(i); else answers.hide(i); }}
+              >
+                {question(it, i)}
+              </div>
+              {answers.open.includes(i) && answer(it, i)}
             </div>
           ) : (
-            <details key={i} className={`group ${pad} border-b`} style={line} open={!!c.openFirst && i === 0} name={c.oneAtATime ? group : undefined}>
-              <summary className={`flex cursor-pointer list-none items-center gap-4 text-lg font-semibold [&::-webkit-details-marker]:hidden ${c.iconSide === 'left' ? 'justify-start' : 'justify-between'}`}>
-                {c.iconSide === 'left' && iconEl}
-                <Text as="span" path={`items.${i}.question`} value={it.question} />
-                {c.iconSide !== 'left' && iconEl}
-              </summary>
-              <Text as="div" className="mt-2 opacity-80" path={`items.${i}.answer`} value={it.answer} multiline />
+            <details key={i} className={row} style={line} open={!!c.openFirst && i === 0} name={c.oneAtATime ? group : undefined}>
+              <summary className={head}>{question(it, i)}</summary>
+              {answer(it, i)}
             </details>
           )))}
         </div>
@@ -116,10 +145,10 @@ export function Audio({ c, cc, sStyle, edit }) {
   return (
     <section className={`px-6 py-4 ${cc}`} style={sStyle}>
       <div className="max-w-3xl mx-auto">
-        <Text optional as="h3" className="text-xl font-semibold mb-1" path="title" value={c.title} placeholder="Title (optional)" />
+        <Text optional as="h3" className="site-heading text-xl font-semibold mb-1" path="title" value={c.title} placeholder="Title" />
         {/* Speaker / artist (Squarespace comparison P2-14) */}
-        <Text optional plain as="p" className="text-sm font-semibold opacity-80 mb-1" path="artist" value={c.artist} placeholder="Speaker (optional)" />
-        <Text optional as="p" className="opacity-75 mb-3" path="description" value={c.description} placeholder="Description (optional)" />
+        <Text optional plain as="p" className="text-sm font-semibold opacity-80 mb-1" path="artist" value={c.artist} placeholder="Speaker" />
+        <Text optional as="p" className="site-text opacity-75 mb-3" path="description" value={c.description} placeholder="Description" />
         {c.url
           ? <audio controls preload="metadata" src={resolveUrl(c.url)} className="w-full" style={{ pointerEvents: edit ? 'none' : undefined }}>Your browser can’t play this audio. <a href={resolveUrl(c.url)}>Download it</a>.</audio>
           : <div className={`${editorNote} h-14`}>Add an audio file in this block’s settings</div>}
@@ -144,7 +173,11 @@ export const SOCIAL_NETWORKS = {
   website: { name: 'Website', path: <><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3Z" fill="none" stroke="currentColor" strokeWidth="2" /></> },
 };
 export function SocialLinks({ c, cc, sStyle, edit }) {
-  const links = (c.links || []).filter((l) => edit || l.url);
+  // Visitors get those with an address. In the editor the others show too, faint,
+  // while the block is selected, or nothing would be there yet.
+  const all = c.links || [];
+  const given = all.filter((l) => l.url);
+  const links = edit && (edit.selected || !given.length) ? all : given;
   if (!links.length && !edit) return null;
   const justify = { left: 'flex-start', right: 'flex-end' }[c.align] || 'center';
   return (

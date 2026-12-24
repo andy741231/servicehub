@@ -5,8 +5,8 @@
  *
  * generateLayouts(blocks, gridColumns) → [{ id, name, placements }] where
  * `placements[i]` is the new { colStart, colEnd, rowStart, rowEnd, zIndex }
- * for blocks[i]. Only arrangements that differ from the current one and
- * make sense for the block count are returned.
+ * for blocks[i]. Only arrangements that differ from the current one and from
+ * each other, and make sense for the block count, are returned.
  */
 
 const rowsOf = (b) => Math.max(1, (b.fluid?.rowEnd ?? 3) - (b.fluid?.rowStart ?? 1));
@@ -49,7 +49,7 @@ export function generateLayouts(blocks, gridColumns = 24) {
   { let top = 1; const out = []; order.forEach((idx) => { const r = rowsOf(blocks[idx]); out[idx] = place(1, G + 1, top, r); top += r; }); variants.push({ id: 'stack', name: 'Stacked', placements: out }); }
 
   // 2. Centred: a narrower centred column (2/3 width).
-  { const w = Math.round((G * 2) / 3); const c0 = Math.floor((G - w) / 2) + 1; let top = 1; const out = []; order.forEach((idx) => { const r = rowsOf(blocks[idx]); out[idx] = place(c0, c0 + w, top, r); top += r; }); variants.push({ id: 'centered', name: 'Centred', placements: out }); }
+  { const w = Math.round((G * 2) / 3); const c0 = Math.floor((G - w) / 2) + 1; let top = 1; const out = []; order.forEach((idx) => { const r = rowsOf(blocks[idx]); out[idx] = place(c0, c0 + w, top, r); top += r; }); variants.push({ id: 'centered', name: 'Centered', placements: out }); }
 
   if (n >= 2) variants.push({ id: 'two', name: 'Two columns', placements: columns(blocks, order, 2, G) });
   if (n >= 3) variants.push({ id: 'three', name: 'Three columns', placements: columns(blocks, order, 3, G) });
@@ -74,9 +74,11 @@ export function generateLayouts(blocks, gridColumns = 24) {
     variants.push({ id: 'feature-top', name: 'Feature on top', placements: out2 });
   }
 
-  // Drop arrangements identical to the current one.
-  const same = (p) => blocks.every((b, i) => ['colStart', 'colEnd', 'rowStart', 'rowEnd'].every((k) => (b.fluid?.[k] ?? null) === p[i][k]));
-  return variants.filter((v) => !same(v.placements));
+  // Drop the arrangement it already has, and one that comes out like another
+  // (two blocks: "Feature on top" is "Stacked").
+  const spots = (list) => JSON.stringify(list.map((p) => ['colStart', 'colEnd', 'rowStart', 'rowEnd'].map((k) => p?.[k] ?? null)));
+  const seen = new Set([spots(blocks.map((b) => b.fluid))]);
+  return variants.filter((v) => { const at = spots(v.placements); return !seen.has(at) && seen.add(at); });
 }
 
 /** True when no two placements overlap (unit tests). */

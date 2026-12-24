@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { authenticate } from './helpers.mjs';
 
-const SCREENS = ['welcome', 'web/dashboard', 'web/header-footer', 'web/styles', 'forms/dashboard', 'forms/list', 'email/dashboard', 'email/lists', 'email/builder', 'directory/dashboard', 'admin/users', 'settings'];
+const SCREENS = ['welcome', 'web/dashboard', 'web/pages', 'web/pages/header-footer', 'web/styles', 'web/assets', 'forms/dashboard', 'forms/list', 'email/dashboard', 'email/lists', 'email/builder', 'directory/dashboard', 'admin/users', 'settings'];
 
 const setTheme = (page, theme) => page.evaluate((name) => {
   document.documentElement.classList.remove('light', 'dark');
@@ -62,11 +62,10 @@ for (const screen of SCREENS) {
     await page.goto(`/hub-admin/${screen}`);
     await expect(page.locator('main').first()).toBeVisible();
     await page.waitForLoadState('networkidle');
+    await expect.poll(async () => (await faintText(page)).checked, { message: 'the screen has its texts' }).toBeGreaterThan(8);
     for (const theme of ['light', 'dark']) {
       await setTheme(page, theme);
-      const { checked, out } = await faintText(page);
-      expect(checked, `texts checked (${theme})`).toBeGreaterThan(8);
-      expect(out, theme).toEqual([]);
+      expect((await faintText(page)).out, theme).toEqual([]);
     }
   });
 }

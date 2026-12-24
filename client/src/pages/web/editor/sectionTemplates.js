@@ -39,7 +39,7 @@ export const SECTION_GROUPS = [
 // Ready-made sections are built from the same simple blocks people add by
 // hand — a heading, a paragraph, a button — so each part can be moved, changed
 // or deleted by itself. One block does the whole job only where it does
-// something the simple ones can't: slideshow, moving layers, cards, gallery,
+// something the simple ones can't: slideshow, parallax, cards, gallery,
 // table, accordion, map, video, and the events list (rows added over time).
 const words = (fluid, content, style = {}) => ({ type: 'text', fluid, style: { paddingTop: 12, paddingBottom: 12, ...style }, content: { content } });
 const centered = { textAlign: 'center' };
@@ -98,8 +98,8 @@ export const SECTION_TEMPLATES = [
     keywords: 'hero banner header title welcome background film', pictureWidth: 760, ...overPicture('video'),
   },
   {
-    id: 'moving-layers', name: 'Moving layers', group: 'hero', sectionName: 'Hero', description: 'Photos that move at different speeds as you scroll', width: 'full', columns: 1, mark: 'layers',
-    keywords: 'hero banner header title parallax depth scroll layers', pictureWidth: 900,
+    id: 'parallax', name: 'Parallax', group: 'hero', sectionName: 'Hero', description: 'Your title over photos that move at different speeds as you scroll', width: 'full', columns: 1, mark: 'layers',
+    keywords: 'hero banner header title depth scroll moving layers', pictureWidth: 900,
     section: EDGE_TO_EDGE,
     blocks: [{ type: 'parallax-hero', fluid: full(1, 7), content: { eyebrow: '', title: HERO.title, subtitle: HERO.line, wantsMedia: 'image' } }],
   },
@@ -421,7 +421,7 @@ const withPhotos = (list, key) => (list || []).map((it, i) => (it[key] ? it : { 
 function pictureBlock(b, i, { nextPhoto, alone }) {
   const c = b.content || {};
   const block = (type, content, style = b.style) => ({ id: `picture-${i}`, type, fluid: b.fluid, style, content });
-  // A slideshow and moving layers can be a share of the window — here, of the
+  // A slideshow and a parallax can be a share of the window — here, of the
   // picture: alone in the section they fill it, whatever rows they have.
   const filling = (content) => (alone ? { ...block(b.type, content), fluid: { ...b.fluid, rowEnd: (b.fluid?.rowStart || 1) + 1 } } : block(b.type, content));
   switch (b.type) {

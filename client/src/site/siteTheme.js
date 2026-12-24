@@ -243,13 +243,13 @@ export function siteThemeStyle(siteTokens) {
   };
 }
 
-/** --site-standard-width / --site-margin from the layout tokens. */
+/** --site-standard-width / --site-margin from the layout tokens. (--canvas-vw: the editor's canvas, CanvasFrame.jsx.) */
 export function siteLayoutVars(layout = {}) {
   const width = Number(layout.standardWidth) || DEFAULT_SITE_TOKENS.layout.standardWidth;
   const margin = Math.max(0, Number(layout.siteMargin ?? DEFAULT_SITE_TOKENS.layout.siteMargin));
   return {
     '--site-standard-width': `${width}px`,
-    '--site-margin': margin > 16 ? `clamp(16px, 4vw, ${margin}px)` : `${margin}px`,
+    '--site-margin': margin > 16 ? `clamp(16px, 4 * var(--canvas-vw, 1vw), ${margin}px)` : `${margin}px`,
   };
 }
 

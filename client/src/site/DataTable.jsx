@@ -173,7 +173,7 @@ export default function DataTable({ c, cc, sStyle, edit }) {
         />
       )}
       <div className="rcmi-table-scroll">
-        <table>
+        <table className="site-text">
           {theadCount > 0 && <thead>{theadRows.map((row, r) => renderRow(row, r, true))}</thead>}
           <tbody>{bodyRows.map(([row, r]) => renderRow(row, r, false))}</tbody>
         </table>

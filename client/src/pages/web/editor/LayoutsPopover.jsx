@@ -1,97 +1,57 @@
 /**
- * View Layouts popover (Squarespace comparison §10 P3-18): opened from
- * "Layouts" in the section toolbar. Shows each generated arrangement of the
- * section's blocks (fluid/layoutVariants.js) as a small schematic — one box
- * per block, the selected-colour teal — and applies one on click. Undo
- * (Ctrl+Z) brings the previous arrangement back. Esc / outside click closes.
+ * Layouts (Squarespace comparison §10 P3-18): opened from "Layouts" in a
+ * section's controls. Every arrangement of the section's blocks
+ * (fluid/layoutVariants.js) as a picture of the section itself — its own words,
+ * photos and colors, drawn small as in the section list — and a click arranges
+ * the section that way. Undo (Ctrl+Z) brings the old one back.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useMemo } from 'react';
+import PagePopover from './PagePopover';
+import SectionPicture, { PICTURE_BUTTON, PICTURE_SHAPE } from './SectionPicture';
 import { generateLayouts } from './fluid/layoutVariants';
-import { blockTypeLabel } from './editorUtils';
 
-function Schematic({ blocks, placements, gridColumns }) {
-  const rows = Math.max(...placements.map((p) => p.rowEnd)) - 1;
-  const W = 120; const H = Math.max(36, Math.min(90, rows * 9));
-  const cw = W / gridColumns; const rh = H / rows;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true" className="block">
-      <rect x="0" y="0" width={W} height={H} rx="3" fill="hsl(var(--surface-raised))" />
-      {placements.map((p, i) => (
-        <rect
-          key={blocks[i].id || i}
-          x={(p.colStart - 1) * cw + 1.5}
-          y={(p.rowStart - 1) * rh + 1.5}
-          width={Math.max(2, (p.colEnd - p.colStart) * cw - 3)}
-          height={Math.max(2, (p.rowEnd - p.rowStart) * rh - 3)}
-          rx="2"
-          fill="hsl(var(--editor-block) / 0.18)"
-          stroke="hsl(var(--editor-block))"
-          strokeWidth="1"
-        />
-      ))}
-    </svg>
-  );
+const PAGE = 1200; // the page they are drawn on, px wide
+
+/** One shape for all of them (height / width): high enough for the highest, within reason. */
+function shapeOf(layouts, { rowHeight = 80, gap } = {}) {
+  const rows = Math.max(...layouts.map((l) => Math.max(...l.placements.map((p) => p.rowEnd)) - 1));
+  return Math.max(PICTURE_SHAPE, Math.min(0.8, (rows * (rowHeight + (gap?.vertical ?? 8)) + 40) / PAGE));
 }
 
-export default function LayoutsPopover({ section, sectionLabel, anchor, onApply, onClose, outsideDocs = [], topInset = 60, rightInset = 0 }) {
-  const ref = useRef(null);
-  const [pos, setPos] = useState(null);
-  const blocks = section?.blocks || [];
-  const G = section?.fluidConfig?.gridColumns || 24;
-  const layouts = generateLayouts(blocks, G);
-
-  useLayoutEffect(() => {
-    const w = 300; const vw = window.innerWidth; const vh = window.innerHeight;
-    const left = Math.min(Math.max(12, anchor?.left ?? 64), vw - rightInset - w - 12);
-    const top = Math.min(Math.max(topInset, (anchor?.bottom ?? topInset) + 8), vh - 200);
-    setPos({ left, top, maxHeight: vh - top - 12 });
-  }, [anchor?.left, anchor?.bottom, topInset, rightInset]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const docs = [document, ...outsideDocs.filter(Boolean)];
-    const onDown = (e) => { if (!ref.current?.contains(e.target)) onClose(); };
-    const t = setTimeout(() => docs.forEach((d) => d.addEventListener('mousedown', onDown, true)), 0);
-    return () => { clearTimeout(t); docs.forEach((d) => d.removeEventListener('mousedown', onDown, true)); };
-  }, [onClose, ...outsideDocs]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Once it has its place: until then it is hidden, and can't take the keyboard.
-  useEffect(() => { if (pos) ref.current?.querySelector('button[data-layout]')?.focus(); }, [!pos]); // eslint-disable-line react-hooks/exhaustive-deps
-
+export default function LayoutsPopover({ section, sectionLabel, themeStyle, onApply, ...place }) {
+  const { layouts, shape } = useMemo(() => {
+    const blocks = section.blocks || [];
+    const list = generateLayouts(blocks, section.fluidConfig?.gridColumns || 24).map((l) => ({
+      ...l,
+      // As it will be: the section's own look, its blocks in their new places.
+      template: { saved: true, section, pictureWidth: PAGE, blocks: blocks.map((b, i) => ({ ...b, fluid: { ...b.fluid, ...l.placements[i] } })) },
+    }));
+    return { layouts: list, shape: list.length ? shapeOf(list, section.fluidConfig) : PICTURE_SHAPE };
+  }, [section]);
   return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-label={`Layouts for ${sectionLabel}`}
-      className="fixed z-[70] w-[300px] overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-[0_12px_40px_rgba(16,20,30,0.22)]"
-      style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { visibility: 'hidden' }}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
-    >
-      <div className="flex items-center justify-between mb-2">
-        <h2 className="text-[13px] font-semibold text-text-base">Layouts</h2>
-        <button type="button" onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-surface-raised text-muted" aria-label="Close layouts"><X className="w-4 h-4" /></button>
-      </div>
-      <p className="mb-3 text-[11px] text-subtle">
-        Re-arrange this section’s {blocks.length} block{blocks.length === 1 ? '' : 's'} ({blocks.slice(0, 3).map((b) => blockTypeLabel(b.type)).join(', ')}{blocks.length > 3 ? '…' : ''}). Undo brings the old one back.
-      </p>
+    <PagePopover {...place} label={`Layouts for ${sectionLabel}`} title="Layouts" width={420}>
       {layouts.length === 0 ? (
-        <p className="text-xs text-muted">Add a block to this section to see layouts.</p>
+        <p className="text-[13px] text-muted">Add a block to this section to see layouts.</p>
       ) : (
-        <div className="grid grid-cols-2 gap-2">
-          {layouts.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              data-layout={l.id}
-              onClick={() => onApply(l.placements, l.name, l.id)}
-              className="flex flex-col items-center gap-1.5 rounded-lg border border-border p-2 hover:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              aria-label={`Use the "${l.name}" layout`}
-            >
-              <Schematic blocks={blocks} placements={l.placements} gridColumns={G} />
-              <span className="text-[11px] font-medium text-text-base">{l.name}</span>
-            </button>
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-2.5" aria-label="Arrangements of this section">
+          {layouts.map((l, i) => (
+            <li key={l.id} className="group/card relative min-w-0">
+              <div className="overflow-hidden rounded-lg border border-border transition-shadow group-hover/card:border-[hsl(var(--editor-section))] group-hover/card:shadow-[0_0_0_1px_hsl(var(--editor-section))]">
+                <SectionPicture template={l.template} themeStyle={themeStyle} shape={shape} widest={2800} />
+              </div>
+              <div className="mt-1.5 truncate px-1 text-center text-[13px] font-medium leading-5 text-text-base">{l.name}</div>
+              <button
+                type="button"
+                data-layout={l.id}
+                data-first={i === 0 ? '' : undefined}
+                onClick={() => onApply(l.placements, l.name, l.id)}
+                className={`${PICTURE_BUTTON} rounded-lg`}
+                aria-label={`Use the "${l.name}" layout`}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </PagePopover>
   );
 }

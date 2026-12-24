@@ -25,7 +25,8 @@ export async function uploadBlob(buffer, filename, mimeType) {
   const blockBlobClient = containerClient.getBlockBlobClient(blobName);
 
   await blockBlobClient.uploadData(buffer, {
-    blobHTTPHeaders: { blobContentType: mimeType },
+    // Every upload has an address of its own, so a browser may keep what it got.
+    blobHTTPHeaders: { blobContentType: mimeType, blobCacheControl: 'public, max-age=31536000, immutable' },
   });
 
   return {

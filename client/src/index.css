@@ -213,6 +213,7 @@
   font-family: var(--font-body, ui-sans-serif, system-ui, sans-serif);
   background: hsl(var(--background));
   color: hsl(var(--text-base));
+  isolation: isolate; /* section backgrounds behind the content (SectionGround), over the page's own */
 }
 /* Editor controls on a scaled canvas (CanvasFrame) keep their real size:
    --ui-scale is 1 / canvas scale, set on the canvas document. */
@@ -284,14 +285,32 @@
 .form-embed body { background: transparent; }
 /* Per-block heading style (Design tab → Heading). The size shrinks with a
    narrow block (container units) so a big heading still fits on a phone. */
-.public-site .site-block.bh-size :is(h2, .rcmi-ph-title, .rcmi-fc-title) { font-size: min(var(--bh-size), 12cqi); line-height: 1.15; }
-.public-site .site-block.bh-weight :is(h2, .rcmi-ph-title, .rcmi-fc-title) { font-weight: var(--bh-weight); }
-.public-site .site-block.bh-font :is(h2, .rcmi-ph-title, .rcmi-fc-title) { font-family: var(--bh-font); }
+.public-site .site-block.bh-size :is(h2, .site-heading, .rcmi-ph-title, .rcmi-fc-title) { font-size: min(var(--bh-size), 12cqi); line-height: 1.15; }
+.public-site .site-block.bh-weight :is(h2, .site-heading, .rcmi-ph-title, .rcmi-fc-title) { font-weight: var(--bh-weight); }
+.public-site .site-block.bh-font :is(h2, .site-heading, .rcmi-ph-title, .rcmi-fc-title) { font-family: var(--bh-font); }
 /* The same for a Text block that holds the page's title (h1). With other
    headings under it the setting stays theirs, as it was. */
 .public-site .site-block.bh-size:not(:has(h2)) .prose h1 { font-size: min(var(--bh-size), 12cqi); line-height: 1.1; margin-bottom: .4em; }
 .public-site .site-block.bh-weight:not(:has(h2)) .prose h1 { font-weight: var(--bh-weight); }
 .public-site .site-block.bh-font:not(:has(h2)) .prose h1 { font-family: var(--bh-font); }
+/* … or no heading above an h3 or an h4. */
+.public-site .site-block.bh-size:not(:has(h1, h2)) .prose h3,
+.public-site .site-block.bh-size:not(:has(h1, h2, h3)) .prose h4 { font-size: min(var(--bh-size), 12cqi); line-height: 1.2; }
+.public-site .site-block.bh-weight:not(:has(h1, h2)) .prose h3,
+.public-site .site-block.bh-weight:not(:has(h1, h2, h3)) .prose h4 { font-weight: var(--bh-weight); }
+.public-site .site-block.bh-font:not(:has(h1, h2)) .prose h3,
+.public-site .site-block.bh-font:not(:has(h1, h2, h3)) .prose h4 { font-family: var(--bh-font); }
+/* Per-block size of the ordinary text (Design tab → Text size). */
+.public-site .site-block.bt-size :is(.site-text, .prose :is(p, li, blockquote)) { font-size: var(--bt-size); }
+@media (max-width: 767px) {
+  .public-site .site-block.bt-size :is(.site-text, .prose :is(p, li, blockquote)) { font-size: min(var(--bt-size), 10cqi); }
+}
+/* Per-block alignment and color of the text (Design tab): for all its words,
+   also those that have their own otherwise. Cards keep their colors. */
+.public-site .site-block.bt-align .text-center { text-align: inherit; }
+.public-site .site-block.bt-align .site-question { flex: 1; }
+.public-site .site-block.bt-color :is(h2, h2 ~ .site-text, .public-event h3, .public-event .site-text, .public-event-time, .public-trust-item, .public-trust-item strong, .public-service-times span, .rcmi-ph-content) { color: inherit; }
+.public-site .public-split-banner.bt-color p { color: inherit; }
 /* Every block is a size container; its inner grids use @min-[…] container
    variants, so layout follows the block's own width rather than the window. */
 .public-site .site-block { container-type: inline-size; }
@@ -450,7 +469,7 @@
 }
 /* Header nav customization — NavBlock sets --hf-* vars from block content;
    the defaults below reproduce the original theme look exactly, so nothing
-   changes until the header editor's Menu/Dropdown colors are set. */
+   changes until colors are chosen for the menu or its dropdowns. */
 .public-site .hf-nav .public-brand {
   color: var(--hf-bar-text, hsl(var(--text-base)));
 }
@@ -874,19 +893,22 @@
   .public-site .site-block[class*="anim-hover-"]:hover { transform: none; }
   .public-site:not(.site-editor) .site-block--button[class*="anim-hover-"] .public-slider-button:hover { transform: none; }
 }
-.public-site .public-slider-button { display: inline-flex; align-items: center; gap: 9px; min-height: 45px; padding: 0 20px; border: 1px solid transparent; border-radius: 4px; font-size: 12px; font-weight: 600; letter-spacing: .03em; }
+/* (--btn-*: the size chosen for a block's buttons, site/buttonStyle.js. On a
+   phone very big words shrink, as headings do.) */
+@media (max-width: 767px) { .public-site .site-block { --btn-most: max(12px, 8cqi); } }
+.public-site .public-slider-button { display: inline-flex; align-items: center; gap: max(9px, .6em); min-height: var(--btn-h, 45px); padding: var(--btn-y, 0) var(--btn-x, 20px); border: 1px solid transparent; border-radius: 4px; font-size: min(var(--btn-text, 12px), var(--btn-most, 99px)); font-weight: 600; letter-spacing: .03em; }
 .public-site .public-slider-button--gold { background: hsl(var(--accent, 38 43% 49%)); color: #fffefa; }
 .public-site .public-slider-button--outline { border-color: currentColor; color: inherit; background: transparent; }
 .public-site .public-slider-button--default { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
 
 .public-site .public-eyebrow { color: hsl(var(--accent, 38 43% 49%)); font-size: 11px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
 .public-site .public-trust-bar { padding: 25px 0; background: hsl(var(--background)); border-bottom: 1px solid hsl(var(--border)); }
-.public-site .public-trust-item { display: flex; align-items: center; gap: 10px; color: hsl(var(--text-muted)); font-size: 12px; }
+.public-site .public-trust-item { display: flex; align-items: center; justify-content: var(--bt-justify, normal); gap: 10px; color: hsl(var(--text-muted)); font-size: 12px; }
 .public-site .public-trust-item strong { color: hsl(var(--text-base)); font-size: 20px; }
 .public-site .public-split-banner { display: grid; grid-template-columns: 1fr 1fr; max-width: 1160px; margin: 80px auto; overflow: hidden; border-radius: 5px; background: hsl(var(--primary)); color: hsl(var(--text-inverse)); }
 .public-site .public-split-banner > div { padding: 48px; }
 .public-site .public-split-banner > :first-child { border-right: 1px solid rgba(255,255,255,.17); }
-.public-site .public-split-banner h2 { margin: 12px 0 18px; font-size: clamp(2rem, 4vw, 3.7rem); line-height: 1.05; letter-spacing: -.06em; }
+.public-site .public-split-banner h2 { margin: 12px 0 18px; font-size: clamp(2rem, 4 * var(--canvas-vw, 1vw), 3.7rem); line-height: 1.05; letter-spacing: -.06em; }
 .public-site .public-split-banner p { color: rgba(255,255,255,.75); margin-bottom: 26px; }
 .public-site .public-service-times { display: grid; gap: 18px; align-content: center; }
 .public-site .public-service-times > div { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; padding-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,.17); }
@@ -896,17 +918,17 @@
 .public-site .public-feature-card--blue .public-feature-icon { background: #fffefa; }
 .public-site .public-feature-card--navy { background: hsl(var(--primary)); color: hsl(var(--text-inverse)); }
 .public-site .public-feature-card--navy h3 { color: hsl(var(--text-inverse)); }
-.public-site .public-feature-card--navy p { color: rgba(255,255,255,.75); }
+.public-site .public-feature-card--navy .site-text { color: rgba(255,255,255,.75); }
 .public-site .public-section-heading { max-width: 650px; margin-bottom: 46px; }
-.public-site .public-section-heading h2 { margin: 12px 0 14px; font-size: clamp(2.2rem, 4.5vw, 4rem); line-height: 1.1; letter-spacing: -.06em; }
+.public-site .public-section-heading h2 { margin: 12px 0 14px; font-size: clamp(2.2rem, 4.5 * var(--canvas-vw, 1vw), 4rem); line-height: 1.1; letter-spacing: -.06em; }
 .public-site .public-events { border-top: 1px solid hsl(var(--border)); }
 .public-site .public-event { display: grid; grid-template-columns: 112px 1fr auto; align-items: center; gap: 22px; padding: 23px 0; border-bottom: 1px solid hsl(var(--border)); }
 .public-site .public-event-date { color: hsl(var(--accent, 38 43% 49%)); font-size: 11px; font-weight: 700; letter-spacing: .1em; }
 .public-site .public-event h3 { margin: 0; font-size: 18px; }
-.public-site .public-event p { margin: 3px 0 0; color: hsl(var(--text-muted)); font-size: 13px; }
+.public-site .public-event .site-text { margin: 3px 0 0; color: hsl(var(--text-muted)); font-size: 13px; }
 .public-site .public-event-time { color: hsl(var(--text-muted)); font-size: 12px; font-weight: 600; }
 .public-site .public-quote { padding: 92px 0; }
-.public-site .public-quote blockquote { max-width: 900px; margin: 0; font-family: var(--font-serif, Georgia, serif); font-size: clamp(2rem, 4.5vw, 4.6rem); line-height: 1.15; letter-spacing: -.055em; }
+.public-site .public-quote blockquote { max-width: 900px; margin: 0; font-family: var(--font-serif, Georgia, serif); font-size: clamp(2rem, 4.5 * var(--canvas-vw, 1vw), 4.6rem); line-height: 1.15; letter-spacing: -.055em; }
 .public-site .public-quote cite { display: block; margin-top: 25px; color: hsl(var(--text-muted)); font-size: 12px; font-style: normal; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .public-site .public-contact-form { padding: 32px; border-radius: 5px; background: #fffefa; color: hsl(var(--text-base)); text-align: left; }
 .public-site .public-contact-form input,
@@ -1009,6 +1031,9 @@
 }
 
 /* Placeholder for empty contentEditable elements in web editor */
+.site-editor [contenteditable="true"]:empty::before { color: inherit; } /* readable on a button or a photo, too */
+/* What visitors read there while it is blank: it looks as it does for them. */
+.site-editor .site-edit-prompt[contenteditable="true"]:empty::before { font-style: inherit; opacity: 1; }
 [contenteditable="true"]:empty::before {
   content: attr(data-placeholder);
   color: hsl(var(--text-subtle));
@@ -1498,6 +1523,11 @@
     margin-bottom: 0.375rem;
   }
 
+  /* Behind a picture that can be seen through (FilePicture) */
+  .see-through {
+    background: repeating-conic-gradient(rgb(128 128 128 / 0.32) 0 25%, rgb(128 128 128 / 0.16) 0 50%) 0 0 / 14px 14px;
+  }
+
   /* Empty state canvas */
   .empty-state {
     text-align: center;
@@ -1674,9 +1704,10 @@
 /* Fluid Engine responsive grids — show desktop grid by default, mobile grid on small screens */
 .fluid-grid-mobile { display: none !important; }
 /* Between phone and desktop: rows grow with their content (growingRows in
-   site/SiteSections.jsx). !important because the grid's style is inline. */
+   site/SiteSections.jsx). !important because the grid's style is inline.
+   .fluid-grid-canvas: the same grid in the editor. */
 @media (min-width: 768px) and (max-width: 1199.98px) {
-  .fluid-grid-desktop {
+  .fluid-grid-desktop, .fluid-grid-canvas {
     grid-template-rows: var(--grow-rows) !important;
     min-height: var(--grow-min);
     align-content: start !important;
@@ -1745,39 +1776,52 @@
 }
 /* Content is always visible while editing (no scroll-reveal). */
 .public-site.site-editor .public-reveal { opacity: 1; transform: none; transition: none; }
-/* Site header/footer are shown for context but edited elsewhere. */
+/* What is shown for context but edited elsewhere (SiteFrame.jsx). */
 .site-editor-frame { position: relative; }
 .site-editor-frame > .site-editor-frame-content { pointer-events: none; user-select: none; }
 .site-editor-frame > .site-editor-frame-cta { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .12s ease; background: hsl(var(--admin-primary) / .06); outline: 2px dashed hsl(var(--admin-primary) / .5); outline-offset: -2px; z-index: 5; }
 .site-editor-frame:hover > .site-editor-frame-cta,
 .site-editor-frame > .site-editor-frame-cta:focus-within { opacity: 1; }
+/* Between the header and the footer while those are edited: the start of the
+   home page, dimmed, still, and fading where it goes on. */
+.site-editor-home { flex: 1 0 320px; }
+.site-editor-home > .site-editor-frame-content { position: absolute; inset: 0; overflow: hidden; opacity: .4; mask-image: linear-gradient(#000 50%, transparent); }
+.site-editor-home .rcmi-marquee-track { animation: none; }
 /* Editor Preview (UX plan 2.3) renders the public site inside the canvas
    iframe, which scrolls like a browser window — so the reveal observer
    (written for the top window) never sees it. Show content as it lands. */
 /* (Preview no longer forces content visible: WebEditor runs the same
    reveal observer inside the preview frame, so appear animations play.) */
 /* Keyboard focus on a canvas block (V6): a double ring (white + primary), so
-   it reads on any background and never looks like the faint hover outline or
-   the solid selection outline (both are inline `outline` styles). */
+   it reads on any background and never looks like the faint frame of a block
+   that is pointed at. A selected block has a frame of its own instead. */
 .public-site.site-editor [data-block-id]:focus-visible {
   box-shadow: 0 0 0 3px #fff, 0 0 0 5px hsl(var(--admin-primary));
 }
 /* "+ Add item" and link-URL controls rendered by editable site fields. */
 .site-edit-add { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px dashed hsl(var(--border-strong)); border-radius: 999px; background: hsl(var(--surface) / .9); color: hsl(var(--text-muted)); font-size: 12px; font-weight: 600; line-height: 1.2; min-height: 32px; }
 .site-edit-add:hover { border-color: hsl(var(--primary)); color: hsl(var(--primary)); }
-.site-edit-link { display: inline-flex; align-items: center; gap: 6px; }
-.site-edit-link-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px; background: hsl(var(--surface)); color: hsl(var(--text-muted)); box-shadow: 0 1px 3px rgba(16,20,30,.18); }
+/* A link on the canvas is the site's own element. The button for its address is
+   on its corner, taking no room, and shows while the link is pointed at or
+   edited. */
+:where(.site-edit-link) { position: relative; }
+.site-edit-link-btn { position: absolute; left: calc(100% - 11px); bottom: calc(100% - 11px); z-index: 5; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px; background: hsl(var(--surface)); color: hsl(var(--text-muted)); box-shadow: 0 1px 4px rgba(16,20,30,.28); transform-origin: bottom left; opacity: 0; transition: opacity .12s ease; }
 .site-edit-link-btn:hover { color: hsl(var(--primary)); }
-/* UX plan 2.5: the link bubble shows only while its button is hovered or
-   focused — at rest a page full of buttons no longer wears editor badges. */
-.site-edit-link > .site-edit-link-btn { opacity: 0; transition: opacity .12s ease; }
 .site-edit-link:hover > .site-edit-link-btn,
 .site-edit-link:focus-within > .site-edit-link-btn { opacity: 1; }
 @media (hover: none) { .site-edit-link > .site-edit-link-btn { opacity: 1; } }
-/* Empty optional field: an editor chip, never site-styled content. */
+/* What is around optional texts and buttons goes when none of them is there. */
+.site-editor [data-optional]:not(:has([contenteditable])) { display: none; }
+/* An editor chip on the page (Add image, Add video), never like the site's own content. */
 .site-edit-optional { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; min-height: 26px; border: 1px dashed hsl(var(--editor-block) / .7); border-radius: 999px; background: hsl(0 0% 100% / .92); color: hsl(var(--editor-block-text)); font: 600 12px/1.2 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; vertical-align: middle; cursor: pointer; }
 .site-edit-optional:hover, .site-edit-optional:focus-visible { border-style: solid; background: #fff; outline: none; }
 .site-edit-optional:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px hsl(var(--editor-block)); }
+/* Cards with words over their photo: its Add button is in a corner they leave
+   free, and clicks beside them reach the photo. (Zoe's are on a bar.) */
+.site-edit-corner { position: absolute; z-index: 3; top: 8px; right: 8px; display: flex; cursor: pointer; }
+.rcmi-fc--effect-apollo .site-edit-corner { inset: auto auto 8px 8px; }
+.site-editor :is(.rcmi-fc-grid--hover .rcmi-fc:not(.rcmi-fc--effect-zoe) figcaption, .rcmi-fc-grid--layout-overlay .rcmi-fc-body) { pointer-events: none; }
+.site-editor :is(.rcmi-fc-grid--hover figcaption, .rcmi-fc-grid--layout-overlay .rcmi-fc-body) :is([contenteditable], a, button) { pointer-events: auto; }
 
 /* Settings panel: animation presets move when you point at (or tab to) one. */
 @keyframes motion-up { from { opacity: 0; transform: translateY(10px); } }
@@ -1788,6 +1832,7 @@
 @keyframes motion-lift { 50% { transform: translateY(-4px); box-shadow: 0 6px 8px rgba(16, 20, 30, .3); } }
 @keyframes motion-glow { 50% { box-shadow: 0 0 0 4px hsl(var(--primary) / .3); } }
 @keyframes motion-dim { 50% { opacity: .35; } }
+@keyframes motion-parallax { 25% { transform: translateY(calc(var(--move) * -1)); } 75% { transform: translateY(var(--move)); } }
 @media (prefers-reduced-motion: no-preference) {
   :is(.group\/tile:hover, .group\/tile:focus-visible) .motion-tile { animation-duration: .7s; animation-timing-function: ease; animation-iteration-count: infinite; animation-delay: .05s; }
   :is(.group\/tile:hover, .group\/tile:focus-visible) .motion-tile[data-motion^="appear"] { animation-duration: 1.2s; }
@@ -1799,6 +1844,7 @@
   :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="hover-lift"] { animation-name: motion-lift; }
   :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="hover-glow"] { animation-name: motion-glow; }
   :is(.group\/tile:hover, .group\/tile:focus-visible) [data-motion="hover-dim"] { animation-name: motion-dim; }
+  :is(.group\/tile:hover, .group\/tile:focus-visible) .moves-tile { animation: motion-parallax 2.4s ease-in-out .05s infinite; }
 }
 
 .no-spin::-webkit-inner-spin-button, .no-spin::-webkit-outer-spin-button { appearance: none; margin: 0; }

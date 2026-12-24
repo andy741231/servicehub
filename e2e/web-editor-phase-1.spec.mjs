@@ -76,7 +76,7 @@ const versionsFixture = [
   { id: 'version-1', pageId: 'page-phase-1', versionNumber: 1, title: 'Draft checkpoint one', createdAt: '2026-01-01T12:00:00.000Z', savedByName: 'Editor One', snapshot: {} },
 ];
 
-async function mockEditorApi(page, { sections = editorSections(), restoredSections = null, beforeSave = null } = {}) {
+async function mockEditorApi(page, { sections = editorSections(), restoredSections = null, beforeSave = null, hasUnpublishedChanges = false } = {}) {
   const log = {
     requests: [],
     saves: [],
@@ -105,7 +105,7 @@ async function mockEditorApi(page, { sections = editorSections(), restoredSectio
         },
       });
     }
-    if (method === 'GET' && path === `/api/web/admin/${SLUG}`) return fulfill(route, 200, pageFixture({ sections }));
+    if (method === 'GET' && path === `/api/web/admin/${SLUG}`) return fulfill(route, 200, pageFixture({ sections, hasUnpublishedChanges }));
     if (method === 'GET' && path === `/api/web/page/${SLUG}/versions`) return fulfill(route, 200, { versions: versionsFixture });
     if (method === 'PUT' && path === `/api/web/${SLUG}`) {
       const body = request.postDataJSON();
@@ -197,7 +197,7 @@ test('version history is a modal dialog with wrapped focus and save-before-resto
     await page.getByRole('menuitem', { name: 'Version history', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Page version history' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('Restoring replaces your draft. Your published page is not republished.')).toBeVisible();
+    await expect(dialog.getByText('Restoring replaces your draft. Visitors see it once you publish.')).toBeVisible();
     const close = dialog.getByRole('button', { name: 'Close history' });
     const refresh = dialog.getByRole('button', { name: 'Refresh history' });
     const firstVersion = dialog.getByRole('button', { name: /Draft checkpoint two/ });
@@ -225,7 +225,7 @@ test('version history is a modal dialog with wrapped focus and save-before-resto
     await expect(editable).toBeFocused();
     await page.keyboard.press('End');
     await page.keyboard.type('X');
-    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await expect(page.getByTestId('page-subtitle')).toHaveText('Saving…');
 
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('menuitem', { name: 'Version history', exact: true }).click();
@@ -260,7 +260,7 @@ test('legacy starter text warns before publish, while a new Text block stays emp
   const starter = 'Start writing your content here...';
   const sections = editorSections();
   sections[0].blocks = [textBlock('legacy-text', 'section-1', 0, starter, full(1, 4))];
-  const mock = await mockEditorApi(page, { sections });
+  const mock = await mockEditorApi(page, { sections, hasUnpublishedChanges: true });
   await openEditor(page);
 
   await page.getByRole('button', { name: 'Publish', exact: true }).click();

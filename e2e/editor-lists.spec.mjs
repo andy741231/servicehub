@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BLOCK_TYPES, makeDefaultBlockContent } from '../client/src/pages/web/editor/editorUtils.js';
 import {
-  test, expect, SLUG, SECTIONS, PICTURE, at, sec, text, PICNIC, CHOIR, mockApi, canvas, secEl, blocksIn, outline, settings, blockList, sectionList, undo, open, saved, press, placeOf, focused,
+  test, expect, SLUG, SECTIONS, PICTURE, at, sec, text, PICNIC, CHOIR, mockApi, canvas, secEl, blocksIn, outline, settings, openSettings, blockList, sectionList, undo, open, saved, press, placeOf, focused, addToBlock,
 } from './made-up-editor.mjs';
 
 // Scrollbars take room, as in an ordinary browser on Windows: Playwright hides them.
@@ -96,7 +96,7 @@ test('block list: search finds blocks and sections, an exact name first, and Ent
     ['hero', 'Add Photo behind section'],
     ['testimonials', 'Add Stories section'],
     ['trust bar', 'Add Proof points section'],
-    ['parallax', 'Add Moving layers section'],
+    ['parallax', 'Add Parallax section'],
     ['highlights', 'Add Cards block'],
     ['spacer', 'Add Divider block'],
   ]) {
@@ -240,7 +240,7 @@ test('an empty section with a colour of its own is not replaced', async ({ page 
 
 // ── The section list ───────────────────────────────────────────────────────
 const READY = {
-  Hero: ['Photo behind', 'Photo beside', 'Words only', 'Video behind', 'Moving layers', 'Slideshow'],
+  Hero: ['Photo behind', 'Photo beside', 'Words only', 'Video behind', 'Parallax', 'Slideshow'],
   Story: ['Call to action', 'Image and text', 'Quote', 'Two columns of text'],
   Cards: ['Photo cards', 'Icon cards', 'Numbered steps', 'Stories', 'Proof points', 'Three columns of text'],
   'Photos and video': ['Big and small photos', 'Photo grid', 'Video'],
@@ -426,7 +426,7 @@ test('a hero waits for its photo: choose one, or leave it out', async ({ page })
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(canvas(page).locator('.site-preview').getByRole('heading', { level: 1 }).first()).toHaveText('A place to belong');
   await expectNoStandIns(canvas(page));
-  await page.getByRole('button', { name: 'Back to editor' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
 
   // Closing the window changes nothing.
   const add = hero.getByRole('button', { name: 'Add photo' });
@@ -483,7 +483,7 @@ test('a photo can be uploaded; cancelling while it uploads changes nothing', asy
   await saved(state, (s) => s[3].fluidConfig.backgroundImage).toBe('/uploads/made-up-new.svg');
 });
 
-test('a video behind and moving layers wait for theirs too', async ({ page }) => {
+test('a video behind and a parallax wait for theirs too', async ({ page }) => {
   const state = await open(page);
   await addSection(await openSections(page), 'Video behind');
   await secEl(page, 3).getByRole('button', { name: 'Add video' }).click();
@@ -494,8 +494,8 @@ test('a video behind and moving layers wait for theirs too', async ({ page }) =>
   await saved(state, (s) => s[3].fluidConfig.backgroundVideo).toBe(CHOIR);
   expect(cfgOf(state, 3)).not.toHaveProperty('wantsMedia');
 
-  // Moving layers is one block, so the photo is the block's.
-  await addSection(await openSections(page), 'Moving layers');
+  // A parallax is one block, so the photo is the block's.
+  await addSection(await openSections(page), 'Parallax');
   const layers = secEl(page, 4);
   await expect(layers.locator('[data-sample-photo]')).toHaveCount(1);
   await press(layers.getByRole('button', { name: 'Add photo' })); // one click, like on a section
@@ -508,10 +508,12 @@ test('a video behind and moving layers wait for theirs too', async ({ page }) =>
   expect(state.saves.at(-1).sections[4].blocks[0].content).not.toHaveProperty('wantsMedia');
 
   // Left out.
-  await addSection(await openSections(page), 'Moving layers');
+  await addSection(await openSections(page), 'Parallax');
   await press(secEl(page, 5).getByRole('button', { name: 'Leave out the photo' }));
   await expect(secEl(page, 5).locator('[data-sample-photo]')).toHaveCount(0);
   await saved(state, (s) => s[5] && 'wantsMedia' in s[5].blocks[0].content).toBe(false);
+  await addToBlock(page, 'Image'); // later after all
+  await expect(page.getByRole('dialog', { name: 'Add image' })).toBeVisible();
 });
 
 test('an empty image and an empty video show a drawing with an Add button, in the editor only', async ({ page }) => {
@@ -586,29 +588,43 @@ test('an empty slide’s Add button is clear of everything else, on a small slid
   await saved(state, (s) => s[0].blocks[0].content.slides[0].image).toBe(PICNIC);
 });
 
-test('a gallery’s empty photos have an Add button and room for a caption', async ({ page }) => {
+test('a gallery’s empty photos have an Add button; one more, and captions, are under "+ Add"', async ({ page }) => {
   const state = await open(page);
   const list = await openBlocks(page, 1);
   await list.getByRole('button', { name: 'Add Gallery block' }).click();
   await page.keyboard.press('Escape');
   const gallery = blocksIn(page, 1);
-  await expect(gallery.getByText('Add image', { exact: true })).toHaveCount(4); // three photos, and one more
-  await gallery.getByRole('button', { name: 'Caption' }).first().click();
+  await expect(gallery.getByText('Add image', { exact: true })).toHaveCount(3);
+  await addToBlock(page, 'Image');
+  await expect(gallery.getByText('Add image', { exact: true })).toHaveCount(4);
+  // Room for a caption on every photo, the keyboard in the first. Those left blank are gone again.
+  const captions = gallery.locator('[data-field$=".caption"]');
+  await expect(captions).toHaveCount(0);
+  await addToBlock(page, 'Caption');
+  await expect(captions).toHaveCount(4);
   await page.keyboard.type('Picnic');
   await page.keyboard.press('Escape');
-  await saved(state, (s) => s[1].blocks[0].content.images.map((im) => im.caption)).toEqual(['Picnic', '', '']);
-  await expect(gallery.getByRole('button', { name: 'Caption' })).toHaveCount(2);
+  await saved(state, (s) => s[1].blocks[0].content.images.map((im) => im.caption)).toEqual(['Picnic', '', '', '']);
+  await press(blocksIn(page, 0).first());
+  await expect(captions).toHaveText(['Picnic']);
 });
 
 test('the layouts of a section open with the keyboard in them', async ({ page }) => {
   const state = await open(page, { sections: [sec('s1', [text('a', '<p>One</p>', at(1, 13, 1, 4)), text('b', '<p>Two</p>', at(13, 25, 1, 4))])] });
   await secEl(page, 0).focus();
   await page.keyboard.press('Enter');
-  await secEl(page, 0).getByRole('button', { name: 'Layouts' }).click();
+  const button = secEl(page, 0).getByRole('button', { name: 'Layouts' });
+  await button.press('Enter');
   const list = page.getByRole('dialog', { name: 'Layouts for Section 1' });
   await expect(list.locator('button[data-layout]').first()).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(list).toHaveCount(0);
+  await expect(button).toBeFocused();
+  // After a click no layout looks chosen; the window itself has the keyboard.
+  await secEl(page, 0).click({ position: { x: 600, y: 330 } });
+  await button.click();
+  await expect(list).toBeFocused();
+  await page.keyboard.press('Escape');
   expect(state.saves).toEqual([]);
 });
 
@@ -618,7 +634,7 @@ test('cards count by themselves, or say what is typed', async ({ page }) => {
   const list = await openBlocks(page, 1);
   await list.getByRole('button', { name: 'Add Cards block' }).click();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await canvas(page).getByRole('button', { name: 'Block settings' }).click();
   const panel = settings(page);
   await panel.getByRole('tab', { name: 'Design' }).click();
   await panel.getByRole('radiogroup', { name: 'Card with' }).getByRole('radio', { name: 'Number' }).click();
@@ -653,9 +669,9 @@ const WORDS = { // a line of each one's starting content
 };
 
 test('blocks that are no longer offered still show and can still be edited', async ({ page }) => {
-  expect(OLD).toHaveLength(12);
+  expect(OLD).toHaveLength(13);
   const state = await open(page, { sections: OLD.map((b) => sec(`s-${b.id}`, [{ id: b.id, type: b.id, content: makeDefaultBlockContent(b.id), fluid: at(1, 25, 1, 1 + b.rows) }])) });
-  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await openSettings(page);
   const panel = settings(page);
   for (const [i, { id, name }] of OLD.entries()) {
     const block = canvas(page).locator(`[data-block-id="${id}"]`);
@@ -687,54 +703,6 @@ test('blocks that are no longer offered still show and can still be edited', asy
   const site = page.locator('main');
   await expect(site.getByText('Come as you are.').first()).toBeVisible();
   for (const [id, words] of Object.entries(WORDS)) if (id !== 'quote') await expect(site.getByText(words).first(), id).toBeAttached();
-});
-
-// ── Header & Footer ────────────────────────────────────────────────────────
-test('the footer’s list has its own blocks first, and no sections', async ({ page }) => {
-  const state = await mockApi(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/hub-admin/web/header-footer');
-  await page.getByRole('tab', { name: 'Footer' }).click();
-  const footer = page.frameLocator('iframe[title="Footer canvas"]');
-  const blocks = footer.locator('[data-block-id]');
-  await blocks.first().hover({ force: true });
-  const before = await blocks.count();
-  await footer.getByRole('toolbar', { name: 'Section tools' }).getByRole('button', { name: 'Add Block' }).click();
-  const list = blockList(page);
-  const search = list.getByRole('searchbox', { name: 'Find a block' });
-  await expect(search).toBeFocused();
-  expect(await groupsOf(list)).toEqual([['Header & footer', ['Navigation', 'Logo', 'Link list', 'Footer text']], ...Object.entries(BLOCKS)]);
-  expect((await tileLooks(list)).filter((t) => !t.ok).map((t) => t.name)).toEqual([]);
-  await expect(list.getByRole('button', { name: /section$/ })).toHaveCount(0);
-  await expect(list.getByRole('button', { name: 'See all' })).toHaveCount(0);
-  await page.screenshot({ path: path.join(SHOTS, 'footer-blocks.png') });
-  await search.fill('faq'); // on a page also a section
-  await expect(list.locator('[data-best]')).toHaveAttribute('aria-label', 'Add Accordion block');
-  await search.fill('hero');
-  await expect(list.getByText('Nothing fits “hero”. Try another word.')).toBeVisible();
-  await search.fill('link list');
-  await page.keyboard.press('Enter');
-  await expect(blocks).toHaveCount(before + 1);
-  await expect(list).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(list).toHaveCount(0);
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect.poll(() => state.homeSaves.length).toBe(1);
-  expect(state.homeSaves[0].footer.sections[0].blocks.at(-1).type).toBe('link-list');
-});
-
-test('the footer’s lowest block can be picked with animations off, and its menu shows whole', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' }); // this crashed the screen
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await mockApi(page);
-  await page.goto('/hub-admin/web/header-footer');
-  await page.getByRole('tab', { name: 'Footer' }).click();
-  const footer = page.frameLocator('iframe[title="Footer canvas"]');
-  await press(footer.getByText('Made for belonging'));
-  await footer.getByRole('toolbar', { name: 'Block actions' }).locator('[aria-haspopup="menu"]').click();
-  const items = footer.getByRole('menuitem');
-  await expect(items.last()).toHaveText('Send to back');
-  for (const item of await items.all()) await expect(item).toBeInViewport({ ratio: 1 });
 });
 
 // ── Small windows ──────────────────────────────────────────────────────────

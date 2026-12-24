@@ -1,10 +1,9 @@
 /**
  * Chrome blocks — block types that only make sense inside the site header
- * and footer (registered with `chromeOnly` in BLOCK_TYPES, so they appear
- * only in the Header & Footer editor's block picker):
+ * and footer (BLOCK_TYPES has them as `footerOnly`: they are in no page's
+ * block list):
  *
- *   nav         Site logo + navigation + CTA + mobile drawer (the whole
- *               header bar's inner row).
+ *   nav         Site logo + navigation + CTA + mobile drawer: the header.
  *   logo        The brand mark + site name + subtitle on its own.
  *   link-list   A `.public-footer-links` list of editable links.
  *   footer-text Small footer text (blurb, contact info, copyright, tagline).
@@ -12,13 +11,13 @@
  * Blocks can't see `pageData` (SiteBlock only passes `block`), so site-wide
  * chrome data — nav links, site title, the current path for active-link
  * styling — travels through `ChromeDataContext`. `SiteHeader`/`SiteFooter`
- * provide it on the public site and the editor canvas; the Header & Footer
- * editor's ChromeEditor provides it on its stage.
+ * provide it, on the public site as in the editor; WebEditor does around the
+ * footer while that is edited.
  *
- * `base` prefixes the editable field paths. Blocks edited through
- * FluidBlock's own SiteEditProvider (content = block.content) use the
- * default ''; the legacy header markup, still rendered under the
- * {header, footer}-shaped provider for un-migrated data, passes 'header.'.
+ * `base` prefixes the editable field paths. Blocks edited through a
+ * SiteEditProvider of their own (content = block.content) use the default '';
+ * the legacy header markup, for data from before there were blocks in it,
+ * passes 'header.'.
  */
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Menu, X, Plus } from 'lucide-react';
@@ -61,11 +60,10 @@ export function LogoBlock({ c, cc = '', sStyle, base = '' }) {
       style={sStyle}
       onClick={(e) => edit && e.preventDefault()}
     >
-      {imageUrl
-        ? <Image path={`${base}imageUrl`} value={imageUrl} alt={text} className="object-contain" style={logoStyle} />
-        : edit
-          ? <Image path={`${base}imageUrl`} value="" alt={text} compact placeholder="Add logo" className="h-9 w-9 rounded-md" />
-          : <span className="public-brand-mark" aria-hidden="true">{(text || 'H').charAt(0).toUpperCase()}</span>}
+      <Image
+        path={`${base}imageUrl`} value={imageUrl} alt={text} className="object-contain" style={logoStyle} placeholder="Add logo"
+        empty={<span className="public-brand-mark" aria-hidden="true">{(text || 'H').charAt(0).toUpperCase()}</span>}
+      />
       <span className="leading-tight tracking-wide">
         <Text as="span" path={`${base}text`} plain value={text} style={titleStyle} />
         {showSubtitle && (
@@ -85,7 +83,7 @@ const BAR_GAP = 16; // the least room between the logo, the menu and the buttons
  * together ('compact'), and if that isn't enough the menu button takes over
  * ('collapsed').
  */
-function useMenuFit(rowRef, enabled, content) {
+function useMenuFit(rowRef, enabled, ...content) {
   const [fit, setFit] = useState('full');
   useLayoutEffect(() => {
     const row = rowRef.current;
@@ -98,7 +96,7 @@ function useMenuFit(rowRef, enabled, content) {
       const room = row.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
       const fits = (compact) => {
         nav.toggleAttribute('data-compact', compact);
-        const parts = [...row.children].filter((el) => el.offsetWidth && !el.matches('[data-menu-toggle]'));
+        const parts = [...row.children].filter((el) => el.offsetWidth && !el.matches('[data-menu-toggle], .site-editor-chrome'));
         return parts.reduce((sum, el) => sum + el.offsetWidth, BAR_GAP * (parts.length - 1)) <= room;
       };
       nav.style.display = 'flex'; // its natural width, also while collapsed
@@ -115,7 +113,7 @@ function useMenuFit(rowRef, enabled, content) {
     let live = true;
     row.ownerDocument.fonts?.ready.then(() => { if (live) measure(); });
     return () => { live = false; watch.disconnect(); };
-  }, [enabled, content]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, ...content]); // eslint-disable-line react-hooks/exhaustive-deps
   return fit;
 }
 
@@ -131,8 +129,9 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
 
 
   const isActive = (href) => isActivePath(href, currentPath);
-  // Not in the editor: a hidden menu couldn't be clicked to style it.
-  const fit = useMenuFit(rowRef, !edit && nav.length > 0, nav);
+  const fits = useMenuFit(rowRef, nav.length > 0, nav, ctas.map((b) => b.text).join('\n'));
+  // The editor says so instead of hiding the menu, which couldn't be clicked to style it then.
+  const fit = edit && fits === 'collapsed' ? 'compact' : fits;
   const collapsed = fit === 'collapsed';
 
   // Menu/dropdown/CTA colors live on content and arrive as --hf-* CSS vars
@@ -183,7 +182,7 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
             where they don't. */}
         {nav.length > 0 && <DesktopMenu nav={nav} isActive={isActive} edit={edit} navSettings={navSettings} fit={fit} />}
 
-        {(ctas.length > 0 || edit) && (
+        {ctas.length > 0 && (
           <div className={`hidden md:flex items-center gap-2 shrink-0 ${collapsed ? 'ml-auto mr-3' : 'max-lg:ml-auto max-lg:mr-3'}`}>
             {ctas.map((b, i) => (
               <Link
@@ -204,17 +203,25 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
                 placeholder="Button"
               />
             ))}
-            {edit && ctas.length < 3 && (
-              <button
-                type="button"
-                className="site-editor-chrome site-edit-add shrink-0"
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={() => edit.update(`${base}ctas`, [...ctas, { text: 'Button', href: '/' }])}
-                aria-label="Add header button"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add
-              </button>
-            )}
+          </div>
+        )}
+        {/* In the editor: under the bar, where it takes no room from the menu. */}
+        {edit && fits === 'collapsed' && (
+          <p className="site-editor-chrome absolute left-1/2 top-full mt-3.5 hidden -translate-x-1/2 text-xs font-medium text-warning lg:block" data-menu-too-wide="">
+            The links don’t fit beside the buttons: visitors get a menu button instead.
+          </p>
+        )}
+        {edit && ctas.length < 3 && (
+          <div className="site-editor-chrome absolute right-6 top-full mt-1.5 hidden md:block">
+            <button
+              type="button"
+              className="site-edit-add"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => edit.update(`${base}ctas`, [...ctas, { text: 'Button', href: '/' }])}
+              aria-label="Add header button"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add button
+            </button>
           </div>
         )}
 
@@ -240,19 +247,20 @@ export function NavBlock({ c, cc = '', sStyle, base = '', containerClass = 'publ
           isActive={isActive}
           edit={edit}
           collapsed={collapsed}
-          onNavigate={() => setMobileOpen(false)}
+          onNavigate={edit ? undefined : () => setMobileOpen(false)}
           footer={ctas.some((b) => b.text) && (
             <div className="flex flex-col gap-2 pt-3 md:hidden">
-              {ctas.filter((b) => b.text).map((b, i) => (
+              {ctas.map((b, i) => b.text && (
                 <a
                   key={i}
+                  data-cta={edit ? i : undefined}
                   href={isSafeUrl(b.href) || '#'}
                   className="public-header-cta hf-cta min-h-[44px] w-full justify-center"
                   style={{
                     '--hf-cta-text': ok(b.textColor) ? b.textColor : undefined,
                     '--hf-cta-bg': ok(b.backgroundColor) ? b.backgroundColor : undefined,
                   }}
-                  onClick={(e) => { if (edit) e.preventDefault(); setMobileOpen(false); }}
+                  onClick={edit ? undefined : () => setMobileOpen(false)}
                 >
                   {b.text}
                 </a>
@@ -278,7 +286,7 @@ export function LinkListBlock({ c, cc = '', sStyle }) {
 }
 
 /** Small footer text: blurb, contact info, copyright, tagline.
- *  content = { content: rich text, size: 'sm'|'xs', align: 'left'|'right'|... } */
+ *  content = { content: rich text, size: 'sm'|'xs' }; aligned by its style, like any block. */
 export function ChromeTextBlock({ c, cc = '', sStyle }) {
   const size = c?.size === 'xs' ? 'text-xs opacity-70' : 'text-sm opacity-80';
   return (
@@ -288,7 +296,7 @@ export function ChromeTextBlock({ c, cc = '', sStyle }) {
       value={c?.content}
       multiline
       className={`${size} break-words ${cc}`}
-      style={{ textAlign: c?.align || undefined, ...sStyle }}
+      style={sStyle}
       placeholder="Text…"
     />
   );

@@ -39,7 +39,7 @@ How each item was checked is in brackets: **[tried]** means it was reproduced wi
 
 ## Campaigns
 
-11. **Emails over about 100,000 characters can't be saved**, and the message is only "Something went wrong!". It's the server's limit on the size of a request, `express.json()` in `server/src/index.js`. [code]
+11. **Emails over about 100,000 characters can't be saved**, and the message is only "Something went wrong!". It's the server's limit on the size of a request, `small` in `server/src/middleware/jsonBody.js` (pages of the website have their own, larger one). The server now answers 413 with a reason; the email screens don't show it yet. [code]
 12. **Preview shows `{{name}}`** instead of an example name. [code]
 13. **There's no "send me a test" on the campaign screen.** The separate Test Email screen sends its own text, not the campaign. [code]
 14. **The buttons still work on a campaign that was already sent.** The server refuses, so nothing goes out twice, but the screen should not offer it. [code]

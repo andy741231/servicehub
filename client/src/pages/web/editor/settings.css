@@ -1,6 +1,6 @@
-/* Widgets of the settings panel (inspectorControls.jsx), in the web editor and in
-   Header & Footer. */
+/* Widgets of the settings panel (inspectorControls.jsx). */
 .web-editor-range {
+  --track: linear-gradient(to right, hsl(var(--text-muted) / .22) var(--from), hsl(var(--primary)) var(--from) var(--to), hsl(var(--text-muted) / .22) var(--to));
   height: 20px; /* easy to grab */
   margin: 0;
   appearance: none;
@@ -10,10 +10,9 @@
 .web-editor-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, hsl(var(--primary)) var(--at), hsl(var(--text-muted) / .22) var(--at));
+  background: var(--track);
 }
-.web-editor-range::-moz-range-track { height: 4px; border-radius: 2px; background: hsl(var(--text-muted) / .22); }
-.web-editor-range::-moz-range-progress { height: 4px; border-radius: 2px; background: hsl(var(--primary)); }
+.web-editor-range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
 .web-editor-range::-webkit-slider-thumb {
   width: 16px;
   height: 16px;

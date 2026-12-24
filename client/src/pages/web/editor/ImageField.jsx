@@ -5,26 +5,21 @@
  * `focus` ({ x, y }, in %) with `onFocus`: a click on the picture says what must
  * stay in view when it is cropped, so that needs no picture of its own.
  * `standIn`: the picture in use while this one is empty (a photo for phones).
- * `shade`: how much the photo is darkened on the page, in %.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Images, Link2, Loader2, Trash2, Upload } from 'lucide-react';
-import api from '../../../utils/api';
+import { KINDS, accepted } from '../files.js';
+import { uploadFile } from '../uploadFile.js';
 import AssetLibrary from './AssetLibrary';
 import FocalPointPicker, { PictureBox } from './FocalPointPicker';
 import { inputCls, labelCls } from './inspectorControls';
 
-const KINDS = {
-  image: { noun: 'image', a: 'an image', accept: 'image/*' },
-  video: { noun: 'video', a: 'a video', accept: 'video/mp4,video/webm' },
-  audio: { noun: 'audio', a: 'an audio file', accept: 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg' },
-};
 const button = 'inline-flex h-9 items-center justify-center gap-1.5 rounded-md border text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60';
 
-export default function ImageField({ label, value, onChange, kind = 'image', focus, onFocus, standIn, shade = 0 }) {
-  const { noun, a, accept } = KINDS[kind];
+export default function ImageField({ label, value, onChange, kind = 'image', focus, onFocus, standIn }) {
+  const { an } = KINDS[kind];
   const inputRef = useRef(null);
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null); // of an upload: 0 to 1
   const [error, setError] = useState('');
   const [text, setText] = useState(value || '');
   const [showLibrary, setShowLibrary] = useState(false);
@@ -35,15 +30,12 @@ export default function ImageField({ label, value, onChange, kind = 'image', foc
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setBusy(true); setError('');
+    setProgress(0); setError('');
     try {
-      const form = new FormData();
-      form.append('file', file);
-      const { data } = await api.post('/web/assets', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-      onChange(data.url);
-    } catch {
-      setError('Upload failed — check the file type and size.');
-    } finally { setBusy(false); }
+      onChange((await uploadFile(file, { kind, onProgress: setProgress })).url);
+    } catch (problem) {
+      setError(problem.message);
+    } finally { setProgress(null); }
   };
   const commit = () => { if (text.trim() !== (value || '')) onChange(text.trim() || undefined); };
 
@@ -58,11 +50,7 @@ export default function ImageField({ label, value, onChange, kind = 'image', foc
         <div className="rounded-[10px] border border-border bg-[hsl(var(--text-muted)/0.1)] p-1">
           {focus && onFocus
             ? <FocalPointPicker imageUrl={picture} x={focus.x} y={focus.y} onChange={onFocus} onBroken={() => setBroken(true)} />
-            : (
-              <PictureBox src={picture} onBroken={() => setBroken(true)}>
-                {shade > 0 && <span className="absolute inset-0 bg-black" style={{ opacity: shade / 100 }} aria-hidden="true" />}
-              </PictureBox>
-            )}
+            : <PictureBox src={picture} onBroken={() => setBroken(true)} />}
         </div>
         {focus && onFocus && <p className="mt-1 text-[11.5px] text-subtle">Click what must stay in view.</p>}
       </div>
@@ -77,24 +65,25 @@ export default function ImageField({ label, value, onChange, kind = 'image', foc
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          disabled={busy}
-          aria-label={`${value ? 'Change' : 'Upload'} ${noun}`}
+          disabled={progress !== null}
+          aria-label={`${value ? 'Change' : 'Upload'} ${kind}`}
           className={`${button} flex-1 ${value ? 'border-border text-text-base hover:bg-surface-raised' : 'border-primary bg-primary text-primary-foreground hover:bg-primary-hover'}`}
         >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Upload className={`h-4 w-4 ${value ? 'text-muted' : ''}`} aria-hidden="true" />}
-          {value ? 'Change' : 'Upload'}
+          {progress !== null
+            ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Uploading… {Math.round(progress * 100)}%</>
+            : <><Upload className={`h-4 w-4 ${value ? 'text-muted' : ''}`} aria-hidden="true" /> {value ? 'Change' : 'Upload'}</>}
         </button>
         <button
           type="button"
           onClick={() => setShowLibrary((v) => !v)}
           aria-expanded={showLibrary}
-          title={`Choose ${a} you've already uploaded`}
+          title={`Choose ${an} you've already uploaded`}
           className={`${button} flex-1 ${showLibrary ? 'border-primary bg-primary-light text-primary' : 'border-border text-text-base hover:bg-surface-raised'}`}
         >
           <Images className={`h-4 w-4 ${showLibrary ? '' : 'text-muted'}`} aria-hidden="true" /> Library
         </button>
         {value && (
-          <button type="button" onClick={() => onChange(undefined)} aria-label={`Remove ${noun}`} title="Remove" className={`${button} w-9 shrink-0 border-border text-muted hover:bg-danger-light hover:text-danger`}>
+          <button type="button" onClick={() => onChange(undefined)} aria-label={`Remove ${kind}`} title="Remove" className={`${button} w-9 shrink-0 border-border text-muted hover:bg-danger-light hover:text-danger`}>
             <Trash2 className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
@@ -105,7 +94,7 @@ export default function ImageField({ label, value, onChange, kind = 'image', foc
         <input
           className={`${inputCls} !pl-8 !text-[13px]`}
           value={text}
-          placeholder={`or paste ${a} address`}
+          placeholder={`or paste ${an} address`}
           aria-label={`${label} URL`}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
@@ -113,7 +102,7 @@ export default function ImageField({ label, value, onChange, kind = 'image', foc
         />
       </span>
       {error && <p className="mt-1 text-xs text-danger" role="alert">{error}</p>}
-      <input ref={inputRef} type="file" accept={accept} onChange={upload} className="hidden" aria-hidden="true" tabIndex={-1} />
+      <input ref={inputRef} type="file" accept={accepted(kind)} onChange={upload} className="hidden" aria-hidden="true" tabIndex={-1} />
     </div>
   );
 }

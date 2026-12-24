@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SHOW, findItems, withParents } from './pageList.js';
+import { SHOW, findItems, headerFooterEdited, withParents } from './pageList.js';
 
 const page = (id, parentId = null, extra = {}) => ({ id, slug: id, title: id, navLabel: null, parentId, isPublished: true, hideFromNav: false, ...extra });
 const pages = [
@@ -34,6 +34,20 @@ describe('findItems', () => {
     expect(found('', 'out')).toEqual(['old']);
     expect(found('plan', 'draft')).toEqual([]);
     expect(SHOW.map(([value]) => value)).toEqual(['all', 'draft', 'edits', 'out']);
+  });
+});
+
+describe('the header and footer, in the list with the pages', () => {
+  const edited = pages.map((item) => (item.slug === 'home' ? { ...item, headerFooterLive: false } : item));
+  it('have edits when the home page, which keeps them, says so', () => {
+    expect([pages, edited, []].map(headerFooterEdited)).toEqual([false, true, false]);
+  });
+  it('are found by name, and with what isn’t live yet', () => {
+    for (const text of ['foot', 'header and footer', 'Header & footer']) expect(findItems(pages, text)).toMatchObject({ headerFooter: true, count: 1 });
+    expect(findItems(pages, 'news')).toMatchObject({ headerFooter: false, count: 1 });
+    expect(findItems(pages, '', 'edits')).toMatchObject({ headerFooter: false, count: 1 });
+    expect(findItems(edited, '', 'edits')).toMatchObject({ headerFooter: true, count: 2 });
+    expect(findItems(edited, '', 'draft')).toMatchObject({ headerFooter: false, count: 1 });
   });
 });
 

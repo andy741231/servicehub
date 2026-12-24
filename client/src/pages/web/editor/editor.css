@@ -14,7 +14,7 @@
   --editor-chrome-text: 204 27% 93%;
   --editor-chrome-muted: 202 14% 72%;
   --editor-chrome-raised: 216 25% 20%;
-  --editor-chrome-active: 184 46% 31%;
+  --editor-chrome-active: 215 17% 36%;
   --web-editor-sheet: min(54dvh, 480px); /* height of a panel on a small window */
 }
 /* The page's width doesn't hang on whether it needs a scrollbar just now. (In
@@ -27,7 +27,7 @@
   top: 0;
   z-index: 50;
   height: var(--web-editor-bar);
-  padding-inline: 10px;
+  padding-inline: 10px calc(10px + var(--web-editor-scrollbar, 0px));
   background: hsl(var(--editor-chrome));
   color: hsl(var(--editor-chrome-text));
 }
@@ -37,19 +37,18 @@
   align-items: center;
   gap: 12px;
 }
-.web-editor-bar[data-roomy] { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } /* the devices in the middle */
+.web-editor-bar[data-wide] { grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); } /* how you look at the page: in the middle */
 .web-editor-bar-start,
 .web-editor-bar-middle,
 .web-editor-bar-end,
 .web-editor-bar-row { display: flex; min-width: 0; align-items: center; gap: 6px; }
-.web-editor-bar-middle { gap: 14px; }
+.web-editor-bar-middle { gap: 10px; }
 .web-editor-bar-end { justify-content: flex-end; }
 .web-editor-bar-row { height: 50%; }
 
 .web-editor-tool,
-.web-editor-title,
-.web-editor-preview,
-.web-editor-publish {
+.web-editor-publish,
+.web-editor-modes button {
   flex: none;
   min-height: 40px;
   border-radius: 9px;
@@ -58,7 +57,8 @@
   white-space: nowrap;
   transition: background-color .15s ease, color .15s ease;
 }
-.web-editor-tool {
+.web-editor-tool,
+.web-editor-modes button {
   display: inline-flex;
   min-width: 40px;
   align-items: center;
@@ -74,41 +74,68 @@
 .web-editor-tool:disabled { opacity: .35; }
 .web-editor-bar :is(button):focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(186 74% 48%); }
 
-.web-editor-title {
+/* One of a few, the one in use on a lighter ground: Edit | Preview, and the
+   devices (BuilderBreakpointSelector) in the same look. */
+.web-editor-modes { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: 11px; background: hsl(var(--editor-chrome-raised)); }
+.web-editor-modes button:hover { color: #fff; }
+.web-editor-modes button[aria-pressed="true"] { color: #fff; background: hsl(var(--editor-chrome-active)); }
+
+/* The page's name, and how the page stands: under it, or beside Publish. */
+.web-editor-title { flex: 0 1 auto; min-width: 0; max-width: 260px; }
+.web-editor-title-text {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 9px;
+  border-radius: 9px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.web-editor-title-text > svg { color: hsl(var(--editor-chrome-muted)); }
+button.web-editor-title-text:is(:hover, [aria-pressed="true"]) { background: hsl(var(--editor-chrome-raised)); }
+button.web-editor-title-text:is(:hover, [aria-pressed="true"]) > svg { color: #fff; }
+.web-editor-status {
+  display: flex;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 260px;
-  padding: 2px 9px;
-  text-align: left;
-}
-.web-editor-title:hover:not(:disabled) { background: hsl(var(--editor-chrome-raised)); }
-.web-editor-title-text { display: flex; align-items: center; gap: 4px; color: #fff; font-size: 14px; font-weight: 700; line-height: 18px; }
-.web-editor-status {
-  display: block;
-  overflow: hidden;
+  align-items: center;
+  gap: 6px;
   color: hsl(var(--editor-chrome-muted));
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 500;
-  line-height: 16px;
-  text-overflow: ellipsis;
 }
-.web-editor-status > i { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
-.web-editor-status[data-tone="live"] > i { background: #5fd3b4; }
-.web-editor-status[data-tone="changes"] { color: #f3cd7c; }
+.web-editor-title .web-editor-status { padding-inline: 9px; gap: 5px; font-size: 11.5px; line-height: 16px; }
+.web-editor-status-icon { width: 15px; height: 15px; flex: none; }
+.web-editor-title .web-editor-status-icon { width: 12px; height: 12px; }
+.web-editor-status > i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #5fd3b4; }
+.web-editor-status[data-tone="saved"] > svg { color: #5fd3b4; }
+.web-editor-status[data-tone="saving"] > svg { animation: spin 1s linear infinite; }
+.web-editor-status[data-tone="error"] { color: #ffb4a8; font-weight: 600; }
+[data-wide] .web-editor-title { max-width: clamp(110px, 100vw - 1000px, 260px); }
+[data-wide] .web-editor-title-text { min-height: 40px; }
+[data-wide] .web-editor-bar-start > .web-editor-tool:first-child + .web-editor-title { margin-left: 5px; padding-left: 5px; border-left: 1px solid hsl(var(--editor-chrome-raised)); }
+[data-wide] .web-editor-status { margin-right: 10px; }
 
 .web-editor-history[data-undo-only] [aria-label="Redo"] { display: none; }
 
-.web-editor-preview { padding-inline: 13px; border: 1px solid hsl(213 20% 39%); color: #fff; }
-.web-editor-preview:hover { background: hsl(var(--editor-chrome-raised)); }
-.web-editor-publish { padding-inline: 16px; background: #0f766e; color: #fff; font-weight: 700; }
-.web-editor-publish:hover:not(:disabled) { background: #0b5e58; }
+.web-editor-publish { padding-inline: 18px; background: #0f766e; color: #fff; font-weight: 700; }
+.web-editor-publish:hover { background: #0b5e58; }
 .web-editor-publish:disabled { opacity: .6; }
+.web-editor-publish[aria-disabled] { background: hsl(var(--editor-chrome-raised)); color: hsl(var(--editor-chrome-muted)); cursor: default; }
 
-.web-editor-bar[data-rows="2"] { padding-inline: 6px; }
+.web-editor-bar[data-rows="2"] { padding-inline: 6px calc(6px + var(--web-editor-scrollbar, 0px)); }
 [data-rows="2"] .web-editor-bar-row { gap: 3px; }
 [data-rows="2"] .web-editor-tool:not(.web-editor-tool--square) { padding-inline: 9px; }
-[data-rows="2"] :is(.web-editor-preview, .web-editor-publish) { padding-inline: 11px; }
-[data-rows="2"] .web-editor-title { padding-inline: 6px; }
+[data-rows="2"] .web-editor-publish { padding-inline: 13px; }
+[data-rows="2"] .web-editor-title-text,
+[data-rows="2"] .web-editor-title .web-editor-status { padding-inline: 6px; }
+[data-rows="2"] .web-editor-modes { margin-right: 3px; }
+@media (max-width: 479px) {
+  [data-rows="2"] .web-editor-modes button { gap: 5px; padding-inline: 8px; font-size: 12.5px; }
+}
 @media (max-width: 399px) {
   [data-rows="2"] .web-editor-tool:not(.web-editor-tool--square) { gap: 6px; padding-inline: 7px; }
   .web-editor-bar [role="radio"] { width: 36px; }
@@ -117,8 +144,8 @@
 /* ── The page on its desk ────────────────────────────────────────────────── */
 .web-editor-workspace { display: flex; align-items: flex-start; }
 .web-editor-canvas-area { position: relative; flex: 1; min-width: 0; }
-.web-editor-desk { min-height: calc(100dvh - var(--web-editor-bar)); background: hsl(var(--editor-desk)); }
-.web-editor-desk[data-previewing] { background: hsl(var(--editor-canvas)); }
+.web-editor-desk { min-height: calc(100dvh - var(--web-editor-bar)); padding-bottom: var(--web-editor-room-below, 0); background: hsl(var(--editor-desk)); }
+.web-editor-desk[data-previewing] { padding-bottom: 0; background: hsl(var(--editor-canvas)); }
 /* Beside an open panel the page gets an edge of its own; with none open it
    runs from side to side, at its real size. */
 [data-size="wide"][data-panel-open] .web-editor-desk { padding-inline: 12px; }

@@ -18,15 +18,15 @@ backend route registry. Follow these steps in order (see AGENT.md "App Registry"
 1. **Add the app ID** to the `APP_IDS` object in `shared/constants.js`
    (e.g. `INVOICES: 'invoices'`).
 2. **Register the app** in the `APPS` array in `client/src/layouts/AppShell.jsx`.
-   Each entry needs: `id` (the APP_IDS key), `label`, `path` (like
-   `/hub-admin/<app>/dashboard`), `Icon` (a lucide-react icon), and a `children`
-   array listing the sub-app's sections as drill-down sidebar items (each child
-   has `label`, `path`, and `Icon`). Sidebar nav, drill-down children, and
-   permission guards all derive from this array.
+   Each entry needs: `id` (the APP_IDS key), `label`, `path` (the app's first page,
+   like `/hub-admin/<app>/dashboard`: the app's name in the side menu leads there),
+   `Icon` (a lucide-react icon), and a `children` array with its other sections
+   (each has `label`, `path`, and `Icon`; no "Dashboard" row). The side menu and
+   the permission guards all derive from this array.
 3. **Create the page folder** in `client/src/pages/<app-id>/`. At minimum, scaffold:
    - `<App>Shell.jsx` — pass-through wrapper that renders an `<Outlet />` (and
      optionally registers TopBar actions via `useTopBar().registerActions`).
-     Section navigation lives in the sidebar as drill-down children, not in the
+     Section navigation lives in the side menu (the app's `children`), not in the
      TopBar. See `DirectoryShell.jsx` for a reference pattern.
    - `<App>Dashboard.jsx` — the dashboard landing page.
    - `index.jsx` — additional pages (browse, list, etc.) as needed.

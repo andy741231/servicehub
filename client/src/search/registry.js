@@ -1,5 +1,7 @@
 import { FileText, ClipboardList, Mail, Users } from 'lucide-react';
 import { APP_IDS } from 'shared';
+import HeaderFooterIcon from '../pages/web/HeaderFooterIcon.jsx';
+import { HEADER_FOOTER_PATH } from '../pages/web/editorRoute';
 import api from '../utils/api';
 
 // ── Result shape ──────────────────────────────────────────────────────────
@@ -13,6 +15,9 @@ import api from '../utils/api';
 
 const normalize = (s) => (s || '').toLowerCase();
 
+// Edited like a page, but on every one of them.
+const HEADER_FOOTER = { id: 'web-header-footer', title: 'Header & footer', subtitle: 'On every page', path: HEADER_FOOTER_PATH, appId: APP_IDS.WEB, Icon: HeaderFooterIcon };
+
 const webProvider = {
   appId: APP_IDS.WEB,
   label: 'Pages',
@@ -23,7 +28,7 @@ const webProvider = {
     try {
       const res = await api.get('/web/pages');
       const pages = Array.isArray(res.data) ? res.data : [];
-      return pages
+      const found = pages
         .filter((p) => normalize(p.title).includes(q) || normalize(p.slug).includes(q))
         .slice(0, 10)
         .map((p) => ({
@@ -34,6 +39,7 @@ const webProvider = {
           appId: APP_IDS.WEB,
           Icon: FileText,
         }));
+      return 'header & footer, header and footer'.includes(q) ? [HEADER_FOOTER, ...found] : found;
     } catch { return []; }
   },
 };

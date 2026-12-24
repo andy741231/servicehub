@@ -35,8 +35,8 @@ export default function SectionHeightHandle({
   value,     // the height being tried out (px), or null
   onPreview, // (px | null)
   onCommit,  // (px)
+  says,      // () => how high it is, where px don't say it
   onGrab,    // the handle was pressed or focused by pointer
-  lift = 0,  // px above the bottom edge (a divider shape covers the edge)
 }) {
   const buttonRef = useRef(null);
   const drag = useRef(null);
@@ -138,9 +138,9 @@ export default function SectionHeightHandle({
   const atContent = moving && now > value;
   return (
     <div
-      className="site-editor-chrome absolute inset-x-0 z-[2001] pointer-events-none"
+      className="site-editor-chrome absolute inset-x-0 bottom-0 z-[2001] pointer-events-none"
       data-height-handle=""
-      style={{ bottom: lift, cursor: 'ns-resize', touchAction: 'none' }}
+      style={{ cursor: 'ns-resize', touchAction: 'none' }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={() => finish(true)}
@@ -152,7 +152,7 @@ export default function SectionHeightHandle({
       <div className="site-editor-ui absolute right-3 bottom-2.5 flex items-center gap-2" style={{ transformOrigin: 'bottom right' }}>
         {moving && (
           <span className="h-7 px-2.5 inline-flex items-center rounded-[4px] bg-white text-text-base text-[12px] font-semibold tabular-nums whitespace-nowrap shadow-[0_2px_8px_rgba(16,20,30,0.18)]" data-section-height-readout="">
-            {now} px{atContent ? ' · fits its content' : ''}
+            {says ? says() : `${now} px${atContent ? ' · fits its content' : ''}`}
           </span>
         )}
         <button

@@ -43,7 +43,8 @@ export function columnOf(fluid, n, gridColumns = 24) {
  * Re-derive every block's placement: snap to columns, then stack in reading
  * order (rowStart, then column). `movedIndex` marks the block that was just
  * placed: it goes *before* a block starting on the same row, so dropping it
- * onto an occupied spot inserts it there and pushes the rest down.
+ * onto an occupied spot inserts it there and pushes the rest down. (A Set marks
+ * several.)
  * Heights (row spans) are kept. Returns new placements (one per block).
  */
 export function restack(placements, n, gridColumns = 24, { movedIndex = null } = {}) {
@@ -51,7 +52,7 @@ export function restack(placements, n, gridColumns = 24, { movedIndex = null } =
   const items = placements.map((f, i) => {
     const s = snapToColumns(f, n, gridColumns);
     const rows = Math.max(1, (f.rowEnd ?? (f.rowStart ?? 1) + 2) - (f.rowStart ?? 1));
-    return { i, ...s, rows, key: (f.rowStart ?? 1) - (i === movedIndex ? 0.5 : 0) };
+    return { i, ...s, rows, key: (f.rowStart ?? 1) - (i === movedIndex || movedIndex?.has?.(i) ? 0.5 : 0) };
   });
   items.sort((a, b) => (a.key - b.key) || (a.colStart - b.colStart) || (a.i - b.i));
   const bottom = new Array(n).fill(1); // next free row in each column
@@ -202,3 +203,31 @@ export function naturalSlot(placements, width, rows, gridColumns = 24, at = null
   return slot(Math.max(1, Math.min(gridColumns + 1 - w, ...last.map((f) => f.colStart))), bottom);
 }
 
+/**
+ * Puts block `i` somewhere else: { col, span } (0-based column, width in
+ * columns), { rows } (height) or { move: -1 | 1 } (past the block above or
+ * below it in its columns, unless that is one of `keep`). Everything is stacked
+ * again afterwards. Null when there is nowhere to go.
+ */
+export function placeInColumns(placements, i, change, n, gridColumns = 24, keep = new Set()) {
+  const w = columnSpan(n, gridColumns);
+  const f = { ...placements[i] };
+  const rows = f.rowEnd - f.rowStart;
+  const { col, span } = columnOf(f, n, gridColumns);
+  if (change.col != null || change.span != null) {
+    const c = Math.min(n - 1, change.col ?? col);
+    f.colStart = c * w + 1;
+    f.colEnd = (c + Math.max(1, Math.min(n - c, change.span ?? span))) * w + 1;
+  }
+  if (change.rows != null) f.rowEnd = f.rowStart + Math.max(1, change.rows);
+  if (change.move) {
+    const above = change.move < 0;
+    const past = placements.map((g, at) => ({ g, at }))
+      .filter(({ g, at }) => at !== i && g.colStart < f.colEnd && g.colEnd > f.colStart && (above ? g.rowStart < f.rowStart : g.rowStart > f.rowStart))
+      .sort((a, b) => (above ? b.g.rowStart - a.g.rowStart : a.g.rowStart - b.g.rowStart))[0];
+    if (!past || keep.has(past.at)) return null;
+    f.rowStart = above ? past.g.rowStart : past.g.rowEnd;
+    f.rowEnd = f.rowStart + rows;
+  }
+  return restack(placements.map((g, at) => (at === i ? f : g)), n, gridColumns, { movedIndex: i });
+}

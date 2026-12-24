@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
-import { Plus, Smartphone, RotateCcw, EyeOff } from 'lucide-react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { Smartphone, RotateCcw, EyeOff } from 'lucide-react';
 import { missingMedia, sectionLabel } from '../editorUtils.js';
 import { sectionTextTone } from '../../../../site/textTone.js';
 
@@ -7,12 +7,15 @@ import FluidBlock from './FluidBlock.jsx';
 import SectionControls from './SectionControls.jsx';
 import SectionHeightHandle from './SectionHeightHandle.jsx';
 import { CARD, TEXT_BUTTON } from './pageControls.js';
-import PhotoPrompt from '../PhotoPrompt.jsx';
+import PhotoPrompt, { SamplePhoto } from '../PhotoPrompt.jsx';
+import { BackgroundButton } from './CornerChip.jsx';
+import { gridRows, rowHeightsOf, sameHeights } from './gridRows.js';
 import { layerOrder } from '../blockPanelRules.js';
+import { drawShare, drawnShare, heightOf, isShareOfScreen, shareFor, shareName, shareOf } from '../shareOfScreen.js';
 import { sectionColumns, restack, columnSpan, shortenBlock } from './columnLayout.js';
 import {
   fluidGridMetrics, sectionBoxStyle, sectionHeight, sectionHeightPatch, sectionAlignStyle, isMobileAuto, mobileAutoFlow, setsOwnHeight,
-  sectionContentWidthStyle, sectionWidthAttr, sectionDividerStyle, sectionOverlayAlpha, SectionVideo,
+  sectionContentWidthStyle, sectionWidth, sectionWidthAttr, sectionOverlayAlpha, SectionVideo, SectionGround, hasGround, onGroundStyle, growingRows,
 } from '../../../../site/SiteSections.jsx';
 
 const DEFAULT_CFG = {
@@ -25,6 +28,21 @@ const DEFAULT_CFG = {
 };
 
 const overlapsColumns = (a, b) => a.colStart < b.colEnd && b.colStart < a.colEnd;
+
+/**
+ * A slideshow or a parallax alone in its section, from edge to edge: nothing
+ * of a background would show (its photos are the block's own). One that is set
+ * all the same can still be changed.
+ */
+function coversSection(section) {
+  const [only, ...others] = section.blocks || [];
+  const cfg = section.fluidConfig || {};
+  return !!only && !others.length && setsOwnHeight(only)
+    && (only.fluid?.colStart ?? 1) <= 1 && (only.fluid?.colEnd ?? 25) > (cfg.gridColumns || 24)
+    && sectionWidth(cfg).mode === 'full'
+    && !['paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight'].some((side) => section[side])
+    && !section.backgroundColor && !cfg.theme && !cfg.backgroundImage && !cfg.backgroundVideo && !cfg.divider;
+}
 
 /**
  * FluidSection — one page section on the editor canvas.
@@ -51,32 +69,28 @@ export default function FluidSection({
   onUpdateSection,
   onDeleteBlock,
   onDuplicateBlock,
-  onAddBlock,
-  onDeleteSection,
-  onDuplicateSection,
-  onSaveSection,
-  onMoveSectionUp,
-  onMoveSectionDown,
   hovered = false, // the pointer is over this section (tracked by WebEditor)
   controlsVisible = false, // show this section's controls (hovered, else selected — WebEditor)
-  controls = null, // handlers for SectionControls (page sections)
+  controls = null, // handlers for SectionControls
+  backgroundOpen = false, // its background is being edited (BackgroundPopover)
+  layoutsOpen = false, // its layouts are being looked at (LayoutsPopover)
+  settingsOf = null, // what the open settings are of: 'section:2', 'block:…'
   targeted = false, // the Add Block panel is adding to this section
   onHoverChange,
   onUpdateBlockContent,
   onAddNestedBlock,
-  onOpenInspector,
+  onBlockSettings, // (blockId) → open its settings, or shut them
   onDropBlock,
   onMoveBlockToSection,
   onMovePreview, // ({ fromS, bIdx, sectionIndex, colStart, rowStart } | null) — dragging over another section
-  incoming = null, // placement a block dragged from another section would take here
+  under = 0, // the height of the shaped edge above it, which its background reaches up under
+  incoming = null, // placement of a block dragged here from another section, or being placed in the settings
   isJustAdded,
+  isRestored,
   isLastSection,
   viewport = 'desktop',
   readOnly,
   compact = false, // a phone: fewer, larger controls (the phone view has them too)
-  bare = false, // chrome-as-section mode (Header & Footer): no section chip/toolbar —
-              // the section IS the chrome bar, so only blocks get chrome
-  label,        // accessible/preview name override ("Header", "Footer")
 }) {
   const isMobile = viewport === 'mobile';
   // While its height is dragged, the section is laid out at the height being
@@ -84,10 +98,22 @@ export default function FluidSection({
   const sectionRef = useRef(null);
   const [tryHeight, setTryHeight] = useState(null);
   const savedCfg = savedSection.fluidConfig || DEFAULT_CFG;
-  const cfg = tryHeight == null ? savedCfg : { ...savedCfg, ...sectionHeightPatch(tryHeight, { mobile: isMobile }) };
-  const section = tryHeight == null ? savedSection : { ...savedSection, fluidConfig: cfg };
+  const sectionRefId = savedSection.id ?? sectionIndex; // finds it wherever it is by then
+  // Alone in its section, a parallax is what makes it as high as it is: then
+  // pulling the section's edge pulls the block's (shareOfScreen.js).
+  const filler = !isMobile && isShareOfScreen(savedSection.blocks?.[0]) && fluidGridMetrics({ ...savedSection, fluidConfig: savedCfg }).hugs ? savedSection.blocks[0] : null;
+  const cfg = tryHeight == null || filler ? savedCfg : { ...savedCfg, ...sectionHeightPatch(tryHeight, { mobile: isMobile }) };
+  const section = cfg === savedCfg ? savedSection : { ...savedSection, fluidConfig: cfg };
   const align = sectionAlignStyle(cfg, { mobile: isMobile });
   const waitingFor = missingMedia(savedSection); // 'image' | 'video' | null
+  // Just answered: "Edit background" takes the place of "Add photo", and the keyboard with it.
+  const [answered, setAnswered] = useState(false);
+  useEffect(() => { if (answered) setAnswered(false); }, [answered]);
+  const answer = (patch) => {
+    setAnswered(true);
+    onSelectSection(sectionIndex);
+    onUpdateSection(savedSection.id ?? sectionIndex, (now) => ({ fluidConfig: { ...now.fluidConfig, wantsMedia: undefined, ...patch } }));
+  };
   const blocks = section.blocks || [];
   const mobileAuto = isMobile && isMobileAuto(blocks);
 
@@ -117,21 +143,31 @@ export default function FluidSection({
 
   const hasSelectedBlock = blocks.some((b) => selectedBlockIds?.has(b.id));
 
-  // Measure column width from the grid container itself.
-  useEffect(() => {
+  // Rows that have grown with what is in them (gridRows.js), or null.
+  const [rowHeights, setRowHeights] = useState(null);
+  const rows = gridRows(mobileAuto ? null : rowHeights, rowHeight + gapV, gapV);
+
+  // Measure the columns and rows from the grid itself — again when a block is
+  // on other rows: then it can be as high as before with its rows elsewhere.
+  const layoutNow = blocks.map((b, i) => `${b.id} ${placements[i].rowStart} ${placements[i].rowEnd}`).join();
+  useLayoutEffect(() => {
     const el = gridRef.current;
     if (!el || mobileAuto) return undefined;
     const measure = () => {
       const w = el.clientWidth || 960;
       setColWidth((w + gapH) / gridColumns); // each column = (totalWidth + gap) / cols
+      const now = rowHeightsOf(el, rowHeight);
+      setRowHeights((old) => (sameHeights(old, now) ? old : now));
     };
     measure();
     // The canvas is an iframe — use its realm's ResizeObserver.
     const RO = el.ownerDocument.defaultView?.ResizeObserver || ResizeObserver;
     const ro = new RO(measure);
     ro.observe(el);
+    // A row can grow into the empty one below it: then only its blocks change size.
+    el.querySelectorAll(':scope > [data-block-index]').forEach((n) => ro.observe(n));
     return () => ro.disconnect();
-  }, [gridColumns, gapH, mobileAuto]);
+  }, [gridColumns, gapH, rowHeight, mobileAuto, layoutNow]);
 
   // "G" key toggles grid overlay
   useEffect(() => {
@@ -157,9 +193,10 @@ export default function FluidSection({
   // opts.auto: an automatic consequence (a block fitting its content), not
   // a user action — the editor folds it into the last history step.
   const writePlacements = (next, opts) => {
-    onUpdateSection(sectionIndex, {
-      blocks: blocks.map((b, i) => ({ ...b, [layoutKey]: next[i] })),
-    }, opts);
+    const placed = new Map(blocks.map((b, i) => [b.id ?? i, next[i]]));
+    onUpdateSection(sectionRefId, (now) => ({
+      blocks: (now.blocks || []).map((b, i) => (placed.has(b.id ?? i) ? { ...b, [layoutKey]: placed.get(b.id ?? i) } : b)),
+    }), opts);
   };
 
   /** Move/resize one block. On mobile this also freezes the other blocks'
@@ -202,6 +239,7 @@ export default function FluidSection({
   const writtenRef = useRef({ from: savedSection, placements: null });
   if (writtenRef.current.from !== savedSection) writtenRef.current = { from: savedSection, placements: null };
   const growBlock = (bIdx, newRowEnd, { shrink = false } = {}) => {
+    if (isRestored?.()) return; // after Undo everything is as tall as it was
     growQueueRef.current.push({ bIdx, newRowEnd, shrink });
     if (growQueueRef.current.length > 1) return; // flush already scheduled
     queueMicrotask(() => {
@@ -281,35 +319,39 @@ export default function FluidSection({
   };
 
   // ── Rendering ───────────────────────────────────────────────────────────
-  // The divider shape shows on the canvas too, without tucking under the next
-  // section. Its mask is off while dragging: it would cut the moving block off
-  // at the section's edge.
-  const sectionStyle = { ...sectionBoxStyle(section), minHeight: sectionHeight(cfg, { mobile: isMobile }).minHeight, ...align.box, ...(moving ? { paddingBottom: sectionDividerStyle(section, { overlap: false }).paddingBottom ?? section.paddingBottom ?? 0 } : sectionDividerStyle(section, { overlap: false })) };
+  // At a shaped edge the background is a layer of its own, as on the site: the
+  // shape cuts that, never a block being moved or a control.
+  const ground = hasGround(section, under);
+  const sectionStyle = { ...sectionBoxStyle(section), minHeight: sectionHeight(cfg, { mobile: isMobile }).minHeight, ...align.box, ...(ground ? onGroundStyle(section) : {}) };
   const flow = mobileAuto ? mobileAutoFlow(section) : null;
   // isolation: own stacking context, so blocks with a negative layer (older
   // data) still render above the section and stay clickable.
   const gridStyle = mobileAuto
     ? { ...flow.containerStyle, position: 'relative', isolation: 'isolate' }
-    : { ...metrics.gridStyle, position: 'relative', isolation: 'isolate' };
+    : { ...metrics.gridStyle, ...growingRows(metrics), position: 'relative', isolation: 'isolate' };
 
   // ── Chrome model (the Squarespace model) ───────────────────────────────
   // The section under the pointer shows its controls on itself (top-left
-  // "+ Add block", top-right "Edit section" card — SectionControls) and a
+  // "+ Add block", top-right "Settings" card — SectionControls) and a
   // faint indigo outline; moving to another section moves them there. With
   // the pointer off the page, the selected section keeps them. Selected: a
   // solid outline; targeted by Add Block: dashed. Blocks keep their own teal
-  // chrome. Header & Footer sections (`bare`) keep their "Add Block" pill.
+  // chrome.
   const actionsVisible = selected && !hasSelectedBlock;
   const previewVisible = hovered && !selected;
   // visibility (not just opacity): hidden controls must also leave the Tab
   // order — keyboard users tabbed through invisible buttons before a
   // section's first block.
   const chromeStyle = { opacity: actionsVisible ? 1 : 0, pointerEvents: actionsVisible ? 'auto' : 'none', visibility: actionsVisible ? 'visible' : 'hidden' };
-  const bareChrome = actionsVisible || (hovered && !hasSelectedBlock);
   // Hidden on the public site (fluidConfig.hidden; SiteSections skips it).
   const hidden = !!cfg?.hidden;
+  // What lies in the bottom-left corner, one above the other: the phone view's
+  // own button, "Hidden on the site", "Add photo" or "Edit background".
+  const phoneRow = isMobile && blocks.length > 0 ? 8 + 40 + 8 : 0;
+  const cornerAt = (px) => `calc(12px + ${px}px * var(--ui-scale, 1))`;
+  const corner = { bottom: cornerAt(phoneRow + (hidden ? 28 + 8 : 0)), compact: compact || isMobile, beside: controlsVisible };
 
-  const sectionAccessibleName = (label || sectionLabel(section, sectionIndex)) + (blocks.length > 0 ? `, ${blocks.length} block${blocks.length !== 1 ? 's' : ''}` : '');
+  const sectionAccessibleName = sectionLabel(section, sectionIndex) + (blocks.length > 0 ? `, ${blocks.length} block${blocks.length !== 1 ? 's' : ''}` : '');
 
   // Hovered = the pointer is anywhere in the section, blocks included (as in
   // Squarespace: pointing at a block still shows its section's controls).
@@ -333,6 +375,7 @@ export default function FluidSection({
       rowHeight={rowHeight}
       gapH={gapH}
       gapV={gapV}
+      rows={rows}
       colWidth={colWidth}
       selected={selectedBlockIds?.has(block.id) ?? false}
       sectionActive={controlsVisible}
@@ -346,11 +389,12 @@ export default function FluidSection({
       onMoveToSection={!isMobile && onMoveBlockToSection ? (target) => onMoveBlockToSection(sectionIndex, bIdx, target) : undefined}
       onGrow={(newRowEnd) => growBlock(bIdx, newRowEnd)}
       onFit={(newRowEnd) => growBlock(bIdx, newRowEnd, { shrink: true })}
-      onUpdateContent={(updates) => onUpdateBlockContent(sectionIndex, bIdx, updates)}
+      onUpdateContent={(updates) => onUpdateBlockContent(sectionIndex, block.id ?? bIdx, updates)}
       onAddNestedBlock={(colIndex, type) => onAddNestedBlock?.(sectionIndex, bIdx, colIndex, type)}
       onDelete={() => onDeleteBlock(sectionIndex, bIdx)}
       onDuplicate={() => onDuplicateBlock(sectionIndex, bIdx)}
-      onOpenInspector={onOpenInspector}
+      onSettings={onBlockSettings && (() => onBlockSettings(block.id))}
+      settingsOpen={settingsOf === `block:${block.id}`}
       onSelectSection={() => onSelectSection(sectionIndex)}
       onLanding={(at) => previewLanding(bIdx, at)}
       onShowGrid={() => { setShowGrid(true); setMoving(true); }}
@@ -373,10 +417,9 @@ export default function FluidSection({
   const isBlockDrag = (e) => Array.from(e.dataTransfer?.types || []).includes(DRAG_TYPE);
   const rowFromEvent = (e) => {
     const top = gridRef.current.getBoundingClientRect().top;
-    const step = rowHeight + gapV;
     const room = sectionRef.current.getBoundingClientRect().bottom - (Number(sectionStyle.paddingBottom) || 0) - top;
-    const lastRow = Math.max(metrics.rows, Math.floor((room + gapV) / step));
-    return Math.min(lastRow, Math.max(1, Math.floor((e.clientY - top) / step) + 1));
+    const lastRow = Math.max(metrics.rows, rows.at(room + gapV) - 1);
+    return Math.min(lastRow, Math.max(1, rows.at(e.clientY - top)));
   };
   // Column mode: which column (0-based) the pointer is over.
   const [dropCol, setDropCol] = useState(null);
@@ -413,10 +456,20 @@ export default function FluidSection({
     },
   } : {};
 
-  const canResize = !readOnly && !bare && dropRow == null && !moving
+  const fillerEl = () => sectionRef.current.querySelector('[data-block-id] .site-block');
+  // The footer is as high as what is in it.
+  const canResize = !readOnly && !section.part && dropRow == null && !moving
     && (tryHeight != null || ((controlsVisible || hovered) && !hasSelectedBlock));
 
+  // The box around the two is always there: a section must not start anew when
+  // it gets a shaped edge, or the one above it does.
   return (
+    <div className="relative">
+    {ground && (
+      <SectionGround section={section} under={under} level={sectionIndex}>
+        {waitingFor && <SamplePhoto dark={sectionOverlayAlpha(cfg)} />}
+      </SectionGround>
+    )}
     <div
       ref={sectionRef}
       {...dropHandlers}
@@ -461,12 +514,16 @@ export default function FluidSection({
       {/* "Add Section" pills are not here: WebEditor renders one per gap
           between sections (SectionGap), so two neighbours never stack two. */}
 
-      {/* Page sections: their controls, on the section (SectionControls). */}
-      {!readOnly && !bare && controlsVisible && controls && !incoming && (
+      {/* Its controls, on the section (SectionControls). An empty one always
+          has "Add block": a finger can't point at it first. */}
+      {!readOnly && (controlsVisible || blocks.length === 0) && controls && !incoming && (
         <SectionControls
           section={section}
           index={sectionIndex}
           isLast={isLastSection}
+          addOnly={!controlsVisible}
+          settingsOpen={settingsOf === `section:${sectionIndex}`}
+          layoutsOpen={layoutsOpen}
           stepAside={dropRow != null}
           compact={compact || isMobile}
           {...controls}
@@ -478,40 +535,22 @@ export default function FluidSection({
         <SectionHeightHandle
           sectionRef={sectionRef}
           value={tryHeight}
-          onPreview={setTryHeight}
-          onCommit={(px) => onUpdateSection(sectionIndex, { fluidConfig: { ...savedCfg, ...sectionHeightPatch(px, { mobile: isMobile }) } })}
+          onPreview={(px) => {
+            if (filler) drawShare(fillerEl(), px == null ? shareOf(filler) : shareFor(fillerEl(), px - (sectionRef.current.offsetHeight - heightOf(fillerEl()))));
+            setTryHeight(px);
+          }}
+          onCommit={(px) => {
+            if (filler) onUpdateBlockContent(sectionIndex, filler.id ?? 0, { height: drawnShare(fillerEl()) });
+            else onUpdateSection(sectionIndex, { fluidConfig: { ...savedCfg, ...sectionHeightPatch(px, { mobile: isMobile }) } });
+          }}
+          says={filler ? () => shareName(drawnShare(fillerEl())) : undefined}
           onGrab={() => { if (!selected) onSelectSection(sectionIndex); }}
-          // Above a shaped bottom edge, which would cut the handle off.
-          lift={cfg.divider ? Math.max(0, (Number(sectionStyle.paddingBottom) || 0) - (section.paddingBottom ?? 0)) : 0}
         />
-      )}
-
-      {/* Header & Footer sections (`bare`) ARE the chrome bar, so they keep
-          one in-canvas control: "Add Block". (Empty bare sections show the
-          big centred button.) */}
-      {!readOnly && bare && blocks.length > 0 && (
-        <div
-          className="site-editor-chrome site-editor-ui absolute left-4 flex items-center gap-2 z-[2000] transition-opacity duration-100"
-          style={{ top: 16, transformOrigin: 'top left', opacity: bareChrome ? 1 : 0, pointerEvents: bareChrome ? 'auto' : 'none', visibility: bareChrome ? 'visible' : 'hidden' }}
-        >
-          <div className={CARD} role="toolbar" aria-label="Section tools">
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onAddBlock(sectionIndex, e.currentTarget); }}
-              className={TEXT_BUTTON}
-              style={{ color: 'hsl(var(--editor-block-text))' }}
-              aria-label="Add Block"
-              title="Add a block to this section"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" /> Add block
-            </button>
-          </div>
-        </div>
       )}
 
       {/* ── Mobile layout mode (mobile view only) ──────────────────────── */}
       {!readOnly && isMobile && blocks.length > 0 && (
-        <div className="site-editor-chrome site-editor-ui absolute bottom-3 left-1/2 -translate-x-1/2 z-[2000] transition-opacity duration-100" style={{ transformOrigin: 'bottom center', ...chromeStyle }}>
+        <div className="site-editor-chrome site-editor-ui absolute bottom-5 left-1/2 -translate-x-1/2 z-[2000] transition-opacity duration-100" style={{ transformOrigin: 'bottom center', ...chromeStyle }}>
           <div className={CARD}>
             {mobileAuto ? (
               <button
@@ -536,22 +575,27 @@ export default function FluidSection({
         </div>
       )}
 
-      <SectionVideo cfg={cfg} />
+      {!ground && <SectionVideo cfg={cfg} />}
 
-      {/* A ready-made section whose photo or video isn't chosen yet. */}
+      {/* A ready-made section whose photo or video isn't chosen yet asks for it;
+          from then on the button in the same corner changes the background. */}
       {waitingFor && (
         <PhotoPrompt
           kind={waitingFor}
           dark={sectionOverlayAlpha(cfg)}
+          drawn={!ground}
           quiet={readOnly}
-          bottom={isMobile ? 60 : hidden ? 48 : 12} // above the phone view's own button, or "Hidden on the site"
-          onPick={(url) => onUpdateSection(sectionIndex, { fluidConfig: { ...savedCfg, [waitingFor === 'video' ? 'backgroundVideo' : 'backgroundImage']: url, wantsMedia: undefined } })}
-          onSkip={() => onUpdateSection(sectionIndex, { fluidConfig: { ...savedCfg, wantsMedia: undefined } })}
+          {...corner}
+          onPick={(url) => answer({ [waitingFor === 'video' ? 'backgroundVideo' : 'backgroundImage']: url })}
+          onSkip={() => answer({})}
         />
+      )}
+      {!waitingFor && !readOnly && controls && (controlsVisible || backgroundOpen) && !incoming && !moving && dropRow == null && !coversSection(section) && (
+        <BackgroundButton {...corner} open={backgroundOpen} onOpen={(el) => controls.onBackground(sectionIndex, el)} takeFocus={answered} colorsOnly={!!section.part} />
       )}
 
       {hidden && !readOnly && (
-        <div className="site-editor-chrome site-editor-ui absolute left-4 bottom-3 z-[1999] inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white text-[11px] font-semibold text-warning shadow pointer-events-none" style={{ transformOrigin: 'bottom left' }}>
+        <div className="site-editor-chrome site-editor-ui absolute left-3 z-[1999] inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white text-[11px] font-semibold text-warning shadow pointer-events-none" style={{ bottom: cornerAt(phoneRow), transformOrigin: 'bottom left' }}>
           <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> Hidden on the site
         </div>
       )}
@@ -566,7 +610,7 @@ export default function FluidSection({
         data-section-width={sectionWidthAttr(cfg)}
         // Content width, the video layer and the hidden look apply only when set.
         style={{ ...gridStyle, ...align.grid, ...sectionContentWidthStyle(cfg), ...(cfg.backgroundVideo || waitingFor ? { zIndex: 1 } : {}), ...(hidden ? { opacity: 0.45 } : {}) }}
-        className="relative"
+        className={`relative ${isMobile ? '' : 'fluid-grid-canvas'}`}
         onMouseDown={(e) => {
           // Clicking the empty grid selects the section
           if (e.target === e.currentTarget) onSelectSection(sectionIndex);
@@ -578,16 +622,15 @@ export default function FluidSection({
             className="absolute inset-0 pointer-events-none z-0"
             style={{
               backgroundImage: columns
-                ? `linear-gradient(to right, rgba(99, 102, 241, 0.10) 0, rgba(99, 102, 241, 0.10) calc(100% - ${gapH}px), transparent calc(100% - ${gapH}px)),
-                   linear-gradient(to bottom, rgba(99, 102, 241, 0.10) 1px, transparent 1px)`
-                : `
-                linear-gradient(to right, rgba(99, 102, 241, 0.12) 1px, transparent 1px),
-                linear-gradient(to bottom, rgba(99, 102, 241, 0.12) 1px, transparent 1px)
-              `,
-              backgroundSize: columns ? `${colWidth * colSpanCells}px 100%, 100% ${rowHeight + gapV}px` : `${colWidth}px ${rowHeight + gapV}px`,
-              backgroundPosition: '0 0',
+                ? `linear-gradient(to right, rgba(99, 102, 241, 0.10) 0, rgba(99, 102, 241, 0.10) calc(100% - ${gapH}px), transparent calc(100% - ${gapH}px))`
+                : 'linear-gradient(to right, rgba(99, 102, 241, 0.12) 1px, transparent 1px)',
+              backgroundSize: `${columns ? colWidth * colSpanCells : colWidth}px 100%`,
             }}
-          />
+          >
+            {Array.from({ length: metrics.rows }, (_, i) => (
+              <div key={i} className="absolute inset-x-0 h-px" style={{ top: rows.top(i + 1), background: `rgba(99, 102, 241, ${columns ? 0.10 : 0.12})` }} />
+            ))}
+          </div>
         )}
 
         {mobileAuto
@@ -603,7 +646,7 @@ export default function FluidSection({
               ...(dropRow > 0
                 ? {
                   ...(columns && dropCol != null ? { left: dropCol * colSpanCells * colWidth, width: colSpanCells * colWidth - gapH } : { left: 0, right: 0 }),
-                  top: (dropRow - 1) * (rowHeight + gapV), height: 2 * (rowHeight + gapV) - gapV,
+                  top: rows.top(dropRow), height: 2 * (rowHeight + gapV) - gapV,
                 }
                 : { left: 0, right: 0, bottom: 0, height: 64 }),
               borderColor: 'hsl(var(--admin-primary))', background: 'hsl(var(--admin-primary) / .08)', color: 'hsl(var(--admin-primary))',
@@ -621,8 +664,8 @@ export default function FluidSection({
             style={{
               left: (landingBox.colStart - 1) * colWidth,
               width: (landingBox.colEnd - landingBox.colStart) * colWidth - gapH,
-              top: (landingBox.rowStart - 1) * (rowHeight + gapV),
-              height: (landingBox.rowEnd - landingBox.rowStart) * (rowHeight + gapV) - gapV,
+              top: rows.top(landingBox.rowStart),
+              height: rows.top(landingBox.rowEnd) - rows.top(landingBox.rowStart) - gapV,
               borderColor: 'hsl(var(--editor-block))',
               background: 'hsl(var(--editor-block) / 0.14)',
             }}
@@ -637,18 +680,20 @@ export default function FluidSection({
           <div key={`h-${i}`} className="absolute left-0 right-0 pointer-events-none z-[200]" style={{ top: `${y}px`, height: '1px', background: '#ec4899', boxShadow: '0 0 2px rgba(236,72,153,0.5)' }} />
         ))}
 
-        {/* Empty state */}
+        {/* Empty state. A click on it selects the section, whose own controls
+            have "Add block". */}
         {blocks.length === 0 && !readOnly && (
-          // One row high when the section has its own height, so it can be low.
-          <div className={`site-editor-chrome col-span-full flex items-center justify-center gap-3 border-2 border-dashed border-border rounded-lg ${metrics.rows < 4 ? 'flex-wrap px-4' : 'flex-col py-16'}`}>
-            <p className="text-muted text-sm">Empty section — add a block to begin</p>
-            {/* Block-level action: block teal (sections are indigo). */}
-            <button onClick={(e) => onAddBlock(sectionIndex, e.currentTarget)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white hover:opacity-90" style={{ background: 'hsl(var(--editor-block))' }} aria-label="Add Block">
-              <Plus className="w-4 h-4" aria-hidden="true" /> Block
-            </button>
+          // As large as the grid, which is one row high when the section has its
+          // own height. (The phone's stack has a least height instead of rows.)
+          <div
+            className={`site-editor-chrome pointer-events-none col-span-full row-span-full flex items-center justify-center gap-3 border-2 border-dashed border-border rounded-lg px-4 ${metrics.rows < 4 ? 'flex-wrap' : 'flex-col'}`}
+            style={{ minHeight: 'inherit' }}
+          >
+            <p className="text-muted text-sm">{section.part ? `Nothing in the ${section.part.toLowerCase()} yet` : 'Empty section'} — add a block to begin</p>
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }

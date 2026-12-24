@@ -2,13 +2,15 @@
  * Settings whose choices are shown as they look on the site: its own button and
  * table colours, the block's own photo, the real hover effect.
  */
-import { useContext, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
+import { useContext, useMemo } from 'react';
+import { Trash2 } from 'lucide-react';
 import ColorPicker from '../../../components/ColorPicker';
 import { buildScrimGradient } from '../../../site/parallaxMath';
+import { cardColorVars } from '../../../site/FeatureCards';
 import { resolveSiteTokens, siteThemeStyle } from '../../../site/siteTheme';
-import { CommitInput, Segmented, SiteLookContext, SliderField, Tiles } from './inspectorControls';
+import { CommitInput, FineTune, Segmented, SiteLookContext, SliderField, StylesLink, Tiles, fontName } from './inspectorControls';
 import { DARKEN_PLACES, darkenAt, darkeningOf, darkenTo } from './darkening';
+import { PHOTOS, moveOf, withMovement } from './parallaxMoves';
 import { SAMPLE_PHOTO } from './samplePhotos';
 
 /** The site's colours and fonts, as CSS variables. */
@@ -22,6 +24,34 @@ function useSiteColor() {
   return (name) => `hsl(${css[name]})`;
 }
 
+/**
+ * One of the site's fonts, each drawn in itself with its name; two of them can
+ * be the same one. What is stored is which of the three it is ("heading"), so it
+ * follows when that font is changed in Styles. `note`: says where that is.
+ */
+export function SiteFontField({ label = 'Font', value, inherited, onChange, note = false }) {
+  const { fonts } = resolveSiteTokens({ tokens: useContext(SiteLookContext).tokens });
+  const options = ['heading', 'body', 'serif'].map((use) => [use, fontName(fonts[use])])
+    .filter(([, name], i, all) => all.findIndex(([, other]) => other === name) === i);
+  const now = value ? fontName(fonts[value]) : inherited;
+  if (options.length < 2 && !value) return null; // one font for everything: nothing to choose
+  return (
+    <div>
+      <Tiles
+        label={label}
+        value={options.find(([, name]) => name === now)?.[0]}
+        set={!!value}
+        onReset={() => onChange(undefined)}
+        options={options}
+        onChange={onChange}
+      >
+        {(use) => <span aria-hidden="true" className="text-[22px] leading-7 text-text-base" style={{ fontFamily: fonts[use] }}>Aa</span>}
+      </Tiles>
+      {note && <p className="mt-1.5 text-xs text-subtle">The site’s fonts, set in <StylesLink />.</p>}
+    </div>
+  );
+}
+
 export function ButtonStyleField({ label = 'Button style', ...choice }) {
   const site = useSiteColor();
   const look = {
@@ -32,6 +62,16 @@ export function ButtonStyleField({ label = 'Button style', ...choice }) {
   return (
     <Tiles label={label} {...choice}>
       {(v) => <span aria-hidden="true" className="inline-flex h-7 w-full items-center justify-center rounded text-[11px] font-semibold" style={look[v]}>Button</span>}
+    </Tiles>
+  );
+}
+
+/** Buttons in three sizes, next to each other as they are on the page. */
+const BUTTON_ART = { small: 'h-[15px] w-[30px] text-[8px]', medium: 'h-[20px] w-[42px] text-[9px]', large: 'h-[28px] w-[58px] text-[12px]' };
+export function ButtonSizeField(choice) {
+  return (
+    <Tiles {...choice}>
+      {(v) => <span aria-hidden="true" className="flex h-7 items-center"><span className={`inline-flex max-w-full items-center justify-center rounded-[3px] bg-[hsl(var(--text-muted)/0.75)] font-semibold leading-none text-white ${BUTTON_ART[v]}`}>Aa</span></span>}
     </Tiles>
   );
 }
@@ -62,14 +102,14 @@ export function TableThemeField({ value, ...choice }) {
 
 const photoLayer = (photo) => `url("${String(photo || SAMPLE_PHOTO).replace(/["\\\n]/g, encodeURIComponent)}") center / cover`;
 
-/** The effect itself, small, on the card's own photo: point at it to see it. */
-export function HoverEffectField({ photo, ...choice }) {
+/** The effect itself, small, on the cards' own photo and in their colors: point at it to see it. */
+export function HoverEffectField({ photo, content, ...choice }) {
   const theme = useSiteTheme();
   return (
     <Tiles {...choice}>
       {(v) => (
         <span aria-hidden="true" className="public-site relative block h-10 w-full overflow-hidden rounded-[5px]" style={theme}>
-          <span className="rcmi-fc-grid rcmi-fc-grid--hover !absolute !m-0 left-0 top-0 !block h-[125px] w-[176px] origin-top-left scale-[.32]">
+          <span className="rcmi-fc-grid rcmi-fc-grid--hover !absolute !m-0 left-0 top-0 !block h-[125px] w-[176px] origin-top-left scale-[.32]" style={cardColorVars(content)}>
             <figure className={`rcmi-fc rcmi-fc--effect-${v} !m-0 h-full w-full`}>
               <span className="rcmi-fc-img" style={{ background: photoLayer(photo) }} />
               <figcaption>
@@ -87,12 +127,47 @@ export function HoverEffectField({ photo, ...choice }) {
 }
 
 /**
+ * The block's own photos behind two lines of text, and an arrow as long as they
+ * move: point at one to see them do it.
+ */
+const ARROWS = { little: 13, lot: 27 };
+export function MovementField({ content, ...choice }) {
+  const shade = buildScrimGradient(content.scrimStops, content.scrimType || 'linear', content.scrimAngle ?? 180);
+  const own = PHOTOS.filter((photo) => content[`${photo}ImageUrl`]);
+  return (
+    <Tiles {...choice}>
+      {(how) => {
+        const c = { ...content, ...withMovement(content, how) };
+        const long = ARROWS[how];
+        return (
+          <span aria-hidden="true" className="relative block h-10 w-full overflow-hidden rounded-[5px]">
+            {(own.length ? own : ['bg']).map((photo) => {
+              const move = moveOf(c, photo);
+              const room = Math.abs(move);
+              return <span key={photo} className="moves-tile absolute inset-x-0" style={{ top: `${-room}%`, bottom: `${-room}%`, '--move': `${(move / (100 + 2 * room)) * 100}%`, background: photoLayer(content[`${photo}ImageUrl`]) }} />;
+            })}
+            <span className="absolute inset-0" style={{ background: shade }} />
+            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 [filter:drop-shadow(0_0_1px_rgb(0_0_0/0.55))]">
+              <i className="h-[4px] w-7 rounded-full bg-white" /><i className="h-[2.5px] w-4 rounded-full bg-white" />
+              {long && (
+                <svg viewBox={`0 0 9 ${long}`} width="9" height={long} className="absolute right-1.5 top-1/2 -translate-y-1/2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={`M1.5 4 4.5 1l3 3M4.5 1.2v${long - 2.4}M1.5 ${long - 4}l3 3 3-3`} />
+                </svg>
+              )}
+            </span>
+          </span>
+        );
+      }}
+    </Tiles>
+  );
+}
+
+/**
  * Where and how strongly a photo is darkened, shown on the photo itself.
  * `value` = { stops, type, angle }; the gradient behind it is under "Fine-tune".
  */
 export function DarkenField({ label, value, photo, onChange }) {
   const { presets } = useContext(SiteLookContext);
-  const [fine, setFine] = useState(false);
   const { place, strength } = darkeningOf(value);
   const stops = value.stops || [];
   const setStop = (i, patch) => onChange({ ...value, stops: stops.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
@@ -108,29 +183,24 @@ export function DarkenField({ label, value, photo, onChange }) {
       {place !== 'none' && (
         <>
           <SliderField label="How dark" value={strength} min={5} max={95} step={5} unit="%" resettable={false} onCommit={(v) => v && onChange({ ...value, stops: darkenTo(v, value) })} />
-          <button type="button" onClick={() => setFine(!fine)} aria-expanded={fine} className="-my-1 flex min-h-8 items-center gap-1 rounded text-xs font-medium text-muted hover:text-text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-            {fine ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />} Fine-tune
-          </button>
-          {fine && (
-            <div className="space-y-3 rounded-[10px] border border-border p-3">
-              <Segmented label="Spreads" value={value.type || 'linear'} options={[['linear', 'In a line'], ['radial', 'From the middle']]} onChange={(type) => onChange({ ...value, type })} />
-              {value.type !== 'radial' && <SliderField label="Direction" value={value.angle ?? 180} min={0} max={360} step={5} unit="°" resettable={false} onCommit={(angle) => onChange({ ...value, angle: angle ?? 180 })} />}
-              <div className="space-y-1.5" role="group" aria-label="Colors along the way">
-                <div className="grid grid-cols-[36px_1fr_1fr_28px] gap-2 text-[11px] text-muted" aria-hidden="true"><span>Color</span><span>Dark</span><span>At</span></div>
-                {stops.map((stop, i) => (
-                  <div key={i} className="grid grid-cols-[36px_1fr_1fr_28px] items-center gap-2">
-                    <ColorPicker className="!flex" value={stop.color || '#000000'} label={`Color ${i + 1}`} allowAlpha={false} presets={presets} onChange={(color) => setStop(i, { color })} />
-                    <CommitInput type="number" min={0} max={100} suffix="%" value={stop.opacity ?? 0} ariaLabel={`Color ${i + 1}: how dark`} flat className="no-spin !px-2" onCommit={(v) => setStop(i, { opacity: v ?? 0 })} />
-                    <CommitInput type="number" min={0} max={100} suffix="%" value={stop.position ?? 0} ariaLabel={`Color ${i + 1}: where`} flat className="no-spin !px-2" onCommit={(v) => setStop(i, { position: v ?? 0 })} />
-                    <button type="button" disabled={stops.length <= 2} onClick={() => onChange({ ...value, stops: stops.filter((_, j) => j !== i) })} aria-label={`Remove color ${i + 1}`} title="Remove" className="flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-danger-light hover:text-danger disabled:opacity-30">
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              {stops.length < 3 && <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => onChange({ ...value, stops: [...stops, { color: stops[0]?.color || '#000000', opacity: 50, position: 100 }] })}>+ Add a color</button>}
+          <FineTune of={label}>
+            <Segmented label="Spreads" value={value.type || 'linear'} options={[['linear', 'In a line'], ['radial', 'From the middle']]} onChange={(type) => onChange({ ...value, type })} />
+            {value.type !== 'radial' && <SliderField label="Direction" value={value.angle ?? 180} min={0} max={360} step={5} unit="°" resettable={false} onCommit={(angle) => onChange({ ...value, angle: angle ?? 180 })} />}
+            <div className="space-y-1.5" role="group" aria-label="Colors along the way">
+              <div className="grid grid-cols-[36px_1fr_1fr_28px] gap-2 text-[11px] text-muted" aria-hidden="true"><span>Color</span><span>Dark</span><span>At</span></div>
+              {stops.map((stop, i) => (
+                <div key={i} className="grid grid-cols-[36px_1fr_1fr_28px] items-center gap-2">
+                  <ColorPicker className="!flex" value={stop.color || '#000000'} label={`Color ${i + 1}`} allowAlpha={false} presets={presets} onChange={(color) => setStop(i, { color })} />
+                  <CommitInput type="number" min={0} max={100} suffix="%" value={stop.opacity ?? 0} ariaLabel={`Color ${i + 1}: how dark`} flat className="no-spin !px-2" onCommit={(v) => setStop(i, { opacity: v ?? 0 })} />
+                  <CommitInput type="number" min={0} max={100} suffix="%" value={stop.position ?? 0} ariaLabel={`Color ${i + 1}: where`} flat className="no-spin !px-2" onCommit={(v) => setStop(i, { position: v ?? 0 })} />
+                  <button type="button" disabled={stops.length <= 2} onClick={() => onChange({ ...value, stops: stops.filter((_, j) => j !== i) })} aria-label={`Remove color ${i + 1}`} title="Remove" className="flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-danger-light hover:text-danger disabled:opacity-30">
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
             </div>
-          )}
+            {stops.length < 3 && <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => onChange({ ...value, stops: [...stops, { color: stops[0]?.color || '#000000', opacity: 50, position: 100 }] })}>+ Add a color</button>}
+          </FineTune>
         </>
       )}
     </div>

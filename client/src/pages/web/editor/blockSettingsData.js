@@ -8,6 +8,16 @@
  *  read / write   → for a choice kept in more than one value: what is chosen
  *                   now, and what choosing another changes
  *  showWhen       → (values, the block's content): only when it does something
+ *  default        → what it is while nothing is chosen; a function where that
+ *                   follows from another setting
+ *  draw           → (the block on the page, value, the content): shows a slider's
+ *                   value while it is pulled
+ *  play           → (the block on the page, the content): shows a choice there,
+ *                   once, where the block stands still while it is edited
+ *  fine: {…}      → few people need it: under "Fine-tune", after the setting
+ *                   before it. `of` = that one's name, `hint` = what is said there
+ *  places: […]    → a fixed set of things (type 'places'), each with a picture
+ *                   and settings of its own
  *
  * How a choice is shown — a mix, on purpose:
  *  options: [value, 'Name', 'art']  a drawing or an icon with its name, if a
@@ -15,10 +25,28 @@
  *  options: [value, 'Name']         words: a speed, a size, how many
  *  preview: 'name'                  the real thing, small (previewFields.jsx)
  */
+import { buttonTextSize } from '../../../site/buttonStyle';
+import { parallaxLayer } from '../../../site/parallaxMath';
+import {
+  drawPhoto, moveOf, movementOf, phoneZoomOf, playMovement, showMove, showTextMove, textMoveOf, withMove, withMovement, withPhoneZoom, withTextMove,
+  withZoom, zoomOf,
+} from './parallaxMoves';
+import { SHARE, drawShare } from './shareOfScreen';
+
 export const BUTTON_VARIANTS = [['gold', 'Gold'], ['outline', 'Outline'], ['default', 'Navy']];
 const ALIGN = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
 const SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
+const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 const buttonStyle = (key = 'buttonVariant', label = 'Button style', more) => ({ key, label, tab: 'design', type: 'select', preview: 'button', options: BUTTON_VARIANTS, ...more });
+/** How big a block's buttons are, and the words on them (site/buttonStyle.js). */
+const buttonSize = (more) => [
+  { key: 'buttonSize', label: 'Button size', tab: 'design', type: 'select', preview: 'buttonSize', options: SIZES, default: 'medium', write: (v) => ({ buttonSize: v === 'medium' ? undefined : v }), ...more },
+  { key: 'buttonTextSize', label: 'Button text size', tab: 'design', type: 'range', min: 10, max: 40, unit: 'px', default: buttonTextSize, draw: (el, v) => el.style.setProperty('--btn-text', `${v}px`), ...more },
+];
+/** The one button of a block that also has other things in it. */
+const itsButton = (style) => [buttonStyle('buttonVariant', 'Button style', style), ...buttonSize()].map((f) => ({ ...f, group: 'Button', showWhen: (c) => !!stripTags(c.buttonText) }));
+/** The size of all the buttons in a list of things with a button each. */
+const theirButtons = (list, has = (x) => stripTags(x.buttonText)) => buttonSize({ group: 'Buttons', showWhen: (c) => (c[list] || []).some(has) });
 
 /** What must stay in view of a cropped photo, kept as two numbers (in %). */
 const focusAt = (x, y) => ({ read: (v) => ({ x: v[x] ?? 50, y: v[y] ?? 50 }), write: (p) => ({ [x]: p.x, [y]: p.y }) });
@@ -35,6 +63,7 @@ export const pointOf = (position) => {
 export const cardWith = (c) => (['icon', 'number'].includes(c.cardType) ? c.cardType : c.cardType !== 'hover' && c.layout === 'text' ? 'words' : 'photo');
 const withPhoto = (c) => cardWith(c) === 'photo';
 const photoOver = (c) => withPhoto(c) && (c.cardType === 'hover' || c.layout === 'overlay'); // the words are on the photo
+const barOver = (c) => c.cardType === 'hover' && c.effect === 'zoe'; // …on a bar that slides over it
 const EFFECTS = ['Lily', 'Sadie', 'Layla', 'Oscar', 'Ruby', 'Honey', 'Zoe', 'Apollo'].map((name) => [name.toLowerCase(), name]);
 // An icon and a number have the same settings, under their own names.
 const markFields = (make) => [['icon', 'Icon'], ['number', 'Number']].flatMap(([kind, Name]) => make(Name, (_, c) => c.cardType === kind));
@@ -43,16 +72,41 @@ const CARD = '.rcmi-fc-grid';
 const CARD_LOOK = {
   cardBg: ['var(--rcmi-fc-bg, hsl(var(--surface)))', CARD],
   cardText: ['var(--rcmi-fc-text, hsl(var(--text-base)))', CARD],
+  overText: ['var(--rcmi-fc-over-text, hsl(var(--text-inverse)))', CARD],
   accentColor: ['var(--rcmi-fc-accent, hsl(var(--accent)))', CARD],
   overlayColor: ['var(--rcmi-fc-overlay, hsl(var(--text-base)))', CARD],
   iconColor: ['var(--rcmi-fc-icon-color, var(--rcmi-fc-accent, hsl(var(--accent))))', CARD],
   iconBg: ['var(--rcmi-fc-icon-bg, color-mix(in srgb, var(--rcmi-fc-icon-color, hsl(var(--accent))) 10%, hsl(var(--surface))))', CARD],
 };
+/**
+ * What the accent color is on in these cards, as the name of its setting. Over a
+ * photo it is one thing, so it is called that; null = nothing has it. `of`: all
+ * the cards (the block's content) or one.
+ */
+const accentOn = (of, c) => {
+  const cards = of === c ? c.items || [] : [of];
+  const says = (key) => cards.some((card) => stripTags(card[key]));
+  const link = (asButton) => cards.some((card) => card.url && stripTags(card.buttonText) && (asButton || card.ctaStyle !== 'button'));
+  if (!photoOver(c)) return says('eyebrow') || link() ? 'Accent' : null;
+  if (c.cardType !== 'hover') return says('eyebrow') || link(true) ? 'Lines' : null;
+  switch (c.effect) {
+    case 'layla': return 'Lines';
+    case 'oscar': return 'Frame';
+    case 'honey': return 'Bar';
+    case 'ruby': return says('text') ? 'Frame' : null;
+    case 'apollo': return says('text') ? 'Line' : null;
+    case 'zoe': return link() ? 'Link' : null;
+    default: return null; // Lily and Sadie
+  }
+};
 /** The colours of the cards, and of one card (`of` = its own values). */
 const cardColors = (more) => [
   { key: 'cardBg', label: 'Card', type: 'color', look: CARD_LOOK.cardBg, showWhen: (_, c) => !photoOver(c) },
-  { key: 'cardText', label: 'Text', type: 'color', look: CARD_LOOK.cardText, showWhen: (_, c) => !photoOver(c) },
-  { key: 'accentColor', label: 'Accent', type: 'color', look: CARD_LOOK.accentColor },
+  { key: 'cardBg', label: 'Bar', type: 'color', look: CARD_LOOK.cardBg, showWhen: (_, c) => barOver(c) },
+  { key: 'cardText', label: 'Text', type: 'color', look: CARD_LOOK.cardText, showWhen: (_, c) => !photoOver(c) || barOver(c) },
+  { key: 'overText', label: 'Text', type: 'color', look: CARD_LOOK.overText, showWhen: (_, c) => photoOver(c) && !barOver(c) },
+  ...['Accent', 'Lines', 'Frame', 'Bar', 'Line', 'Link'].map((label) => (
+    { key: 'accentColor', label, type: 'color', look: CARD_LOOK.accentColor, showWhen: (of, c) => accentOn(of, c) === label })),
   ...markFields((Name, showWhen) => [
     { key: 'iconColor', label: Name, type: 'color', look: CARD_LOOK.iconColor, showWhen },
     { key: 'iconBg', label: `Behind the ${Name.toLowerCase()}`, type: 'color', look: CARD_LOOK.iconBg, showWhen: (of, c) => showWhen(of, c) && c.iconStyle !== 'plain' },
@@ -79,22 +133,72 @@ const slideFields = [
   { key: 'mobileScale', label: 'Zoom', type: 'range', min: 100, max: 250, step: 5, unit: '%', group: 'On phones' },
 ];
 
-const PHOTO_SHAPES = { wide: ['Wide', 'ratio-wide'], normal: ['Normal', 'ratio-normal'], square: ['Square', 'ratio-square'], tall: ['Tall', 'ratio-tall'] };
-const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+/** Of a block that is a share of the screen high. */
+const screenHeight = (more) => ({
+  key: 'height', label: 'Height', tab: 'design', type: 'range', min: SHARE.min, max: SHARE.max, unit: '%', default: SHARE.usual,
+  ends: ['A third of the screen', 'All of it'], draw: drawShare, ...more,
+});
 
-/** A layer of the parallax hero: its photo, how close, how fast. */
-const layer = (prefix, group) => [
-  { key: `${prefix}ImageUrl`, label: 'Photo', type: 'image', focus: focusAt(`${prefix}PositionX`, `${prefix}PositionY`), group },
-  { key: `${prefix}Scale`, label: 'Zoom', type: 'range', min: 100, max: 250, step: 5, unit: '%', group },
-  { key: `${prefix}Speed`, label: 'Speed', type: 'range', min: -2, max: 2, step: 0.1, unit: '×', group, showWhen: (c) => c.mode !== 'static' },
-];
+const PHOTO_SHAPES = { wide: ['Wide', 'ratio-wide'], normal: ['Normal', 'ratio-normal'], square: ['Square', 'ratio-square'], tall: ['Tall', 'ratio-tall'] };
+
+// ── Parallax ───────────────────────────────────────────────────────────────
+// What each photo keeps, and what that means: parallaxMoves.js.
+const parallaxPhoto = (photo, label) => ({
+  label,
+  picture: (c) => c[`${photo}ImageUrl`],
+  itemFields: [
+    {
+      key: `${photo}ImageUrl`, label: 'Photo', type: 'image', focus: focusAt(`${photo}PositionX`, `${photo}PositionY`),
+      // Older ones that stood still only had the back one.
+      write: (url, c) => ({ [`${photo}ImageUrl`]: url, ...(c.mode === 'static' && photo !== 'bg' ? withMovement(c, 'still') : {}) }),
+    },
+    {
+      key: `${photo}Scale`, label: 'Zoom', type: 'range', min: 100, max: 250, step: 5, unit: '%', showWhen: (c) => !!c[`${photo}ImageUrl`],
+      read: (c) => Math.round(zoomOf(c, photo)), write: (v, c) => withZoom(c, photo, v), draw: (el, v, c) => drawPhoto(el, photo, { ...c, ...withZoom(c, photo, v) }),
+    },
+  ],
+});
+const moves = (c) => movementOf(c) !== 'still';
+const MOVING = { of: 'Movement', hint: 'How far each one goes. Above 0 it stays behind the page, as if far away; below 0 it runs ahead, as if close.' };
+const parallaxMove = { tab: 'design', type: 'range', min: -30, max: 30, unit: '%', default: 0, fine: MOVING };
+const photoMove = (photo, label) => ({
+  ...parallaxMove, key: `${photo}Speed`, label, showWhen: (c) => moves(c) && !!c[`${photo}ImageUrl`],
+  read: (c) => Math.round(moveOf(c, photo)), write: (v, c) => withMove(c, photo, v), draw: (el, v, c) => showMove(el, photo, { ...c, ...withMove(c, photo, v) }),
+});
+
+// ── Logo ───────────────────────────────────────────────────────────────────
+// Its picture and its words are changed on the page.
+const LOGO_WORDS = { title: '.leading-tight > :first-child', subtitle: '.public-brand-subtitle > :first-child' };
+const numberIn = (key) => (c) => Number(c[key]) || undefined; // an earlier editor kept '' for none
+const logoWords = (which, group, size, showWhen) => [
+  { key: `${which}Font`, label: 'Font', type: 'font', look: LOGO_WORDS[which] },
+  { key: `${which}Size`, label: 'Size', type: 'range', min: 8, max: 48, unit: 'px', default: () => size, read: numberIn(`${which}Size`), draw: (el, v) => { const text = el.querySelector(LOGO_WORDS[which]); if (text) text.style.fontSize = `${v}px`; } },
+  { key: `${which}Color`, label: 'Color', type: 'color', look: ['currentColor', LOGO_WORDS[which]] },
+].map((f) => ({ ...f, group, showWhen }));
+/** That of the header (HeaderFooterPopover) and one in the footer. */
+export const LOGO_SETTINGS = [
+  {
+    key: 'height', label: 'Picture size', type: 'range', min: 16, max: 160, step: 2, unit: 'px', default: () => 32, showWhen: (c) => !!c.imageUrl, read: numberIn('height'),
+    write: (height) => ({ height, width: undefined }), // as wide as it then is
+    draw: (el, v) => Object.assign(el.querySelector('img').style, { height: `${v}px`, width: 'auto' }),
+  },
+  ...logoWords('title', 'Title', 14),
+  { key: 'subtitleOn', label: 'Show it', type: 'checkbox', default: true, group: 'Subtitle' },
+  ...logoWords('subtitle', 'Subtitle', 9, (c) => c.subtitleOn !== false),
+].map((f) => ({ ...f, tab: 'design' }));
 
 /** Per block type. A `list` manages the items of an array in the content. */
 export const BLOCK_SETTINGS = {
+  logo: LOGO_SETTINGS,
+  'link-list': [{
+    key: 'links', label: 'Links', one: 'link', type: 'list', summary: (l) => stripTags(l.label), make: () => ({ label: 'New link', href: '/' }),
+    itemFields: [{ key: 'href', label: 'Link', type: 'link', placeholder: '/about or https://…' }],
+  }],
+  'footer-text': [{ key: 'size', label: 'Text size', tab: 'design', type: 'select', options: [['sm', 'Normal'], ['xs', 'Small']] }],
   hero: [
     { key: 'backgroundImage', label: 'Background photo', type: 'image' },
     { key: 'buttonLink', label: 'Button link', type: 'link', placeholder: '/visit' },
-    buttonStyle(),
+    ...itsButton(),
   ],
   image: [
     { key: 'url', label: 'Image', type: 'image', focus: { read: (c) => pointOf(c.focus), write: (p) => ({ focus: p.x === 50 && p.y === 50 ? 'center' : `${p.x}% ${p.y}%` }), when: (c) => c.fit !== 'contain' } },
@@ -106,7 +210,8 @@ export const BLOCK_SETTINGS = {
   button: [
     { key: 'buttonLink', label: 'Button link', type: 'link', placeholder: '/give' },
     buttonStyle(),
-    { key: 'align', label: 'Alignment', tab: 'design', type: 'select', options: ALIGN, default: 'center' },
+    ...buttonSize(),
+    { key: 'align', label: 'Alignment', tab: 'design', type: 'select', options: [...ALIGN, ['full', 'Full width']], default: 'center' },
   ],
   carousel: [
     {
@@ -115,7 +220,7 @@ export const BLOCK_SETTINGS = {
       read: (c) => (c.heightMode === 'vh' ? 'screen' : c.aspect),
       write: (v) => (v === 'screen' ? { heightMode: 'vh' } : { heightMode: 'aspect', aspect: v }),
     },
-    { key: 'height', label: 'Part of the screen', tab: 'design', type: 'range', min: 30, max: 100, step: 5, unit: '%', default: 75, showWhen: (c) => c.heightMode === 'vh' },
+    screenHeight({ showWhen: (c) => c.heightMode === 'vh' }),
     { key: 'transition', label: 'Next slide', tab: 'design', type: 'select', options: [['fade', 'Fades in'], ['slide', 'Slides in']] },
     { key: 'showArrows', label: 'Arrows', tab: 'design', type: 'checkbox', default: true },
     { key: 'showDots', label: 'Dots', tab: 'design', type: 'checkbox', default: true },
@@ -133,6 +238,7 @@ export const BLOCK_SETTINGS = {
     { key: 'pauseOnHover', label: 'Pause while pointed at', group: 'Playback', type: 'checkbox', default: true, showWhen: (c) => c.autoplay === true },
     { key: 'loop', label: 'Start again after the last', group: 'Playback', type: 'checkbox', default: true },
     { key: 'randomStart', label: 'Start with a random slide', group: 'Playback', type: 'checkbox' },
+    ...theirButtons('slides'),
   ],
   'feature-cards': [
     {
@@ -163,6 +269,7 @@ export const BLOCK_SETTINGS = {
       { key: 'textAlign', label: 'Text alignment', type: 'select', options: ALIGN, default: 'center' },
       { key: 'iconHover', label: 'When pointed at', type: 'select', options: [['none', 'Nothing'], ['zoom', 'Grows'], ['tilt', 'Tilts'], ['spin', 'Spins'], ['fill', 'Fills with color'], ['lift', 'Lifts the card']] },
     ].map((f) => ({ ...f, tab: 'design', group: `${Name}s`, showWhen }))),
+    ...theirButtons('items', (card) => card.url && stripTags(card.buttonText) && card.ctaStyle === 'button'),
     {
       key: 'items', label: 'Cards', one: 'card', type: 'list', summary: (item) => stripTags(item.title), itemFields: cardFields,
       picture: (item, i, c) => ({ photo: { image: item.imageUrl }, icon: { icon: item.icon || 'star' }, number: { text: item.number || String(i + 1) }, words: null })[cardWith(c)],
@@ -172,27 +279,41 @@ export const BLOCK_SETTINGS = {
     { key: 'linkNewTab', label: 'Open links in a new tab', group: 'More', type: 'checkbox' },
   ],
   'parallax-hero': [
-    { key: 'height', label: 'Part of the screen', tab: 'design', type: 'range', min: 30, max: 100, step: 5, unit: '%', default: 75 },
-    { key: 'contentAlign', label: 'Text alignment', tab: 'design', type: 'select', options: ALIGN, default: 'center' },
     {
-      key: 'mode', label: 'The photos move with', tab: 'design', type: 'select', options: [['scroll', 'Scrolling', 'wheel'], ['mouse', 'The mouse', 'pointer'], ['static', 'Nothing', 'none']],
-      read: (c) => (c.mode === 'static' ? 'static' : c.parallaxMode),
-      write: (v) => (v === 'static' ? { mode: 'static' } : { mode: 'parallax', parallaxMode: v }),
+      key: 'mode', label: 'Movement', tab: 'design', type: 'select', preview: 'movement', options: [['still', 'Still'], ['little', 'A little'], ['lot', 'A lot']],
+      read: movementOf, write: (v, c) => withMovement(c, v), play: playMovement,
     },
-    { key: 'contentSpeed', label: 'Text speed', tab: 'design', type: 'range', min: -2, max: 2, step: 0.1, unit: '×', default: 0, showWhen: (c) => c.mode !== 'static' },
+    { key: 'parallaxMode', label: 'The photos move with', tab: 'design', type: 'select', options: [['scroll', 'Scrolling', 'wheel'], ['mouse', 'The mouse', 'pointer']], showWhen: moves },
+    photoMove('bg', 'Background'),
+    photoMove('mid', 'Middle'),
+    photoMove('fg', 'Front'),
+    {
+      ...parallaxMove, key: 'contentSpeed', label: 'Text', showWhen: moves,
+      read: (c) => Math.round(textMoveOf(c)), write: (v, c) => withTextMove(c, v), draw: (el, v, c) => showTextMove(el, { ...c, ...withTextMove(c, v) }),
+    },
+    screenHeight(),
+    { key: 'contentAlign', label: 'Text alignment', tab: 'design', type: 'select', options: ALIGN, default: 'center' },
     {
       key: 'scrimStops', label: 'Darken the photos', tab: 'design', type: 'darken', photo: (c) => c.bgImageUrl,
       read: (c) => ({ stops: c.scrimStops || [], type: c.scrimType || 'linear', angle: c.scrimAngle ?? 180 }),
       write: (v) => ({ scrimStops: v.stops, scrimType: v.type, scrimAngle: v.angle }),
     },
-    ...layer('bg', 'Background photo'),
-    ...layer('mid', 'Middle photo'),
-    ...layer('fg', 'Front photo'),
-    { key: 'bgMobileImageUrl', label: 'Photo', type: 'image', standIn: 'bgImageUrl', focus: focusAt('bgMobilePositionX', 'bgMobilePositionY'), group: 'On phones' },
-    { key: 'bgMobileScale', label: 'Zoom', type: 'range', min: 100, max: 250, step: 5, unit: '%', group: 'On phones' },
-    { key: 'mobileIntensity', label: 'Movement', type: 'range', min: 0, max: 100, step: 5, unit: '%', group: 'On phones' },
-    buttonStyle('buttonVariant', 'First button', { group: 'Buttons' }),
-    buttonStyle('button2Variant', 'Second button', { group: 'Buttons' }),
+    {
+      key: 'photos', label: 'Photos', type: 'places', hint: 'In the middle and in front: pictures with a see-through background (PNG), like people or a skyline.',
+      places: [parallaxPhoto('bg', 'Background'), parallaxPhoto('mid', 'Middle'), parallaxPhoto('fg', 'Front')],
+    },
+    {
+      key: 'bgMobileImageUrl', label: 'Photo', type: 'image', standIn: 'bgImageUrl', group: 'On phones',
+      focus: { read: (c) => { const { posX, posY } = parallaxLayer(c, 'bg', true); return { x: posX, y: posY }; }, write: (p) => ({ bgMobilePositionX: p.x, bgMobilePositionY: p.y }) },
+    },
+    {
+      key: 'bgMobileScale', label: 'Zoom', type: 'range', min: 100, max: 250, step: 5, unit: '%', group: 'On phones', showWhen: (c) => !!c.bgImageUrl,
+      read: (c) => Math.round(phoneZoomOf(c)), write: (v, c) => withPhoneZoom(c, v), draw: (el, v, c) => drawPhoto(el, 'bg', { ...c, ...withPhoneZoom(c, v) }),
+    },
+    { key: 'mobileIntensity', label: 'Movement', type: 'range', min: 0, max: 100, step: 5, unit: '%', group: 'On phones', ends: ['Still', 'As on computers'], showWhen: (c) => moves(c) && c.parallaxMode !== 'mouse' },
+    buttonStyle('buttonVariant', 'First button', { group: 'Buttons', showWhen: (c) => !!stripTags(c.buttonText) }),
+    buttonStyle('button2Variant', 'Second button', { group: 'Buttons', showWhen: (c) => !!stripTags(c.button2Text) }),
+    ...buttonSize({ group: 'Buttons', showWhen: (c) => !!stripTags(c.buttonText || c.button2Text) }),
   ],
   table: [
     { key: 'theme', label: 'Colors', tab: 'design', type: 'select', preview: 'table', options: [['minimal', 'Light'], ['sand', 'Sand'], ['accent', 'Gold'], ['primary', 'Navy'], ['dark', 'Dark']], read: (c) => (c.theme === 'secondary' ? 'sand' : c.theme) }, // they look the same
@@ -263,12 +384,12 @@ export const BLOCK_SETTINGS = {
   'split-banner': [
     { key: 'buttonLink', label: 'Button link', type: 'link', placeholder: '/contact' },
     { key: 'times', label: 'Service times', one: 'time', type: 'list', summary: (t) => `${t.label || ''} — ${t.value || ''}` },
-    buttonStyle(),
+    ...itsButton(),
   ],
   events: [{ key: 'items', label: 'Events', one: 'event', type: 'list', summary: (e) => stripTags(e.title), picture: (e) => ({ text: e.date || '–' }) }],
   quote: [
     { key: 'buttonLink', label: 'Button link', type: 'link', placeholder: '/visit' },
-    buttonStyle('buttonVariant', 'Button style', { default: 'outline' }),
+    ...itsButton({ default: 'outline' }),
   ],
   map: [
     { key: 'address', label: 'Address', type: 'text' },
@@ -281,13 +402,13 @@ export const BLOCK_SETTINGS = {
   ],
   intro: [
     { key: 'buttonLink', label: 'Button link', type: 'link', placeholder: '/about' },
-    buttonStyle(),
+    ...itsButton(),
   ],
   features: [
     { key: 'numbered', label: 'Show numbers instead of icons', tab: 'design', type: 'checkbox' },
     { key: 'items', label: 'Features', one: 'feature', type: 'list', summary: (f) => stripTags(f.title) },
   ],
-  highlights: [{
+  highlights: [...theirButtons('items'), {
     key: 'items', label: 'Highlights', one: 'highlight', type: 'list', summary: (h) => stripTags(h.title), picture: (h) => ({ image: h.image }),
     hint: 'What each photo shows, for screen readers.', line: 'imageAlt', itemFields: [{ key: 'imageAlt', label: 'Alt text', placeholder: 'What it shows' }],
   }],
@@ -318,11 +439,13 @@ export const BLOCK_SETTINGS = {
   ],
 };
 
+/** What a slider stands on while nothing is chosen. */
+export const usual = (f, of) => (typeof f.default === 'function' ? f.default(of) : f.default ?? f.min);
 /** What the panel marks as chosen: the value, or what the block does without one. */
 export function chosen(f, of) {
   const value = f.read ? f.read(of) : of[f.key];
   if (f.type === 'checkbox') return (value ?? f.default) === true;
-  if (f.type === 'range') return value ?? f.default ?? f.min;
+  if (f.type === 'range') return value ?? usual(f, of);
   return String(value || f.default || f.options[0][0]);
 }
 /** What choosing `value` changes in the content. */

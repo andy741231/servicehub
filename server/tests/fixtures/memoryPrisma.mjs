@@ -6,6 +6,10 @@ const state = {
   webPageVersions: new Map(),
   webPageTemplates: new Map(),
   webSiteStyles: new Map(),
+  webAssets: new Map(),
+  emailCampaigns: new Map(),
+  emailTemplates: new Map(),
+  forms: new Map(),
   users: new Map(),
 };
 
@@ -17,9 +21,11 @@ const given = (data) => clone(Object.fromEntries(Object.entries(data || {}).filt
 
 function matches(row, where = {}) {
   return Object.entries(where).every(([key, expected]) => {
+    if (key === 'OR') return expected.some((one) => matches(row, one));
     if (expected && typeof expected === 'object' && !Array.isArray(expected) && !(expected instanceof Date)) {
       if ('in' in expected) return expected.in.includes(row[key]);
       if ('not' in expected) return row[key] !== expected.not;
+      if ('contains' in expected) return String(row[key]).includes(expected.contains);
     }
     return row[key] === expected;
   });
@@ -73,7 +79,7 @@ function findOne(map, where) {
 
 export function resetMemoryDb(seed = {}) {
   state.ids = { page: 0, section: 0, block: 0, version: 0 };
-  for (const key of ['webPages', 'webSections', 'webBlocks', 'webPageVersions', 'webPageTemplates', 'webSiteStyles', 'users']) state[key].clear();
+  for (const key of ['webPages', 'webSections', 'webBlocks', 'webPageVersions', 'webPageTemplates', 'webSiteStyles', 'webAssets', 'emailCampaigns', 'emailTemplates', 'forms', 'users']) state[key].clear();
   for (const page of seed.webPages || []) state.webPages.set(page.id, clone(page));
   for (const section of seed.webSections || []) state.webSections.set(section.id, clone(section));
   for (const block of seed.webBlocks || []) state.webBlocks.set(block.id, clone(block));
@@ -81,6 +87,7 @@ export function resetMemoryDb(seed = {}) {
   for (const template of seed.webPageTemplates || []) state.webPageTemplates.set(template.id, clone(template));
   for (const style of seed.webSiteStyles || []) state.webSiteStyles.set(style.id, clone(style));
   for (const user of seed.users || []) state.users.set(user.id, clone(user));
+  for (const key of ['webAssets', 'emailCampaigns', 'emailTemplates', 'forms']) for (const row of seed[key] || []) state[key].set(row.id, { deletedAt: null, ...clone(row) });
   const maxNumeric = (rows, prefix) => rows.reduce((max, row) => {
     const match = String(row.id || '').match(new RegExp(`^${prefix}-(\\d+)$`));
     return match ? Math.max(max, Number(match[1])) : max;
@@ -91,8 +98,53 @@ export function resetMemoryDb(seed = {}) {
   state.ids.version = maxNumeric([...state.webPageVersions.values()], 'version');
 }
 
+// Like the database: a page changed inside a transaction is locked until that
+// transaction ends, and whoever wants to change it meanwhile waits.
+const locks = new Map(); // page id → the transaction that has it (a promise)
+
+async function waitFor(where, mine) {
+  for (;;) {
+    const row = findOne(state.webPages, where);
+    const holder = row && locks.get(row.id);
+    if (!holder || holder === mine) {
+      if (row && mine) locks.set(row.id, mine);
+      return;
+    }
+    await holder;
+  }
+}
+
+function changePage({ where, data, include } = {}) {
+  const row = findOne(state.webPages, where);
+  if (!row) throw new Error('webPage not found');
+  Object.assign(row, { updatedAt: new Date() }, given(data));
+  return pageRow({ id: row.id }, include);
+}
+
+function changePages({ where, data } = {}) {
+  const rows = [...state.webPages.values()].filter((row) => matches(row, where));
+  rows.forEach((row) => Object.assign(row, { updatedAt: new Date() }, given(data)));
+  return { count: rows.length };
+}
+
+async function transaction(work) {
+  let end;
+  const mine = new Promise((resolve) => { end = resolve; });
+  const locking = (change) => async (args) => {
+    await waitFor(args.where, mine);
+    return change(args);
+  };
+  const webPage = { ...prisma.webPage, update: locking(changePage), updateMany: locking(changePages) };
+  try {
+    return await work({ ...prisma, webPage });
+  } finally {
+    for (const [id, holder] of locks) if (holder === mine) locks.delete(id);
+    end();
+  }
+}
+
 const prisma = {
-  $transaction: async (work) => (Array.isArray(work) ? Promise.all(work) : work(prisma)),
+  $transaction: async (work) => (Array.isArray(work) ? Promise.all(work) : transaction(work)),
 
   user: {
     findUnique: async ({ where, select } = {}) => picked(clone(findOne(state.users, where)), select),
@@ -100,12 +152,8 @@ const prisma = {
 
   webPage: {
     findUnique: async ({ where, select, include } = {}) => picked(pageRow(where, include), select),
-    update: async ({ where, data, include } = {}) => {
-      const row = findOne(state.webPages, where);
-      if (!row) throw new Error('webPage not found');
-      Object.assign(row, given(data), { updatedAt: new Date() });
-      return pageRow({ id: row.id }, include);
-    },
+    update: async (args) => { await waitFor(args.where); return changePage(args); },
+    updateMany: async (args) => { await waitFor(args.where); return changePages(args); },
     findMany: async ({ where, select, include, orderBy } = {}) => ordered([...state.webPages.values()].filter((row) => matches(row, where)).map((row) => pageRow({ id: row.id }, include)), orderBy).map((row) => picked(row, select)),
     findFirst: async ({ where, select, orderBy } = {}) => picked(ordered([...state.webPages.values()].filter((row) => matches(row, where)).map(clone), orderBy)[0] || null, select),
     create: async ({ data, include } = {}) => {
@@ -174,6 +222,7 @@ const prisma = {
 
   webPageVersion: {
     findFirst: async ({ where, select, orderBy } = {}) => picked(ordered([...state.webPageVersions.values()].filter((row) => matches(row, where)).map(clone), orderBy)[0] || null, select),
+    findMany: async ({ where, select, orderBy, take } = {}) => ordered([...state.webPageVersions.values()].filter((row) => matches(row, where)).map(clone), orderBy).slice(0, take).map((row) => picked(row, select)),
     deleteMany: async ({ where } = {}) => {
       const rows = [...state.webPageVersions.values()].filter((row) => matches(row, where));
       rows.forEach((row) => state.webPageVersions.delete(row.id));
@@ -188,9 +237,30 @@ const prisma = {
     findUnique: async ({ where, select } = {}) => picked(clone(findOne(state.webPageVersions, where)), select),
   },
 
+  // Everybody who is signed in may edit the website.
+  userRole: { findMany: async () => [{ role: { name: 'admin' } }] },
+
   webPageTemplate: {
     findUnique: async ({ where } = {}) => clone(findOne(state.webPageTemplates, where)),
+    findMany: async ({ select } = {}) => [...state.webPageTemplates.values()].map((row) => picked(clone(row), select)),
   },
+
+  webAsset: {
+    findMany: async ({ orderBy } = {}) => ordered([...state.webAssets.values()].map(clone), orderBy),
+    findUnique: async ({ where } = {}) => clone(findOne(state.webAssets, where)),
+    create: async ({ data } = {}) => {
+      const row = { id: `asset-${state.webAssets.size + 1}`, createdAt: new Date(), ...clone(data) };
+      state.webAssets.set(row.id, row);
+      return clone(row);
+    },
+    updateMany: async ({ where, data } = {}) => {
+      const rows = [...state.webAssets.values()].filter((row) => matches(row, where));
+      rows.forEach((row) => Object.assign(row, given(data)));
+      return { count: rows.length };
+    },
+    delete: async ({ where } = {}) => { state.webAssets.delete(where.id); },
+  },
+  ...Object.fromEntries(['emailCampaign', 'emailTemplate', 'form'].map((name) => [name, { count: async ({ where } = {}) => [...state[`${name}s`].values()].filter((row) => matches(row, where)).length }])),
 };
 
 export { state as memoryDb };

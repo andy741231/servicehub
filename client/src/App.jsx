@@ -15,9 +15,9 @@ import WebIndex from './pages/web/index';
 import WebPages from './pages/web/Pages';
 import WebStyles from './pages/web/Styles';
 import WebAssets from './pages/web/Assets';
-import WebHeaderFooter from './pages/web/HeaderFooter';
 import WebTemplates from './pages/web/Templates';
 import WebShell from './pages/web/WebShell';
+import { HEADER_FOOTER_PATH } from './pages/web/editorRoute';
 import FormsIndex from './pages/forms/index';
 import FormsList from './pages/forms/FormsList';
 import FormsBuilder from './pages/forms/FormsBuilder';
@@ -50,9 +50,16 @@ import SaintLayout from './pages/directory/SaintLayout';
 import DirectoryMyProfile from './pages/directory/MyProfile';
 
 
+// Asks who is signed in to the Hub when one of its pages needs to know, as the
+// sign-in page does, and only then: directory routes have their own session
+// (SaintProtectedRoute). A saint has no Hub token, so checkAuth must not run there
+// or it would clobber auth state with a spurious logout flag.
 function ProtectedRoute({ children }) {
-  const { isAuthenticated, isLoading } = useAuthStore();
-  if (isLoading) return <LoadingScreen />;
+  const { isAuthenticated, isLoading, unreachable, checkAuth } = useAuthStore();
+  useEffect(() => {
+    if (isLoading) checkAuth();
+  }, [isLoading, checkAuth]);
+  if (isLoading) return <LoadingScreen unreachable={unreachable} onRetry={checkAuth} />;
   if (!isAuthenticated) return <Navigate to="/hub-admin" />;
   return children;
 }
@@ -61,11 +68,12 @@ function ProtectedRoute({ children }) {
 // Hub auth) and bounces to the directory login, not the admin login.
 function SaintProtectedRoute({ children }) {
   const session = useDirectoryStore((s) => s.session);
+  const unreachable = useDirectoryStore((s) => s.unreachable);
   const checkSession = useDirectoryStore((s) => s.checkSession);
   useEffect(() => {
     if (session === undefined) checkSession();
   }, [session, checkSession]);
-  if (session === undefined) return <LoadingScreen />;
+  if (session === undefined) return <LoadingScreen unreachable={unreachable} onRetry={checkSession} />;
   if (!session) return <Navigate to="/directory/login" />;
   return children;
 }
@@ -146,7 +154,8 @@ const router = createBrowserRouter(
             <Route index                  element={<Navigate to="/hub-admin/web/dashboard" replace />} />
             <Route path="dashboard"       element={<WebDashboard />} />
             <Route path="pages"           element={<WebPages />} />
-            <Route path="header-footer"   element={<WebHeaderFooter />} />
+            <Route path={HEADER_FOOTER_PATH} element={<WebIndex headerFooter />} />
+            <Route path="header-footer"   element={<Navigate to={HEADER_FOOTER_PATH} replace />} />
             <Route path="styles"          element={<WebStyles />} />
             <Route path="assets"          element={<WebAssets />} />
             <Route path="templates"       element={<WebTemplates />} />
@@ -208,18 +217,5 @@ const router = createBrowserRouter(
 );
 
 export default function App() {
-  const { checkAuth } = useAuthStore();
-
-  useEffect(() => {
-    // Check Hub auth on admin routes and the dedicated login page. Directory
-    // routes use their own session (SaintProtectedRoute checks it) — a saint
-    // has no Hub token, so checkAuth must not run there or it would clobber
-    // auth state with a spurious logout flag.
-    const path = window.location.pathname;
-    if (path.startsWith('/hub-admin') || path === '/login') {
-      checkAuth();
-    }
-  }, [checkAuth]);
-
   return <RouterProvider router={router} future={{ v7_startTransition: true }} />;
 }

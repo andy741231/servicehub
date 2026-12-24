@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api, FIXTURE_SECTIONS,
-  canvas, sectionTools, openEditor, openEditorMoreMenu, block, section, selectBlock, selectSection, hoverSection, nextSave, pickBlock, putBlock, inspectorTitle, openSettingsGroup } from './helpers.mjs';
+  canvas, sectionTools, openEditor, openEditorMoreMenu, block, section, blockBar, selectBlock, selectSection, hoverSection, nextSave, pickBlock, putBlock, inspectorTitle, openSettingsGroup } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -40,7 +40,7 @@ async function openPicker(page, n) {
 // ── Phase 2 ────────────────────────────────────────────────────────────────
 
 const modeBar = (page) => page.locator('[data-editor-mode]');
-const previewButton = (page) => page.getByRole('button', { name: /^(Preview|Back to editor)$/ });
+const previewButton = (page) => page.getByRole('button', { name: 'Preview', exact: true });
 const frameScrollY = (page) => page.locator('iframe[title="Page canvas"]').evaluate((f) => f.contentWindow.scrollY);
 
 test('P2.1–2.3: Edit sits on the desk; Preview runs in the canvas frame under the same top bar, and comes back to the same place', async ({ page }) => {
@@ -52,7 +52,7 @@ test('P2.1–2.3: Edit sits on the desk; Preview runs in the canvas frame under 
   const r0 = await right();
   await previewButton(page).click();
   await expect(modeBar(page)).toHaveAttribute('data-editor-mode', 'live');
-  await expect(page.getByTestId('page-subtitle')).toHaveText('Previewing');
+  await expect(previewButton(page)).toHaveAttribute('aria-pressed', 'true');
   // The button doesn't move from under the pointer when the mode changes.
   expect(await right()).toBe(r0);
   await expect(canvas(page).locator('.public-site.site-preview')).toBeVisible();
@@ -72,7 +72,7 @@ test('P2.1–2.3: Edit sits on the desk; Preview runs in the canvas frame under 
   await page.mouse.wheel(0, 900);
   await expect.poll(() => frameScrollY(page)).toBeGreaterThan(400);
   await expect.poll(() => canvas(page).locator('.site-preview > header').evaluate((h) => Math.round(h.getBoundingClientRect().top))).toBe(0);
-  await expect(page.getByRole('button', { name: 'Back to editor' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeInViewport();
 
   // Esc → Edit, at about the same scroll position.
   const y = await frameScrollY(page);
@@ -82,13 +82,13 @@ test('P2.1–2.3: Edit sits on the desk; Preview runs in the canvas frame under 
   const editorScroll = () => page.locator('[data-editor-mode]').evaluate((bar) => bar.parentElement.scrollTop);
   await expect.poll(async () => Math.abs((await editorScroll()) - y * 0.8) < y * 0.3 + 40).toBe(true);
 
-  // Ctrl+P in and out; the Back to editor button out.
+  // Ctrl+P in and out; the Edit button out.
   await page.keyboard.press('Control+p');
   await expect(modeBar(page)).toHaveAttribute('data-editor-mode', 'live');
   await page.keyboard.press('Control+p');
   await expect(modeBar(page)).toHaveAttribute('data-editor-mode', 'edit');
   await page.keyboard.press('Control+p');
-  await page.getByRole('button', { name: 'Back to editor' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(modeBar(page)).toHaveAttribute('data-editor-mode', 'edit');
 });
 
@@ -110,7 +110,7 @@ test('P2.4: Tablet is preview-only — choosing it opens Preview, leaving it goe
   await expect(modeBar(page)).toHaveAttribute('data-editor-mode', 'live');
   await expect(page.getByText(/Tablet is preview-only/)).toBeVisible();
   await expect.poll(() => page.locator('iframe[title="Page canvas"]').evaluate((f) => f.getBoundingClientRect().width)).toBe(768);
-  await page.getByRole('button', { name: 'Back to editor' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('radio', { name: /^Desktop/ })).toHaveAttribute('aria-checked', 'true');
   // Mobile previews too, and stays Mobile when you go back to editing.
   await page.getByRole('radio', { name: /^Mobile/ }).click();
@@ -120,12 +120,9 @@ test('P2.4: Tablet is preview-only — choosing it opens Preview, leaving it goe
   await expect(page.getByRole('radio', { name: /^Mobile/ })).toHaveAttribute('aria-checked', 'true');
 });
 
-test('P2.5: an empty optional field is a "+ Button" chip in Edit and nothing in Preview; link bubbles wait for hover', async ({ page }) => {
+test('P2.5: an empty optional field isn’t on the page, "+ Add" in the block’s bar puts it there; link bubbles wait for hover', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  const chip = block(page, 'Hero').locator('[data-optional-chip]');
-  await expect(chip).toHaveText(/Button/);
-  // Editor chrome, not a site button: dashed border, small system type.
-  expect(await chip.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('dashed');
+  await expect(block(page, 'Hero').locator('.site-edit-link')).toHaveCount(0);
 
   // A filled link's URL bubble is hidden until its button is hovered — even
   // in a selected block (blocks take the pointer until they're selected).
@@ -137,9 +134,9 @@ test('P2.5: an empty optional field is a "+ Button" chip in Edit and nothing in 
   await link.hover();
   await expect.poll(() => bubble.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 
-  // Clicking the chip (in the selected block) opens the real field, focused.
+  // "+ Add button" opens the real field, focused.
   await selectBlock(page, 'Hero');
-  await chip.click();
+  await blockBar(page).getByRole('button', { name: 'Add button' }).click();
   const field = block(page, 'Hero').locator('.site-edit-link [contenteditable="true"]').first();
   await expect(field).toBeFocused();
   const save = nextSave(page, fixture.slug);
@@ -147,12 +144,12 @@ test('P2.5: an empty optional field is a "+ Button" chip in Edit and nothing in 
   await page.keyboard.press('Escape');
   await save;
   expect((await saved())[0].blocks[0].content.buttonText).toBe('Join us');
-  await expect(block(page, 'Hero').locator('[data-optional-chip]')).toHaveCount(0);
+  await expect(blockBar(page).getByRole('button', { name: 'Add button' })).toHaveCount(0);
 
-  // Preview never shows chips.
+  // Preview has none of this.
   await page.keyboard.press('Control+p');
   await expect(canvas(page).locator('.site-preview')).toBeVisible();
-  await expect(canvas(page).locator('[data-optional-chip], .site-edit-link-btn')).toHaveCount(0);
+  await expect(canvas(page).locator('.site-edit-link-btn')).toHaveCount(0);
 });
 
 test('P2.6: zoom recovery appears in More while the page is scaled beside panels; "100 %" hides them', async ({ page }) => {
@@ -195,10 +192,9 @@ test('P0.2/P0.6/4.3: block menu stays inside the canvas; Enter edits a block\'s 
   await expect(block(page, 'Hero').locator('[contenteditable="true"]').first()).toBeFocused();
   await page.keyboard.press('Escape');
 
-  const settingsButton = page.getByRole('button', { name: 'Settings', exact: true }).first();
-  await settingsButton.click();
+  await inspector(page).getByRole('button', { name: 'Close inspector' }).click();
   await expect(inspector(page)).toHaveCount(0);
-  await settingsButton.click();
+  await c.getByRole('button', { name: 'Block settings' }).click();
   await expect(inspector(page)).toHaveCount(1);
 });
 
@@ -214,7 +210,7 @@ test('P0.8: hidden section toolbars are out of the Tab order; a focused block sh
 
 // ── Phase 3: Full / Standard / Custom ──────────────────────────────────────
 
-test('W1/P1-2: new blocks go in at their natural size (one column in a column section); Moving layers is a section of its own, edge to edge', async ({ page }) => {
+test('W1/P1-2: new blocks go in at their natural size (one column in a column section); Parallax is a section of its own, edge to edge', async ({ page }) => {
   const sections = JSON.parse(JSON.stringify(FIXTURE_SECTIONS));
   sections[2].fluidConfig = { ...sections[2].fluidConfig, columns: 3 };
   await api('PUT', `/${fixture.slug}`, { header: {}, footer: {}, sections });
@@ -239,7 +235,7 @@ test('W1/P1-2: new blocks go in at their natural size (one column in a column se
 
   save = nextSave(page, fixture.slug);
   await picker(page).getByRole('searchbox').fill('parallax');
-  await picker(page).getByRole('button', { name: 'Add Moving layers section' }).click();
+  await picker(page).getByRole('button', { name: 'Add Parallax section' }).click();
   await save;
   after = await saved();
   expect(after).toHaveLength(FIXTURE_SECTIONS.length + 1);
@@ -353,13 +349,11 @@ test('P5.1: Add Block is a popover beside its "+ Block" — the canvas keeps its
   await expect(pop).toHaveCount(0);
 });
 
-test('P5.2/5.3: the page title opens page settings; the bar says Draft / Live / Changes not published, and Publish clears it', async ({ page }) => {
+test('P5.2/5.3: the page title opens page settings; the bar says whether visitors see what is here, and Publish makes it so', async ({ page }) => {
   await openEditor(page, fixture.slug);
   const subtitle = page.getByTestId('page-subtitle');
-  // Never published → Draft; published once then unpublished (earlier tests
-  // in this file do that) → hidden from the site.
-  const start = await getPage(fixture.slug);
-  await expect(subtitle).toHaveText(start.hasPublishedSnapshot ? 'Unpublished · hidden from the site' : 'Draft · not published');
+  // Not published, never or no longer (earlier tests in this file do that).
+  await expect(subtitle).toHaveText('Saved as draft');
   await selectBlock(page, 'Hero');
   await page.getByRole('button', { name: /^Page settings:/ }).click();
   await expect.poll(() => inspectorTitle(page)).toBe('Page');
@@ -368,12 +362,12 @@ test('P5.2/5.3: the page title opens page settings; the bar says Draft / Live / 
     await openEditor(page, fixture.slug);
     await expect(subtitle).toHaveText('Live');
     await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
-    // An edit → "Changes not published", and the button says so.
+    // An edit → saved, and not live yet.
     const save = nextSave(page, fixture.slug);
     await addBlockVia(page, 1, 'Button');
     await save;
-    await expect(subtitle).toHaveText('Changes not published');
-    const publish = page.getByRole('button', { name: 'Publish changes' });
+    await expect(subtitle).toHaveText('Saved · not live yet');
+    const publish = page.getByRole('button', { name: 'Publish', exact: true });
     await expect(publish).toBeVisible();
     // The server agrees after a reload.
     expect((await getPage(fixture.slug)).hasUnpublishedChanges).toBe(true);
@@ -398,7 +392,7 @@ test('P5.4: section list — every group in one list, heroes first; a section ar
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('h4')).toHaveText(['Hero', 'Story', 'Cards', 'Photos and video', 'Visit us', 'Saved']);
   const card = (name) => dialog.getByRole('button', { name: `Add ${name} section`, exact: true });
-  for (const name of ['Photo behind', 'Moving layers', 'Slideshow', 'Photo grid', 'Image and text', 'FAQ', 'Photo cards', 'Table']) {
+  for (const name of ['Photo behind', 'Parallax', 'Slideshow', 'Photo grid', 'Image and text', 'FAQ', 'Photo cards', 'Table']) {
     await expect(card(name)).toBeVisible();
   }
   // Image and text: a two-column section.
@@ -457,15 +451,15 @@ test('P1 done-when: five tasks with no Esc, no ⋯ menu and no hover hunting', a
   await selectBlock(page, 'Features');
   await canvas(page).getByRole('button', { name: 'Select section' }).click();
   await expect(section(page, 3)).toHaveAttribute('aria-current', 'true');
-  // 2. Change its background — "Edit section" on the section (point at it:
-  // the controls follow the pointer), Background tab, a site colour.
+  // 2. Change its background — "Edit background" on the section (point at it:
+  // the controls follow the pointer), a site colour.
   await hoverSection(page, section(page, 3));
-  await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
-  await inspector(page).getByRole('tab', { name: 'Background' }).click();
-  await inspector(page).getByRole('button', { name: 'Pick Color' }).click(); // the section's Background → Color field
+  await section(page, 3).getByRole('button', { name: 'Edit background' }).click();
+  await page.getByRole('dialog', { name: 'Background of Section 3' }).getByRole('button', { name: 'Pick Your own color' }).click();
   let save = nextSave(page, fixture.slug);
   await page.getByRole('dialog', { name: 'Color picker' }).getByRole('group', { name: 'Site colors' }).getByRole('button').nth(2).click();
   await save;
+  await page.getByRole('button', { name: 'Close background' }).click();
   expect((await saved())[2].backgroundColor || (await saved())[2].fluidConfig?.backgroundColor).toBeTruthy();
   // 3. Add a block to it — "+ Block" in the same toolbar.
   await sectionTools(page).getByRole('button', { name: 'Add Block', exact: true }).click();
@@ -633,7 +627,7 @@ test('P1-3: the text toolbar has a style menu, site colours, highlight and inden
 
 test('P1-4: link fields list the site\'s pages — inspector, button bubble and text toolbar', async ({ page }) => {
   await openEditor(page, fixture.slug);
-  const pages = (sel) => sel.getByRole('listbox', { name: 'Pages on this site' });
+  const pages = (sel) => sel.getByRole('listbox', { name: 'Pages and files on this site' });
 
   // 1. Inspector "Button link" (Service times block).
   await selectBlock(page, 'Service times');
@@ -727,7 +721,7 @@ test('P1-6: a selected block shows eight handles; dragging shows the grid and hi
   await openEditor(page, fixture.slug);
   await selectBlock(page, 'Trust bar');
   const s2 = section(page, 2);
-  await expect(s2.locator('[data-edge-handle]')).toHaveCount(4); // + 4 corner squares
+  await expect(s2.locator('[data-dot]')).toHaveCount(8);
   // Resize from the right edge: the grid overlay shows while dragging, then goes.
   const h = s2.locator('.fluid-resize-r').first();
   const hb = await canvasBoxToWindow(page, h);
@@ -745,13 +739,12 @@ test('P1-6: a selected block shows eight handles; dragging shows the grid and hi
 test('P2-7: a section colour theme recolours the section and everything in it, in Edit and Preview', async ({ page }) => {
   await openEditor(page, fixture.slug);
   await selectSection(page, section(page, 3));
-  await sectionTools(page).getByRole('button', { name: 'Section settings' }).click();
-  await inspector(page).getByRole('tablist', { name: 'Section settings' }).getByRole('tab', { name: 'Colors' }).click();
-  const themes = inspector(page).getByRole('radiogroup', { name: 'Color theme' });
+  await section(page, 3).getByRole('button', { name: 'Edit background' }).click();
+  const themes = page.getByRole('dialog', { name: 'Background of Section 3' }).getByRole('radiogroup', { name: 'Colors' });
   await expect(themes.getByRole('radio')).toHaveText(['AaDefault', 'AaLightest', 'AaTint', 'AaAccent', 'AaDark', 'AaDarkest']);
-  await expect(themes.getByRole('radio', { name: 'Default theme' })).toHaveAttribute('aria-checked', 'true');
+  await expect(themes.getByRole('radio', { name: 'Default' })).toHaveAttribute('aria-checked', 'true');
   const save = nextSave(page, fixture.slug);
-  await themes.getByRole('radio', { name: 'Dark theme' }).click();
+  await themes.getByRole('radio', { name: 'Dark', exact: true }).click();
   await save;
   expect((await saved())[2].fluidConfig.theme).toBe('dark');
   const rgb = (s) => s.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
@@ -988,14 +981,15 @@ test('P3-19: accordion icon / one-at-a-time / spacing, map styling from an addre
   await inspector(page).getByRole('radiogroup', { name: 'Bottom edge' }).getByRole('radio', { name: 'Wave' }).click();
   await s;
   expect((await saved())[0].fluidConfig.divider).toBe('wave');
-  const editMask = await section(page, 1).evaluate((el) => [getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage, getComputedStyle(el).marginBottom]);
-  expect(editMask[0]).toContain('svg');
-  expect(editMask[1]).toBe('0px'); // no tuck-under on the canvas
+  // The background is cut to the shape, and that of the next section reaches up under it.
+  const shape = (el) => { const s = getComputedStyle(el.previousElementSibling); return (s.maskImage || s.webkitMaskImage).includes('svg'); };
+  expect(await section(page, 1).evaluate(shape)).toBe(true);
+  expect(await section(page, 2).evaluate((el) => getComputedStyle(el.previousElementSibling).top)).toBe('-60px');
 
   await page.keyboard.press('Control+p');
   const pv = canvas(page).locator('.site-preview');
   const waved = pv.locator('[data-section-divider="wave"]');
-  expect(await waved.evaluate((el) => getComputedStyle(el).marginBottom)).toBe('-60px');
+  expect(await waved.evaluate(shape)).toBe(true); // the same for visitors
   const desk = pv.locator('.fluid-grid-desktop');
   // Accordion: plus icon, one answer open at a time.
   await expect(desk.locator('[data-acc-icon="plus"]')).toHaveCount(2);
@@ -1055,7 +1049,7 @@ test('P3-18: View Layouts — previews arrangements of a section\'s blocks; one 
   await sectionTools(page).getByRole('button', { name: 'Layouts' }).click();
   const dlg = page.getByRole('dialog', { name: /^Layouts for Section 2/ });
   await expect(dlg.getByRole('button', { name: /^Use the ".*" layout$/ })).toHaveCount(6);
-  await expect(dlg.locator('svg rect[stroke]')).toHaveCount(18); // 6 previews × 3 blocks
+  await expect(dlg.locator('.section-picture')).toHaveCount(6); // each one the section itself, arranged that way
   let s = nextSave(page, fixture.slug);
   await dlg.getByRole('button', { name: 'Use the "Three columns" layout' }).click();
   await s;

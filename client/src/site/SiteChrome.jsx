@@ -17,8 +17,9 @@
  *   `base="header."` so editable paths address the legacy object.
  *
  * Editable fields (fields.jsx) render static markup on the public site and
- * the editor canvas; the Header & Footer stage supplies the editable
- * implementations through SiteEditContext.
+ * around a page in the editor. Where the header and footer themselves are
+ * edited (HeaderOnPage, and the footer as a section of the canvas) they get
+ * their editable implementations through SiteEditContext.
  */
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { cleanHtml, isSafeUrl } from './siteRichText';
@@ -31,8 +32,9 @@ import SiteSections from './SiteSections';
  *                     (defaults to the browser location)
  * @param sticky       false in the editor so the header doesn't stick over
  *                     the editor toolbar
+ * @param Block        see SiteSections
  */
-export function SiteHeader({ pageData, currentPath = window.location.pathname, sticky = true }) {
+export function SiteHeader({ pageData, currentPath = window.location.pathname, sticky = true, Block }) {
   const [scrolled, setScrolled] = useState(false);
   const headerRef = useRef(null);
 
@@ -68,7 +70,7 @@ export function SiteHeader({ pageData, currentPath = window.location.pathname, s
     >
       <ChromeDataContext.Provider value={{ nav, title: pageData.title, currentPath, navSettings: pageData.navSettings }}>
         {hasSections ? (
-          <SiteSections pageData={{ ...pageData, sections: header.sections }} />
+          <SiteSections pageData={{ ...pageData, sections: header.sections }} Block={Block} />
         ) : (
           <NavBlock c={{ logo: header.logo, cta: header.cta }} base="header." />
         )}
@@ -77,7 +79,8 @@ export function SiteHeader({ pageData, currentPath = window.location.pathname, s
   );
 }
 
-export function SiteFooter({ pageData }) {
+/** `under`: the height of the shaped edge right above it (SiteSections), which its background reaches up under. */
+export function SiteFooter({ pageData, under = 0 }) {
   const header    = pageData.header || {};
   const footer    = pageData.footer || {};
   const sections  = footer?.sections || [];
@@ -100,11 +103,15 @@ export function SiteFooter({ pageData }) {
   const infoSection = infoIdx >= 0 ? sections[infoIdx] : null;
   const textSection = textIdx >= 0 ? sections[textIdx] : null;
 
+  // Behind the backgrounds of the page's sections, and without its line on top: that would run across the shape.
+  const behind = under ? { position: 'relative', zIndex: -1000, borderTopColor: 'transparent' } : {};
+
   return (
-    <footer className={`public-footer border-t ${hasFluidSections ? '' : 'py-14 px-6'}`} style={fStyle}>
+    <footer className={`public-footer relative border-t ${hasFluidSections ? '' : 'py-14 px-6'}`} style={{ ...fStyle, ...behind }}>
+      {under > 0 && <div aria-hidden="true" data-section-ground="" style={{ position: 'absolute', inset: `${-under}px 0 100%`, background: 'inherit' }} />}
       {hasFluidSections ? (
         <ChromeDataContext.Provider value={{ nav, title: pageData.title, currentPath: '/', navSettings: pageData.navSettings }}>
-          <SiteSections pageData={{ ...pageData, sections }} />
+          <SiteSections pageData={{ ...pageData, sections }} under={under} />
         </ChromeDataContext.Provider>
       ) : (
         <div className="public-container mx-auto">

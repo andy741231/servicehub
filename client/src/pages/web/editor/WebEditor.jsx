@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
-import { useParams, useNavigate, useBlocker } from 'react-router-dom';
-import { Plus, Rows3, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from 'react';
+import { useParams, useNavigate, useBlocker, useLocation } from 'react-router-dom';
+import { Plus, AlertCircle } from 'lucide-react';
 import api from '../../../utils/api';
 import { useConfirm, usePrompt } from '../../../components/Dialog';
 import { useToast } from '../../../components/Toast';
@@ -9,19 +9,29 @@ import EditorDialogs from './EditorDialogs';
 import BlockPicker from './BlockPicker';
 import SectionPicker from './SectionPicker';
 import { sectionFromTemplate, sectionToSaved } from './sectionTemplates';
-import { sectionColumns, columnSpan, restack, restackSection, fitColumns, columnOf, DEFAULT_COLUMNS, newBlockColumns, naturalSlot, shortestColumn } from './fluid/columnLayout';
+import { sectionColumns, columnSpan, placeInColumns as placedInColumns, restack, restackSection, fitColumns, DEFAULT_COLUMNS, newBlockColumns, naturalSlot, shortestColumn } from './fluid/columnLayout';
 import LayersPanel from './LayersPanel';
 import EditorInspector from './EditorInspector';
 import { layerOrder } from './blockPanelRules';
-import { withoutButtonColors } from '../../../site/buttonStyle';
+import { changeBlock, changeContent, changeSection, changeStyle, locateBlock as findBlock, nudge, takeBack } from './pageChanges';
+import { codeOf, otherPerson, refuseTooBig, saveProblem, timeOf } from '../saving';
+import { useSaveConflict } from '../SaveConflict';
+import PagePicture from '../PagePicture';
+import { chromeOf, navOf } from '../chromeSections';
+import { HEADER_FOOTER_PATH } from '../editorRoute';
+import { HEADER_FOOTER, pageSubject } from './subject';
 import EditorTooltips from './EditorTooltips';
 import LayoutsPopover from './LayoutsPopover';
+import BackgroundPopover from './BackgroundPopover';
+import HeaderFooterPopover from './HeaderFooterPopover';
+import HeaderFooterCanvas, { windowPlace } from './HeaderFooterCanvas';
+import SiteFrame from './SiteFrame';
 import CanvasFrame from './CanvasFrame';
 import EditorErrorBoundary from './EditorErrorBoundary';
 import WebVersionHistoryPanel from '../WebVersionHistoryPanel';
 import { DEFAULT_SECTION, LEGACY_TEXT_STARTER, makeDefaultBlockContent, createBlock, createSection, duplicateBlock as duplicateBlockEntity, duplicateSection as duplicateSectionEntity, autoStackFluid, blockCatalogEntry, naturalCols, isUntouchedSection, newSectionConfig, sectionName, sectionLabel } from './editorUtils';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../../site/siteTheme';
-import SiteSections, { mobilePlacements, isMobileAuto, MOBILE_GRID_COLUMNS } from '../../../site/SiteSections';
+import SiteSections, { mobilePlacements, isMobileAuto, MOBILE_GRID_COLUMNS, shapeAbove, shownSections } from '../../../site/SiteSections';
 import { SiteHeader, SiteFooter } from '../../../site/SiteChrome';
 import FluidSection from './fluid/FluidSection.jsx';
 import SectionGap from './fluid/SectionGap.jsx';
@@ -63,38 +73,23 @@ const writePref = (key, value) => { try { localStorage.setItem(key, value); } ca
 // Left behind by the time there were two layouts to choose from.
 const OLD_KEYS = ['webEditor.layout', 'webEditor.inspectorOpen', 'webEditor.inspectorPinned'];
 
+const NO_HEADER = { logo: { text: '', imageUrl: '' }, navigation: [], styles: {} };
+const NO_FOOTER = { sections: [], copyright: '', styles: {} };
+
 const MAX_HISTORY = 50; // Bound undo history to prevent memory growth
 
 /**
- * Site header/footer shown on the canvas for context (read-only). They're
- * shared by every page and edited on the Header & Footer screen; hovering
- * offers a link there (new tab, so unsaved canvas edits are never lost).
+ *  headerFooter  edits the header and footer of the site instead of a page: two
+ *                sections with a `part`, which can't be moved, removed or added
+ *                to. The footer is worked on like any section, the header has a
+ *                canvas and windows of its own (HeaderFooterCanvas).
+ *  demo          the standalone demo page (editor-preview.html): a made-up page
+ *                kept in the tab, and a simulated Publish
  */
-function SiteFrame({ label, note, link = true, children }) {
-  return (
-    <div className="site-editor-frame">
-      <div className="site-editor-frame-content" inert="" aria-hidden="true">{children}</div>
-      {link && (
-        <div className="site-editor-frame-cta site-editor-chrome">
-          <a
-            href="/hub-admin/web/header-footer"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-text-base text-xs font-semibold shadow-[0_2px_8px_rgba(16,20,30,0.18)] hover:text-primary"
-          >
-            Edit {label.toLowerCase()} · <span className="font-normal text-muted">{note}</span>
-          </a>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export default function WebEditor({ demo = false } = {}) {
+export default function WebEditor({ demo = false, headerFooter = false } = {}) {
   const { slug: routeSlug } = useParams();
-  // demo = the standalone demo page (editor-preview.html): a made-up page kept
-  // in the tab, and a simulated Publish.
-  const pageSlug = demo ? 'editor-demo' : routeSlug || 'home';
+  const pageSlug = headerFooter ? HEADER_FOOTER.slug : demo ? 'editor-demo' : routeSlug || 'home';
+  const subject = useMemo(() => (headerFooter ? HEADER_FOOTER : pageSubject(pageSlug)), [headerFooter, pageSlug]);
 
   // The window's width decides what fits (sizeOf). The Desktop canvas is laid
   // out at what a visitor's scrollbar leaves of it, and scales down when side
@@ -110,10 +105,11 @@ export default function WebEditor({ demo = false } = {}) {
   const barHeight = BAR_HEIGHT[size];
 
   // The side panels. On a wide window the outline starts open, and Settings
-  // stays shut until you ask for it (the Settings button of a block or section,
-  // or the one in the top bar); then both stay the way you leave them.
+  // stays shut until you ask for it (the button of a block, of a section, or at
+  // the page's name); then both stay the way you leave them.
   const leftOpen = (key) => demo || (key === SETTINGS_KEY ? readPref(key) === '1' : readPref(key) !== '0');
-  const [outlineOpen, setOutlineOpen] = useState(() => size === 'wide' && leftOpen(OUTLINE_KEY));
+  const [outlineShown, setOutlineOpen] = useState(() => size === 'wide' && leftOpen(OUTLINE_KEY));
+  const outlineOpen = !headerFooter && outlineShown; // two sections need none
   const [settingsOpen, setSettingsOpen] = useState(() => size === 'wide' && leftOpen(SETTINGS_KEY));
   /** Open or shut a panel; where only one fits, the other makes way for it. */
   const showPanel = (key, open, lookingAt) => keepPlace(() => {
@@ -141,10 +137,13 @@ export default function WebEditor({ demo = false } = {}) {
   const [fetchError, setFetchError] = useState(null); // { status, message } | null
   const [saving, setSaving] = useState(false);
   const [pageData, setPageData] = useState(null);
-  // sections is the canonical top-level state; blocks is kept only for legacy grid nested blocks
-  const [sections, setSections] = useState([]);
-  const [header, setHeader] = useState({ logo: { text: '', imageUrl: '' }, navigation: [], styles: {} });
-  const [footer, setFooter] = useState({ sections: [], copyright: '', styles: {} });
+  // The page itself: `sections` is what this render shows, `pageRef.current`
+  // what it is now. They differ between a change and the next render, and in
+  // whatever was started by an earlier one (an upload, a timer): changes always
+  // start from pageRef.current (commit).
+  const [sections, setShownSections] = useState([]);
+  const pageRef = useRef(sections);
+  const setSections = (next) => { pageRef.current = next; setShownSections(next); };
   const [previewDevice, setPreviewDevice] = useState('desktop');
   // Block palette: { sectionIndex, colIndex (for multi-col) }
   const [blockPaletteTarget, setBlockPaletteTarget] = useState(null);
@@ -156,14 +155,22 @@ export default function WebEditor({ demo = false } = {}) {
   useEffect(() => { if (addSectionAfterIndex === null) setSectionListFills(false); }, [addSectionAfterIndex]);
   const [saveStatus, setSaveStatus] = useState('clean'); // 'clean' | 'dirty' | 'saving' | 'saved' | 'error'
   const [lastSavedAt, setLastSavedAt] = useState(null);
-  // Why the last save failed: { transient, code, message, blockId, blockType }.
-  // Transient (offline / server error) → keep retrying; anything else can't
-  // succeed by retrying, so the banner explains it and offers a way out.
+  // Why the last save failed (saveProblem). Offline or a server error → keep
+  // trying; anything else can't succeed that way, so the banner explains it and
+  // offers a way out.
   const [saveError, setSaveError] = useState(null);
+  // Somebody else (or another tab) saved the page in the meantime: { page,
+  // changed }. Nothing is saved until you have chosen between the two.
+  const [conflict, setConflictState] = useState(null);
+  const conflictRef = useRef(null);
+  const setConflict = (next) => { conflictRef.current = next; setConflictState(next); };
   const [isPublished, setIsPublished] = useState(true);
   // Undo history lives in a ref (always current — no stale closures from
   // keyboard handlers or timers); historyVersion re-renders undo/redo buttons.
+  // An entry is the page after a step: { sections, step }. `step` stays with it
+  // when an automatic follow-up is folded in, so a message can find its own.
   const historyRef = useRef({ entries: [], index: -1 });
+  const stepRef = useRef(0);
   const [, setHistoryVersion] = useState(0);
   const syncHistoryState = () => setHistoryVersion((v) => v + 1);
   const pendingHistoryRef = useRef(null); // latest uncommitted typing state
@@ -173,7 +180,8 @@ export default function WebEditor({ demo = false } = {}) {
   const pushHistoryEntry = (entry) => {
     const h = historyRef.current;
     const entries = h.entries.slice(0, h.index + 1);
-    entries.push(entry);
+    stepRef.current += 1;
+    entries.push({ ...entry, step: stepRef.current });
     while (entries.length > MAX_HISTORY) entries.shift();
     historyRef.current = { entries, index: entries.length - 1 };
     syncHistoryState();
@@ -199,7 +207,7 @@ export default function WebEditor({ demo = false } = {}) {
     const h = historyRef.current;
     if (!h.entries.length) { pushHistoryEntry(entry); return; }
     const entries = h.entries.slice(0, h.index + 1);
-    entries[entries.length - 1] = entry;
+    entries[entries.length - 1] = { ...entry, step: entries[entries.length - 1].step };
     historyRef.current = { entries, index: entries.length - 1 };
     syncHistoryState();
   };
@@ -223,8 +231,7 @@ export default function WebEditor({ demo = false } = {}) {
   // a dot until you look at it. The signature covers desktop placements only.
   const [mobileSeenSig, setMobileSeenSig] = useState(null);
   const navigate = useNavigate();
-  // Last state known to match the server — "Exit without saving" restores it.
-  const savedSnapshotRef = useRef(null);
+  const { from: cameFrom, part: openAt } = useLocation().state || {}; // the header or footer, opened on the canvas of a page
   const [hasPublishedSnapshot, setHasPublishedSnapshot] = useState(false);
   // Draft differs from what visitors see (server-computed; UX plan 5.3).
   const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState(false);
@@ -237,20 +244,32 @@ export default function WebEditor({ demo = false } = {}) {
   // Selected section (null when a block — or nothing — is selected). Block and
   // section selection are mutually exclusive; the inspector shows whichever.
   const [selectedSectionIndex, setSelectedSectionIndex] = useState(null);
-  // View Layouts (Squarespace comparison P3-18): { sIdx, anchor } while open.
-  const [layoutsFor, setLayoutsFor] = useState(null);
-  const closeLayouts = useCallback(() => setLayoutsFor(null), []);
-  // A block being dragged over another section: { sectionIndex, placement }.
+  // The window open beside a button on the page (PagePopover), one at a time:
+  // { kind: 'layouts' | 'background', id, anchor, returnFocus, byKeyboard } — of the section with that id;
+  // or beside a part of the header: { kind: 'logo' | 'menu' | 'button', index, … } (openPart).
+  const [popover, setPopover] = useState(null);
+  const closePopover = useCallback(() => setPopover(null), []);
+  // Where a block would land that is dragged over another section, or placed in
+  // the settings: { sectionIndex, placement }.
   const [movePreview, setMovePreviewState] = useState(null);
   const setMovePreview = (next) => setMovePreviewState((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
   /** Settings of what is selected (`lookingAt`: of what is about to be). */
   const openSettings = (lookingAt) => {
     // One floating panel at a time: they used to open on top of each other.
-    closeLayouts();
+    closePopover();
     setBlockPaletteTarget(null);
     showPanel(SETTINGS_KEY, true, lookingAt);
   };
-  const selectionKeyRef = useRef('page');
+  const selectionKeyRef = useRef('page'); // what the settings are of: 'page', 'section:2' or 'block:…'
+  /**
+   * A settings button (at the page's name, on a section, on a block): opens them
+   * for its own, and shuts them once that is what they show.
+   */
+  const toggleSettings = (key, select, lookingAt) => {
+    if (settingsOpen && selectionKeyRef.current === key) { showPanel(SETTINGS_KEY, false, lookingAt); return; }
+    select?.();
+    openSettings(lookingAt);
+  };
   // On a small window Settings cover the lower half of the page: bring the
   // block they are for into the part that still shows.
   useEffect(() => {
@@ -298,6 +317,7 @@ export default function WebEditor({ demo = false } = {}) {
   const { promptDialog, PromptDialogMount } = usePrompt();
   // Toast notifications (used for delete-undo pattern)
   const { toast, ToastMount } = useToast();
+  const { choose, SaveConflictMount } = useSaveConflict();
 
   // ─── Dirty-exit protection ────────────────────────────────────────────────
   // beforeunload (below) covers tab close, refresh and external navigation;
@@ -308,10 +328,17 @@ export default function WebEditor({ demo = false } = {}) {
   const siteTokens = resolveSiteTokens(pageData?.siteStyle);
   useSiteFonts(siteTokens, !!pageData);
   // The canvas shows the shared site header/footer (the home page's), as the
-  // public page does. `header`/`footer` state stays the page's own for saving.
-  const siteChromeData = pageSlug === 'home' || !pageData
-    ? { ...pageData, header, footer }
-    : { ...pageData, header: pageData.siteHeader ?? header, footer: pageData.siteFooter ?? footer };
+  // public page does. A page never sends them, not even the home page: they are
+  // edited, and saved, on their own.
+  const siteChromeData = {
+    ...pageData,
+    ...(headerFooter && sections.length ? chromeOf(sections) : {
+      header: (pageSlug === 'home' ? pageData?.header : pageData?.siteHeader ?? pageData?.header) || NO_HEADER,
+      footer: (pageSlug === 'home' ? pageData?.footer : pageData?.siteFooter ?? pageData?.footer) || NO_FOOTER,
+    }),
+  };
+  /** What the canvas shows between the two: the page itself, or, while they are edited, the home page. */
+  const pageSections = headerFooter ? pageSubject('home').sectionsOf(pageData || {}) : sections;
 
   const isDirty = saveStatus === 'dirty' || saveStatus === 'error' || saveStatus === 'saving';
   useEffect(() => {
@@ -351,6 +378,14 @@ export default function WebEditor({ demo = false } = {}) {
   // and "Try again" can be pressed twice. A late one would throw away what was
   // done since.
   const askedRef = useRef(0);
+  const revisionRef = useRef(null); // of the page as this editor last got or saved it
+  const sentRef = useRef(null); // the last save, as text
+  const publicationOf = (page) => {
+    const state = subject.stateOf(page);
+    if (typeof state.isPublished === 'boolean') setIsPublished(state.isPublished);
+    if (typeof state.hasPublishedSnapshot === 'boolean') setHasPublishedSnapshot(state.hasPublishedSnapshot);
+    if (typeof state.hasUnpublishedChanges === 'boolean') setHasUnpublishedChanges(state.hasUnpublishedChanges);
+  };
   const fetchPage = useCallback(async () => {
     askedRef.current += 1;
     const mine = askedRef.current;
@@ -359,41 +394,26 @@ export default function WebEditor({ demo = false } = {}) {
       setFetchError(null);
       const { data } = await api.get(`/web/admin/${pageSlug}`);
       if (mine !== askedRef.current) return;
+      const loaded = subject.sectionsOf(data);
       setPageData(data);
-      const loadedSections = data.sections && data.sections.length > 0
-        ? data.sections
-        : (data.blocks && data.blocks.length > 0)
-          // Legacy: wrap flat blocks into a single section
-          ? [{ ...DEFAULT_SECTION, id: 'legacy', order: 0, blocks: data.blocks }]
-          : [];
-      setSections(loadedSections);
-      setHeader(data.header || { logo: { text: '', imageUrl: '' }, navigation: [], styles: {} });
-      setFooter(data.footer || { sections: [], copyright: '', styles: {} });
-      setIsPublished(data.isPublished ?? true);
-      setHasPublishedSnapshot(data.hasPublishedSnapshot ?? false);
-      setHasUnpublishedChanges(!!data.hasUnpublishedChanges);
-
-      const initialState = { sections: loadedSections, header: data.header || {}, footer: data.footer || {} };
-      savedSnapshotRef.current = {
-        sections: loadedSections,
-        header: data.header || { logo: { text: '', imageUrl: '' }, navigation: [], styles: {} },
-        footer: data.footer || { sections: [], copyright: '', styles: {} },
-      };
-      resetHistory(initialState);
+      revisionRef.current = subject.revisionOf(data);
+      setSections(loaded);
+      publicationOf(data);
+      resetHistory({ sections: loaded });
     } catch (error) {
       if (mine !== askedRef.current) return;
       console.error('Failed to fetch page data:', error);
       const status = error?.response?.status;
-      let message = 'Something went wrong while loading this page.';
+      let message = `Something went wrong while loading ${subject.words.this}.`;
       if (status === 401) message = 'Your session has expired. Please sign in again.';
-      else if (status === 403) message = 'You do not have permission to edit this page.';
+      else if (status === 403) message = `You do not have permission to edit ${subject.words.this}.`;
       else if (status === 404) message = `Page "${pageSlug}" was not found.`;
       else if (error?.code === 'ERR_NETWORK' || error?.message?.includes('Network')) message = 'Network error — check your connection and try again.';
       setFetchError({ status, message });
     } finally {
       if (mine === askedRef.current) setLoading(false);
     }
-  }, [pageSlug]);
+  }, [pageSlug, subject]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     fetchPage();
@@ -411,43 +431,53 @@ export default function WebEditor({ demo = false } = {}) {
   // changeSeq counts edits; a save records the seq it sent, so edits made
   // while a request is in flight are never mistaken for saved. Saves run
   // one at a time through saveChainRef and always send the LATEST state
-  // (latestRef), so overlapping requests can't land out of order.
+  // (pageRef), so overlapping requests can't land out of order.
+  // Each save says which version of the page it started from (revisionRef). If
+  // that isn't the newest any more, the server changes nothing and sends the
+  // newest one: `conflict`.
   const changeSeqRef = useRef(0);
   const savedSeqRef = useRef(0);
   const saveChainRef = useRef(Promise.resolve());
-  const latestRef = useRef(null);
-  latestRef.current = { sections, header, footer };
 
   function markDirty() {
     changeSeqRef.current += 1;
     setSaveStatus((s) => (s === 'saving' ? s : 'dirty'));
   }
 
-  const runSave = async ({ autosave }) => {
+  const runSave = async ({ autosave, over = null }) => {
     flushPendingHistory();
     const seq = changeSeqRef.current;
-    if (seq === savedSeqRef.current) return; // nothing new
+    if (seq === savedSeqRef.current && !over) return; // nothing new
+    // Until you have chosen, asking the server again changes nothing.
+    if (autosave && conflictRef.current) return;
     setSaveStatus('saving');
-    const { sections: secs, header: hdr, footer: ftr } = latestRef.current;
+    const page = pageRef.current;
+    const send = async (revision) => {
+      const body = { autosave, ...subject.toSave(page), ...subject.startedFrom(revision) };
+      refuseTooBig(body);
+      const { data } = await api.put(`/web/${pageSlug}`, body);
+      return data;
+    };
     try {
-      const { data } = await api.put(`/web/${pageSlug}`, {
-        autosave,
-        header: hdr,
-        footer: ftr,
-        sections: secs.map((sec, sIdx) => ({
-          ...sec,
-          order: sIdx,
-          blocks: (sec.blocks || []).map((b, bIdx) => ({ ...b, order: bIdx })),
-        })),
-      });
+      let data;
+      const before = sentRef.current;
+      try {
+        sentRef.current = subject.textOf(page);
+        data = await send(over || revisionRef.current);
+      } catch (error) {
+        const newest = codeOf(error) === 'CHANGED' ? error.response.data.page : null;
+        // The last save did arrive, only its answer never came: it is our own.
+        if (!newest || !before || subject.textOf(subject.sectionsOf(newest)) !== before) throw error;
+        data = await send(subject.revisionOf(newest));
+      }
       savedSeqRef.current = seq;
-      savedSnapshotRef.current = { sections: secs, header: hdr, footer: ftr };
-      if (typeof data?.hasUnpublishedChanges === 'boolean') setHasUnpublishedChanges(data.hasUnpublishedChanges);
-      if (typeof data?.hasPublishedSnapshot === 'boolean') setHasPublishedSnapshot(data.hasPublishedSnapshot);
+      revisionRef.current = subject.revisionOf(data) || revisionRef.current;
+      publicationOf(data);
       // The save response has no siteStyle/nav — keep the ones we loaded.
       setPageData((prev) => keepSiteContext(prev, data));
       setLastSavedAt(new Date());
       setSaveError(null);
+      setConflict(null);
       if (changeSeqRef.current !== seq) {
         setSaveStatus('dirty'); // edited during the request — autosave again
       } else {
@@ -455,27 +485,97 @@ export default function WebEditor({ demo = false } = {}) {
         setTimeout(() => setSaveStatus((s) => (s === 'saved' ? 'clean' : s)), 2000);
       }
     } catch (error) {
-      console.error('Failed to save page:', error);
-      const res = error?.response;
-      setSaveError({
-        transient: !res || res.status >= 500,
-        code: res?.data?.code || null,
-        message: res?.data?.error || null,
-        blockId: res?.data?.blockId || null,
-        blockType: res?.data?.blockType || null,
-      });
+      if (codeOf(error) === 'CHANGED') {
+        setConflict(error.response.data);
+        setSaveError(null);
+      } else {
+        console.error('Failed to save page:', error);
+        setSaveError(saveProblem(error, page, blockTypeLabel, subject.words));
+      }
       setSaveStatus('error');
       throw error;
     }
   };
 
+  /** Goes on with a page as the server has it: a restored version, or the other one. */
+  const takeOver = (page) => {
+    const theirs = subject.sectionsOf(page);
+    revisionRef.current = subject.revisionOf(page);
+    sentRef.current = null;
+    setPageData((prev) => keepSiteContext(prev, page));
+    setSections(theirs);
+    savedSeqRef.current = changeSeqRef.current; // the server already has it
+    resetHistory({ sections: theirs });
+    clearSelection();
+    publicationOf(page);
+    setSaveError(null);
+    setConflict(null);
+    setSaveStatus('clean');
+    setLastChangeTime(0);
+  };
+
   /** Queue a save; resolves when everything up to now is saved (rejects on failure). */
-  const saveNow = ({ autosave = false } = {}) => {
-    const run = saveChainRef.current.catch(() => {}).then(() => runSave({ autosave }));
+  const saveNow = (how = {}) => {
+    const run = saveChainRef.current.catch(() => {}).then(() => runSave({ autosave: false, ...how }));
     saveChainRef.current = run;
     return run;
   };
-  saveRef.current = () => saveNow().catch(() => {}); // Ctrl+S / retry
+
+  /** Asks which of the two versions to go on with: 'mine', 'theirs', or null. */
+  const chooseVersion = () => {
+    const { page, changed: by } = conflictRef.current;
+    const other = subject.sectionsOf(page);
+    const picture = (list, others) => {
+      const shown = list.filter((s) => !s.fluidConfig?.hidden);
+      const at = subject.differences(list, others);
+      return {
+        different: at.length ? `Different here: ${at.map((i) => sectionLabel(list[i], i)).join(', ')}` : '',
+        first: at.length ? Math.max(0, shown.indexOf(list[at[0]])) : 0,
+        look: (
+          <PagePicture pageWidth={subject.width}>
+            <div className="public-site site-editor bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
+              <subject.Look sections={list} site={pageData} />
+            </div>
+          </PagePicture>
+        ),
+      };
+    };
+    return choose({
+      words: subject.words,
+      changed: by,
+      since: timeOf(lastSavedAt),
+      mine: picture(pageRef.current, other),
+      theirs: picture(other, pageRef.current),
+      keep: async (which) => {
+        if (which === 'mine') { await saveNow({ over: subject.revisionOf(page) }); toast('Your version is saved', 'success'); return; }
+        const { data } = await api.post(`/web/page/${pageSlug}/versions`, subject.toSave(pageRef.current));
+        takeOver(page);
+        toast(`Your version is in the version history, as v${data.versionNumber}`, { type: 'info', duration: 8000 });
+      },
+    });
+  };
+  /**
+   * Does `work`; whenever that meets a newer version of the page, asks and goes
+   * on. Answers what was chosen last, if anything. "Decide later" ends it as
+   * failed: the error has `later`.
+   */
+  const withNewest = async (work) => {
+    let chosen;
+    for (;;) {
+      try {
+        await work();
+        return chosen;
+      } catch (error) {
+        if (codeOf(error) !== 'CHANGED') throw error;
+        if (!conflictRef.current) setConflict(error.response.data);
+        chosen = await chooseVersion();
+        if (!chosen) throw Object.assign(error, { later: true });
+        if (chosen === 'theirs') return chosen; // look at that first
+      }
+    }
+  };
+  const saveForSure = () => withNewest(() => saveNow());
+  saveRef.current = () => saveForSure().catch(() => {}); // Ctrl+S / retry
 
   // In-app navigation away (sidebar, browser back) waits for unsaved edits to
   // be saved; if that fails, ask before leaving. (Closing the tab is covered
@@ -488,12 +588,14 @@ export default function WebEditor({ demo = false } = {}) {
     let cancelled = false;
     (async () => {
       try {
-        await saveNow();
+        await saveForSure();
         if (!cancelled) blocker.proceed();
-      } catch {
+      } catch (error) {
+        if (cancelled) return;
+        if (error.later) { blocker.reset(); return; }
         const ok = await confirmDialog({
           title: "Couldn't save your latest changes",
-          message: `Your edits since ${lastSavedAt ? lastSavedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'you opened this page'} could not be saved. Leave anyway and lose them?`,
+          message: `Your edits since ${lastSavedAt ? lastSavedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : `you opened ${subject.words.this}`} could not be saved. Leave anyway and lose them?`,
           confirmLabel: 'Leave without saving',
           cancelLabel: 'Stay',
           variant: 'warning',
@@ -510,36 +612,45 @@ export default function WebEditor({ demo = false } = {}) {
   // undoing the change that was refused) sets 'dirty' and saves again.
   useEffect(() => {
     if (saveStatus !== 'dirty' && saveStatus !== 'error') return undefined;
-    if (saveStatus === 'error' && saveError && !saveError.transient) return undefined;
+    if (conflict || (saveStatus === 'error' && saveError && !saveError.retry)) return undefined;
     const t = setTimeout(() => saveNow({ autosave: true }).catch(() => {}), saveStatus === 'error' ? 10000 : 1500);
     return () => clearTimeout(t);
-  }, [saveStatus, lastChangeTime, saveError]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [saveStatus, lastChangeTime, saveError, conflict]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handlePublish = async () => {
     if (publishSaving) return;
-    const hasStarterText = latestRef.current.sections.some(section => (section.blocks || []).some(block => block.type === 'text' && [LEGACY_TEXT_STARTER, `<p>${LEGACY_TEXT_STARTER}</p>`].includes(block.content?.content?.trim?.())));
+    const hasStarterText = pageRef.current.some(section => (section.blocks || []).some(block => block.type === 'text' && [LEGACY_TEXT_STARTER, `<p>${LEGACY_TEXT_STARTER}</p>`].includes(block.content?.content?.trim?.())));
+    // The header and footer are kept with the home page, and go live with it.
+    const withChrome = pageSlug === 'home' && pageData?.headerFooterLive === false ? ' So will the header and footer: they have changes too.' : '';
     const ok = await confirmDialog({
-      title: demo ? 'Publish in this demo?' : 'Publish this page?',
+      title: demo ? 'Publish in this demo?' : `Publish ${subject.words.this}?`,
       message: demo
         ? 'This only simulates publishing. No live site or database changes.'
-        : hasStarterText
-          ? 'Your draft still contains the starter text "Start writing your content here...". It will appear on the public page if you publish.'
-          : 'Your saved changes will go live on the public site immediately.',
+        : headerFooter
+          ? 'They are on every page: your changes will show on the whole site immediately.'
+          : hasStarterText
+            ? `Your draft still contains the starter text "Start writing your content here...". It will appear on the public page if you publish.${withChrome}`
+            : `Your saved changes will go live on the public site immediately.${withChrome}`,
       confirmLabel: demo ? 'Publish in demo' : hasStarterText ? 'Publish anyway' : 'Publish',
     });
     if (!ok) return;
     setPublishSaving(true);
     try {
       // Save first (waits for any in-flight save) — never publish stale drafts
-      await saveNow();
-      await api.post(`/web/${pageSlug}/publish`);
+      const chosen = await withNewest(async () => {
+        await saveNow();
+        await api.post(subject.publishTo, subject.startedFrom(revisionRef.current));
+      });
+      if (chosen === 'theirs') return; // nobody has looked at that one here
       setHasPublishedSnapshot(true);
       setIsPublished(true);
       setHasUnpublishedChanges(false);
-      toast(demo ? 'Published in demo' : 'Page published', 'success');
+      if (pageSlug === 'home') setPageData((prev) => ({ ...prev, headerFooterLive: true }));
+      toast(demo ? 'Published in demo' : headerFooter ? 'Header and footer published' : 'Page published', 'success');
     } catch (error) {
+      if (error.later) return;
       console.error('Failed to publish page:', error);
-      toast('Failed to publish page. Please try again.', 'error');
+      toast(`Failed to publish ${subject.words.the}. Please try again.`, 'error');
     } finally {
       setPublishSaving(false);
     }
@@ -575,6 +686,38 @@ export default function WebEditor({ demo = false } = {}) {
     }
     return from && typeof from.left === 'number' ? from : null;
   };
+  /** The header isn't selected like a section: its parts have windows of their own. */
+  const isHeader = (i) => headerFooter && i === 0;
+  /**
+   * Opens the window `kind` for section `i`, beside the button on the page that
+   * asks for it (`el`). The same button shuts it again.
+   */
+  const openPopover = (kind, i, el) => {
+    const id = pageRef.current[i]?.id ?? i;
+    if (isHeader(i)) clearSelection(); else selectSection(i);
+    setBlockPaletteTarget(null);
+    setPopover((now) => (now?.kind === kind && now.id === id ? null : {
+      kind, id, anchor: elementWindowRect(el), returnFocus: el.tagName === 'BUTTON' ? el : null, byKeyboard: el.matches(':focus-visible'),
+    }));
+  };
+  /**
+   * … for a part of the header: { kind, index }. `typing`: you clicked into its
+   * words, and go on with those; `by`: the button it was opened with.
+   */
+  const openPart = (part, { typing = false, by = null } = {}) => {
+    clearSelection();
+    setBlockPaletteTarget(null);
+    setPopover({
+      ...part, typing, id: pageRef.current[0].id, returnFocus: by, byKeyboard: !!by,
+      anchor: () => {
+        const at = windowPlace(canvasDoc, part);
+        const { left, top, right, bottom } = (at && elementWindowRect(at.el)) || {};
+        return at && { left, top, right, bottom, beside: at.beside };
+      },
+    });
+  };
+  const popoverIndex = popover ? sections.findIndex((s, i) => (s.id ?? i) === popover.id) : -1;
+  useEffect(closePopover, [viewMode, previewDevice, viewport, closePopover]);
   /**
    * `change()` opens or shuts a panel: the page gets another width, so another
    * scale and other line breaks, and would jump by a screen or so further down.
@@ -582,6 +725,18 @@ export default function WebEditor({ demo = false } = {}) {
    * the selected block or section, else what is in the middle of the window.
    */
   const keepPlaceRef = useRef(null); // stops the one still at it
+  // Beside a panel the page is drawn smaller, so shorter: at its end there would
+  // be nothing left to scroll. Then it gets room below, until that is out of view.
+  const roomBelowRef = useRef(0);
+  const setRoomBelow = (px) => {
+    roomBelowRef.current = Math.max(0, px);
+    editorScrollRef.current.style.setProperty('--web-editor-room-below', `${roomBelowRef.current}px`);
+  };
+  const trimRoomBelow = () => {
+    if (!roomBelowRef.current) return;
+    const { scrollHeight, clientHeight, scrollTop } = editorScrollRef.current;
+    setRoomBelow(roomBelowRef.current - Math.max(0, scrollHeight - clientHeight - scrollTop));
+  };
   const keepPlace = (change, lookingAt) => {
     keepPlaceRef.current?.();
     const scroller = editorScrollRef.current;
@@ -610,7 +765,12 @@ export default function WebEditor({ demo = false } = {}) {
       if (stopped) return;
       const now = boxOf(el);
       const off = now.top + share * (now.bottom - now.top) - at;
-      if (Math.abs(off) >= 1) scroller.scrollTop += off;
+      if (Math.abs(off) >= 1) {
+        const was = scroller.scrollTop;
+        scroller.scrollTop += off;
+        const missing = off - (scroller.scrollTop - was);
+        if (missing >= 1) { setRoomBelow(roomBelowRef.current + Math.ceil(missing)); scroller.scrollTop += missing; }
+      }
       quiet = Math.abs(off) < 1 ? quiet + 1 : 0;
       frames += 1;
       if (quiet < 6 && frames < 40 && el.isConnected) requestAnimationFrame(follow); else stop();
@@ -618,6 +778,7 @@ export default function WebEditor({ demo = false } = {}) {
     requestAnimationFrame(follow);
   };
   const openBlockPicker = (sIdx, from) => {
+    closePopover();
     let rect = elementWindowRect(from);
     const iframe = canvasIframe();
     const toWindow = toWindowRect;
@@ -646,8 +807,8 @@ export default function WebEditor({ demo = false } = {}) {
     if (nextMode === 'edit' && previewDevice === 'tablet') setPreviewDevice('desktop');
     setViewMode(nextMode);
     // Announce the mode change (UX plan §8: "the Preview state is announced")
-    setAnnouncement(nextMode === 'live' ? 'Previewing the page. Press Escape to go back to editing.' : 'Editing the page.');
-  }, [viewMode, previewDevice]);
+    setAnnouncement(nextMode === 'live' ? 'Previewing the page. Press Escape to go back to editing.' : `Editing ${subject.words.the}.`);
+  }, [viewMode, previewDevice, subject]);
   useEffect(() => {
     const y = carryScrollRef.current;
     if (y == null) return undefined;
@@ -689,13 +850,20 @@ export default function WebEditor({ demo = false } = {}) {
     if (mobileSeenSig === null || viewport === 'mobile') setMobileSeenSig(layoutSig);
   }, [loading, viewport, layoutSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Exit = make sure everything is saved, then back to the Pages list.
+  // Opened on the footer of a page: there you go on.
+  useEffect(() => {
+    if (!loading && !fetchError && openAt === 'footer') revealAfterRender('[data-section-index="1"]');
+  }, [loading, fetchError]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Exit = make sure everything is saved, then back to where you came from: the
+  // Pages list, or the page whose header or footer you clicked.
   // (No "discard" step: edits autosave as a draft; undo and version history
   // cover mistakes, and nothing goes live until Publish.)
   const handleExitEdit = async () => {
     try {
-      await saveNow();
-    } catch {
+      await saveForSure();
+    } catch (error) {
+      if (error.later) return;
       const ok = await confirmDialog({
         title: "Couldn't save your latest changes",
         message: 'Your most recent edits could not be saved. Leave anyway and lose them?',
@@ -705,13 +873,16 @@ export default function WebEditor({ demo = false } = {}) {
       });
       if (!ok) return;
     }
-    navigate(demo ? '/editor-preview.html?closed=1' : '/hub-admin/web/pages');
+    navigate(demo ? '/editor-preview.html?closed=1' : cameFrom ? `/hub-admin/web/editor/${cameFrom.slug}` : '/hub-admin/web/pages');
   };
 
+  // Undo and Redo bring back exactly what was there: until the next change no
+  // block grows to fit its text (FluidSection growBlock).
+  const restoredRef = useRef(null);
+  const isRestored = useCallback(() => restoredRef.current === pageRef.current, []);
   const applyHistoryEntry = (state) => {
+    restoredRef.current = state.sections;
     setSections(state.sections);
-    if (state.header) setHeader(state.header);
-    if (state.footer) setFooter(state.footer);
     markDirty();
     // Drop selected blocks that no longer exist in the restored state
     setSelectedBlockIds((prev) => {
@@ -738,6 +909,20 @@ export default function WebEditor({ demo = false } = {}) {
     h.index += 1;
     syncHistoryState();
     applyHistoryEntry(h.entries[h.index]);
+  };
+
+  /**
+   * "Undo" in a message: takes back the step the message is about. Like Ctrl+Z
+   * when that is the latest one; else only that step, and what came after it
+   * stays. Undone already: nothing.
+   */
+  const undoStep = (step, before, options) => {
+    flushPendingHistory();
+    const { entries, index } = historyRef.current;
+    const at = entries.findIndex((entry) => entry.step === step);
+    if (at < 0 || at > index) return;
+    if (at === index) handleUndo();
+    else commit(takeBack(pageRef.current, before, entries[at].sections, options));
   };
 
   useEffect(() => {
@@ -791,7 +976,9 @@ export default function WebEditor({ demo = false } = {}) {
       //  block → its section → nothing).
       if (e.key === 'Escape') {
         if (document.querySelector('[aria-modal="true"]')) return; // a window on top (the section list, a question) closes itself
-        if (blockPaletteTarget) {
+        if (popover) {
+          closePopover();
+        } else if (blockPaletteTarget) {
           setBlockPaletteTarget(null);
         } else if (selectedBlockIds.size > 0) {
           const sIdx = sections.findIndex((sec) => (sec.blocks || []).some((b) => selectedBlockIds.has(b.id)));
@@ -829,32 +1016,12 @@ export default function WebEditor({ demo = false } = {}) {
       // dialog has focus (e.g. Delete on a focused <select> deleted the block).
       if (isTypingTarget(e.target)) return;
 
-      // Arrow keys: Nudge selected block(s) by 1 grid cell (Shift = 3 cells)
-      // (desktop grid only — phone layouts are usually auto-stacked)
+      // Arrow keys: move the selected block(s) by a grid cell (Shift = 3), or
+      // in a section with columns by a place. (Desktop only — phone layouts
+      // are usually auto-stacked.)
       if (selectedBlockIds.size > 0 && viewport !== 'mobile' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
         e.preventDefault();
-        const step = e.shiftKey ? 3 : 1;
-        const isMobile = viewport === 'mobile';
-        const newSections = sections.map((sec) => {
-          const gridColumns = isMobile ? 6 : (sec.fluidConfig?.gridColumns || 24);
-          const blocks = (sec.blocks || []).map((block) => {
-            if (!selectedBlockIds.has(block.id)) return block;
-            const fluidKey = isMobile ? 'fluidMobile' : 'fluid';
-            const defaultFluid = isMobile
-              ? { colStart: 1, colEnd: 7, rowStart: 1, rowEnd: 3, zIndex: 0 }
-              : { colStart: 1, colEnd: 5, rowStart: 1, rowEnd: 3, zIndex: 0 };
-            const fluid = block[fluidKey] || defaultFluid;
-            let { colStart, colEnd, rowStart, rowEnd } = fluid;
-            if (e.key === 'ArrowLeft')  { colStart = Math.max(1, colStart - step); colEnd = colStart + (fluid.colEnd - fluid.colStart); }
-            if (e.key === 'ArrowRight') { colEnd = Math.min(gridColumns + 1, colEnd + step); colStart = colEnd - (fluid.colEnd - fluid.colStart); }
-            if (e.key === 'ArrowUp')    { rowStart = Math.max(1, rowStart - step); rowEnd = rowStart + (fluid.rowEnd - fluid.rowStart); }
-            if (e.key === 'ArrowDown')  { rowEnd = rowEnd + step; rowStart = rowEnd - (fluid.rowEnd - fluid.rowStart); }
-            return { ...block, [fluidKey]: { ...fluid, colStart, colEnd, rowStart, rowEnd } };
-          });
-          return { ...sec, blocks };
-        });
-        setSections(newSections);
-        saveToHistory(newSections, header, footer);
+        commit(nudge(pageRef.current, selectedBlockIds, e.key, e.shiftKey ? 3 : 1));
       }
 
       // Delete/Backspace: Delete selected block(s)
@@ -865,7 +1032,7 @@ export default function WebEditor({ demo = false } = {}) {
       }
 
       // + : Add section
-      if (e.key === '+' && !mod) {
+      if (e.key === '+' && !mod && !headerFooter) {
         e.preventDefault();
         setAddSectionAfterIndex(sections.length - 1);
       }
@@ -883,26 +1050,30 @@ export default function WebEditor({ demo = false } = {}) {
       document.removeEventListener('keydown', handleKeyDown);
       canvasDoc?.removeEventListener('keydown', handleKeyDown);
     };
-  }, [sections, selectedBlockIds, selectedSectionIndex, blockPaletteTarget, addSectionAfterIndex, header, footer, viewport, canvasDoc, blockClipboard, styleClipboard, hoveredSectionIndex, viewMode, previewDevice, transitionToViewMode, showVersionHistory]);
+  }, [sections, selectedBlockIds, selectedSectionIndex, popover, blockPaletteTarget, addSectionAfterIndex, viewport, canvasDoc, blockClipboard, styleClipboard, hoveredSectionIndex, viewMode, previewDevice, transitionToViewMode, showVersionHistory]);
 
-  const saveToHistory = (newSections, newHeader, newFooter) => {
-    flushPendingHistory(); // keep typing entries ordered before this one
-    pushHistoryEntry({ sections: newSections, header: newHeader, footer: newFooter });
-    setLastChangeTime(Date.now());
-    // Mark unsaved — but don't overwrite an in-flight saving/error status
+  /**
+   * Every change to the page goes through here: `next` is the new page, made
+   * from pageRef.current. The same page = no change.
+   *  typing  groups what follows quickly into one step (after ~800ms of idle)
+   *  auto    a consequence of the last step (a block fitting its content): part of it
+   * Answers the step, for undoStep.
+   */
+  const commit = (next, { typing = false, auto = false } = {}) => {
+    if (next === pageRef.current) return null;
+    if (!typing && !auto) flushPendingHistory(); // typing before this one is a step of its own
+    setSections(next);
     markDirty();
-  };
-
-  // Debounced history commit for typing — groups rapid contentEditable
-  // changes into one history entry after ~800ms of idle.
-  const saveToHistoryDebounced = (newSections, newHeader, newFooter) => {
-    // Update state immediately, but defer the history push
-    setSections(newSections);
+    if (auto) { amendHistory({ sections: next }); return null; }
     setLastChangeTime(Date.now());
-    markDirty();
-    pendingHistoryRef.current = { sections: newSections, header: newHeader, footer: newFooter };
-    clearTimeout(historyTimerRef.current);
-    historyTimerRef.current = setTimeout(flushPendingHistory, 800);
+    if (typing) {
+      pendingHistoryRef.current = { sections: next };
+      clearTimeout(historyTimerRef.current);
+      historyTimerRef.current = setTimeout(flushPendingHistory, 800);
+      return null;
+    }
+    pushHistoryEntry({ sections: next });
+    return stepRef.current;
   };
 
   // —— Section-level operations ————————————————————————————————————————————————
@@ -965,12 +1136,11 @@ export default function WebEditor({ demo = false } = {}) {
         newSection = { ...newSection, blocks: restackSection(newSection) };
       }
     }
-    const replace = fill && isUntouchedSection(sections[afterIndex]) ? 1 : 0;
-    const insertAt = afterIndex == null ? sections.length : afterIndex + 1 - replace;
-    const newSections = [...sections.slice(0, insertAt), newSection, ...sections.slice(insertAt + replace)];
+    const replace = fill && isUntouchedSection(pageRef.current[afterIndex]) ? 1 : 0;
+    const insertAt = afterIndex == null ? pageRef.current.length : afterIndex + 1 - replace;
+    const newSections = [...pageRef.current.slice(0, insertAt), newSection, ...pageRef.current.slice(insertAt + replace)];
     markJustAdded(newSection.blocks.map((b) => b.id));
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+    commit(newSections);
     setAddSectionAfterIndex(null);
     setBlockPaletteTarget(null);
     selectSection(insertAt);
@@ -980,7 +1150,7 @@ export default function WebEditor({ demo = false } = {}) {
   // Rename a section (fluidConfig.name — shown on the section, in its settings
   // and in the outline; editor only). Empty = back to "Section N".
   const renameSection = async (sIdx) => {
-    const sec = sections[sIdx];
+    const sec = pageRef.current[sIdx];
     if (!sec) return;
     const name = await promptDialog({
       title: 'Rename section',
@@ -992,14 +1162,14 @@ export default function WebEditor({ demo = false } = {}) {
     if (name == null) return;
     const next = name.trim();
     if (next === sectionName(sec)) return;
-    updateSection(sIdx, { fluidConfig: { ...(sec.fluidConfig || DEFAULT_SECTION.fluidConfig), name: next || undefined } });
+    updateSection(sec.id ?? sIdx, (now) => ({ fluidConfig: { ...(now.fluidConfig || DEFAULT_SECTION.fluidConfig), name: next || undefined } }));
     setAnnouncement(next ? `Section ${sIdx + 1} renamed to ${next}` : `Section ${sIdx + 1} name cleared`);
   };
 
   // Save a section for reuse (Add section → Saved). Stored as a { kind: 'section' }
   // template: content, layout and styles, no ids.
   const saveSection = async (sIdx) => {
-    const section = sections[sIdx];
+    const section = pageRef.current[sIdx];
     if (!section) return;
     const name = await promptDialog({
       title: 'Save section',
@@ -1010,11 +1180,36 @@ export default function WebEditor({ demo = false } = {}) {
     });
     if (!name?.trim()) return;
     try {
-      await api.post('/web/page-templates', { name: name.trim(), snapshot: { kind: 'section', sections: [sectionToSaved(section)] } });
+      const body = { name: name.trim(), snapshot: { kind: 'section', sections: [sectionToSaved(section)] } };
+      refuseTooBig(body);
+      await api.post('/web/page-templates', body);
       toast(`Saved "${name.trim()}" — find it in Add section → Saved`, 'success');
     } catch (error) {
       console.error('Failed to save section:', error);
-      toast('Failed to save the section. Please try again.', 'error');
+      toast(codeOf(error) === 'TOO_LARGE' ? 'This section is too big to save. Take pictures out of its text first.' : 'Failed to save the section. Please try again.', 'error');
+    }
+  };
+
+  const saveAsTemplate = async () => {
+    const name = await promptDialog({
+      title: 'Save as page template',
+      message: 'Its sections can be used again on another page. You find it under Templates.',
+      defaultValue: pageData?.title || pageSlug,
+      placeholder: 'Template name',
+      confirmLabel: 'Save template',
+    });
+    if (!name?.trim() || templateSaving) return;
+    setTemplateSaving(true);
+    try {
+      const body = { name: name.trim(), snapshot: { template: pageData?.template, sections: pageRef.current } };
+      refuseTooBig(body);
+      await api.post('/web/page-templates', body);
+      toast('Template saved. You find it under Templates.', 'success');
+    } catch (error) {
+      console.error('Failed to save page template:', error);
+      toast(`${codeOf(error) === 'TOO_LARGE' ? 'This page is too big for a template.' : 'Failed to save template.'} ${codeOf(error) === 'TOO_LARGE' ? 'Take pictures out of its text first.' : 'Please try again.'}`, 'error');
+    } finally {
+      setTemplateSaving(false);
     }
   };
 
@@ -1035,7 +1230,7 @@ export default function WebEditor({ demo = false } = {}) {
   // Removing a whole section asks first (Squarespace comparison P1-5) — it
   // takes every block in it; the toast's Undo stays as a second net.
   const confirmDeleteSection = async (sIdx) => {
-    const sec = sections[sIdx];
+    const sec = pageRef.current[sIdx];
     if (!sec) return false;
     const n = (sec.blocks || []).length;
     const ok = await confirmDialog({
@@ -1046,75 +1241,52 @@ export default function WebEditor({ demo = false } = {}) {
       variant: 'danger',
     });
     if (!ok) return false;
-    deleteSection(sIdx);
+    deleteSection(sec.id ? pageRef.current.findIndex((s) => s.id === sec.id) : sIdx);
     return true;
   };
 
   const deleteSection = (sIdx) => {
-    const deletedSection = sections[sIdx];
-    if (!deletedSection) return;
-    const newSections = sections.filter((_, i) => i !== sIdx);
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
-    // Undo toast — same as Ctrl+Z when nothing else changed since the delete,
-    // otherwise re-insert the section at its original position.
-    const deleteEntryIndex = historyRef.current.index;
+    const before = pageRef.current;
+    if (!before[sIdx]) return;
+    const step = commit(before.filter((_, i) => i !== sIdx));
     toast('Section deleted', {
       type: 'info',
       duration: 6000,
-      action: {
-        label: 'Undo',
-        onClick: () => {
-          flushPendingHistory();
-          if (historyRef.current.index === deleteEntryIndex) {
-            handleUndo();
-          } else {
-            const latest = historyRef.current.entries[historyRef.current.index];
-            const base = latest?.sections ?? [];
-            const restored = [...base.slice(0, sIdx), deletedSection, ...base.slice(sIdx)];
-            setSections(restored);
-            saveToHistory(restored, latest?.header ?? header, latest?.footer ?? footer);
-          }
-          setAnnouncement('Section restored');
-        },
-      },
+      action: { label: 'Undo', onClick: () => { undoStep(step, before); setAnnouncement('Section restored'); } },
     });
     setAnnouncement(`Section ${sIdx + 1} deleted`);
   };
 
   const duplicateSection = (sIdx) => {
-    const sec = sections[sIdx];
+    const sec = pageRef.current[sIdx];
     const newSec = duplicateSectionEntity(sec);
-    const newSections = [...sections.slice(0, sIdx + 1), newSec, ...sections.slice(sIdx + 1)];
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+    const newSections = [...pageRef.current.slice(0, sIdx + 1), newSec, ...pageRef.current.slice(sIdx + 1)];
+    commit(newSections);
   };
 
   const moveSection = (sIdx, direction) => {
     const newIdx = sIdx + direction;
-    if (newIdx < 0 || newIdx >= sections.length) return;
-    const newSections = [...sections];
+    if (newIdx < 0 || newIdx >= pageRef.current.length) return;
+    const newSections = [...pageRef.current];
     [newSections[sIdx], newSections[newIdx]] = [newSections[newIdx], newSections[sIdx]];
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+    commit(newSections);
   };
 
   // Outline drag-to-reorder (UX plan 5.5): move section `from` so it ends up
   // at index `to`; the moved section stays selected.
   const moveSectionTo = (from, to) => {
-    if (from === to || from < 0 || from >= sections.length) return;
-    const newSections = [...sections];
+    if (from === to || from < 0 || from >= pageRef.current.length) return;
+    const newSections = [...pageRef.current];
     const [moved] = newSections.splice(from, 1);
     const at = Math.max(0, Math.min(newSections.length, to));
     newSections.splice(at, 0, moved);
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+    commit(newSections);
     selectSection(at);
     setAnnouncement(`${sectionLabel(moved, from)} moved to position ${at + 1}`);
   };
   // Inline rename from the outline (elsewhere: renameSection's dialog).
   const setSectionName = (sIdx, name) => {
-    const sec = sections[sIdx];
+    const sec = pageRef.current[sIdx];
     if (!sec) return;
     const next = String(name || '').trim();
     if (next === sectionName(sec)) return;
@@ -1122,11 +1294,11 @@ export default function WebEditor({ demo = false } = {}) {
   };
 
   // Apply a generated arrangement. A column-mode section keeps a column
-  // count that fits the arrangement (Centred is freeform); a freeform one
+  // count that fits the arrangement (Centered is freeform); a freeform one
   // stays freeform. One history step — Undo brings the old layout back.
   const LAYOUT_COLUMNS = { stack: 1, two: 2, three: 3, 'feature-left': 3 };
   const applyLayout = (sIdx, layoutId, placements, name) => {
-    const sec = sections[sIdx];
+    const sec = pageRef.current[sIdx];
     if (!sec) return;
     const cfg = sec.fluidConfig || DEFAULT_SECTION.fluidConfig;
     let columns = cfg.columns;
@@ -1135,28 +1307,21 @@ export default function WebEditor({ demo = false } = {}) {
       else columns = LAYOUT_COLUMNS[layoutId];
     }
     const blocks = (sec.blocks || []).map((b, i) => ({ ...b, fluid: { ...(b.fluid || {}), ...placements[i] } }));
-    const newSections = sections.map((x, i) => (i === sIdx ? { ...x, blocks, fluidConfig: { ...cfg, columns } } : x));
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
-    setLayoutsFor(null);
-    toast(`Layout "${name}" applied`, { type: 'info', duration: 6000, action: { label: 'Undo', onClick: () => handleUndo() } });
+    const newSections = pageRef.current.map((x, i) => (i === sIdx ? { ...x, blocks, fluidConfig: { ...cfg, columns } } : x));
+    const before = pageRef.current;
+    const step = commit(newSections);
+    closePopover();
+    toast(`Layout "${name}" applied`, { type: 'info', duration: 6000, action: { label: 'Undo', onClick: () => undoStep(step, before, { layout: sec.id }) } });
     setAnnouncement(`${sectionLabel(sec, sIdx)}: layout "${name}" applied`);
   };
 
-  const updateSection = (sIdx, updates, opts) => {
-    const newSections = sections.map((s, i) => i === sIdx ? { ...s, ...updates } : s);
-    setSections(newSections);
-    if (opts?.auto) { amendHistory({ sections: newSections, header, footer }); markDirty(); }
-    else saveToHistory(newSections, header, footer);
-  };
+  // `ref`: the place of a section, or its id where it can have moved by then.
+  // `updates`: a patch, or a function of what is there now (pageChanges.js).
+  const updateSection = (ref, updates, opts) => commit(changeSection(pageRef.current, ref, updates), opts);
 
   // —— Block-level operations (within a section) ———————————————————————————————
 
-  const updateSectionBlocks = (sIdx, newBlocks) => {
-    const newSections = sections.map((s, i) => i === sIdx ? { ...s, blocks: newBlocks } : s);
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
-  };
+  const updateSectionBlocks = (ref, blocks) => updateSection(ref, { blocks });
 
   /**
    * Add a block from the block picker. `row` null → bottom of the section;
@@ -1172,11 +1337,11 @@ export default function WebEditor({ demo = false } = {}) {
    */
   const addBlockToSection = (sIdx, type, row = null, col = null) => {
     let targetIdx = sIdx;
-    let workingSections = sections;
-    if (!sections[targetIdx]) {
+    let workingSections = pageRef.current;
+    if (!pageRef.current[targetIdx]) {
       // No sections yet — create a blank one to hold the block.
       const blank = createSection({ fluidConfig: newSectionConfig({ columns: DEFAULT_COLUMNS }) });
-      workingSections = [...sections, blank];
+      workingSections = [...pageRef.current, blank];
       targetIdx = workingSections.length - 1;
     }
     const sec = workingSections[targetIdx];
@@ -1251,8 +1416,7 @@ export default function WebEditor({ demo = false } = {}) {
     }
     const newSections = workingSections.map((s, i) => (i === targetIdx ? { ...s, blocks: newBlocks } : s));
     markJustAdded([newBlock.id]);
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+    commit(newSections);
     // Keep the Add block panel open (adding several blocks used to take a
     // round trip each); further clicks add to the section just used.
     setBlockPaletteTarget((t) => (t ? { ...t, sectionIndex: targetIdx, lastAdded: blockCatalogEntry(type)?.name || type } : t));
@@ -1260,102 +1424,45 @@ export default function WebEditor({ demo = false } = {}) {
     revealAfterRender(`[data-block-id="${newBlock.id}"]`);
   };
 
-  const updateBlock = (sIdx, bIdx, updates) => {
-    const sec = sections[sIdx];
-    const newBlocks = (sec.blocks || []).map((b, i) => i === bIdx ? { ...b, ...updates } : b);
-    updateSectionBlocks(sIdx, newBlocks);
-  };
+  const updateBlock = (section, block, updates) => commit(changeBlock(pageRef.current, section, block, updates));
+  const updateBlockStyle = (section, block, patch) => commit(changeStyle(pageRef.current, section, block, patch));
 
-  /** Bring a block forward / send it back among the section's blocks. */
+  /** Bring a block to the front / send it to the back of the section's blocks. */
   const layerBlock = (sIdx, bIdx, action) => {
-    const blocks = sections[sIdx].blocks || [];
+    const blocks = pageRef.current[sIdx].blocks || [];
     const key = viewport === 'mobile' ? 'fluidMobile' : 'fluid';
     const at = viewport === 'mobile' ? mobilePlacements(blocks) : blocks.map((b) => b.fluid || {});
     const z = layerOrder(at.map((p) => p.zIndex ?? 0), bIdx, action);
     updateSectionBlocks(sIdx, blocks.map((b, i) => ({ ...b, [key]: { ...at[i], zIndex: z[i] } })));
   };
 
-  const updateBlockContent = (sIdx, bIdx, contentUpdates) => {
-    const sec = sections[sIdx];
-    const newBlocks = (sec.blocks || []).map((b, i) => {
-      if (i !== bIdx) return b;
-      // A button style brings its own colours; ones picked before would hide it.
-      const style = b.type === 'button' && contentUpdates.buttonVariant ? withoutButtonColors(b.style) : b.style;
-      return { ...b, style, content: { ...b.content, ...contentUpdates } };
-    });
-    const newSections = sections.map((s, i) => i === sIdx ? { ...s, blocks: newBlocks } : s);
-    // Use debounced history for content changes (typing) to group keystrokes
-    saveToHistoryDebounced(newSections, header, footer);
+  // Typing: grouped into one step.
+  const updateBlockContent = (section, block, updates) => commit(changeContent(pageRef.current, section, block, updates), { typing: true });
+
+  const deleteBlock = (sIdx, bIdx, options) => {
+    const block = pageRef.current[sIdx]?.blocks?.[bIdx];
+    if (block) deleteBlocks([block.id], options);
   };
 
-  const deleteBlock = (sIdx, bIdx, { verb = 'deleted' } = {}) => {
-    const sec = sections[sIdx];
-    const deletedBlock = sec?.blocks?.[bIdx];
-    if (!deletedBlock) return;
-    const remaining = (sec.blocks || []).filter((_, i) => i !== bIdx);
-    updateSectionBlocks(sIdx, sectionColumns(sec) ? restackSection({ ...sec, blocks: remaining }) : remaining);
-    // Undo toast — same as Ctrl+Z when nothing else changed since the delete,
-    // otherwise re-insert the block at its original position.
-    const deleteEntryIndex = historyRef.current.index;
-    toast(`Block ${verb}`, {
-      type: 'info',
-      duration: 6000,
-      action: {
-        label: 'Undo',
-        onClick: () => {
-          flushPendingHistory();
-          if (historyRef.current.index === deleteEntryIndex) {
-            handleUndo();
-          } else {
-            const latest = historyRef.current.entries[historyRef.current.index];
-            const base = latest?.sections ?? [];
-            const restored = base.map((s, i) => {
-              if (i !== sIdx) return s;
-              const blocks = s.blocks || [];
-              return { ...s, blocks: [...blocks.slice(0, bIdx), deletedBlock, ...blocks.slice(bIdx)] };
-            });
-            setSections(restored);
-            saveToHistory(restored, latest?.header ?? header, latest?.footer ?? footer);
-          }
-          setAnnouncement('Block restored');
-        },
-      },
-    });
-    setAnnouncement(`Block ${verb} from section ${sIdx + 1}`);
-  };
+  const locateBlock = (id) => findBlock(pageRef.current, id);
 
-  /** Where a block is: { sIdx, bIdx }, or null. */
-  const locateBlock = (id, list = sections) => {
-    for (let sIdx = 0; sIdx < list.length; sIdx++) {
-      const bIdx = (list[sIdx].blocks || []).findIndex((b) => b.id === id);
-      if (bIdx >= 0) return { sIdx, bIdx };
-    }
-    return null;
-  };
-
-  /**
-   * Delete several blocks (any sections) as one undo step. One block goes
-   * through deleteBlock, so it gets the same Undo toast as the toolbar's
-   * Delete. Column-mode sections are re-stacked.
-   */
+  /** Delete blocks (any sections) as one undo step. Column-mode sections are re-stacked. */
   const deleteBlocks = (ids, { verb = 'deleted' } = {}) => {
     const idSet = new Set(ids);
-    if (idSet.size === 1) {
-      const at = locateBlock(ids[0]);
-      if (at) deleteBlock(at.sIdx, at.bIdx, { verb });
-      setSelectedBlockIds(new Set());
-      return;
-    }
-    const newSections = sections.map((sec) => {
+    const before = pageRef.current;
+    const step = commit(before.map((sec) => {
       if (!(sec.blocks || []).some((b) => idSet.has(b.id))) return sec;
-      const remaining = sec.blocks.filter((b) => !idSet.has(b.id));
-      return { ...sec, blocks: sectionColumns(sec) ? restackSection({ ...sec, blocks: remaining }) : remaining };
-    });
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+      const next = { ...sec, blocks: sec.blocks.filter((b) => !idSet.has(b.id)) };
+      return { ...next, blocks: restackSection(next) };
+    }));
     setSelectedBlockIds(new Set());
-    toast(`${idSet.size} blocks ${verb}`, { type: 'info', duration: 6000, action: { label: 'Undo', onClick: () => handleUndo() } });
-    setAnnouncement(`${idSet.size} blocks ${verb}`);
+    const what = idSet.size === 1 ? 'Block' : `${idSet.size} blocks`;
+    toast(`${what} ${verb}`, {
+      type: 'info',
+      duration: 6000,
+      action: { label: 'Undo', onClick: () => { undoStep(step, before); setAnnouncement(`${what} restored`); } },
+    });
+    setAnnouncement(`${what} ${verb}`);
   };
 
   // —— Clipboard (cut / copy / paste blocks, copy / paste style) ———————————————
@@ -1363,7 +1470,7 @@ export default function WebEditor({ demo = false } = {}) {
   /** Blocks by id, in page order (so a multi-block paste keeps their order). */
   const blocksInPageOrder = (ids) => {
     const idSet = new Set(ids);
-    return sections.flatMap((s) => (s.blocks || []).filter((b) => idSet.has(b.id)));
+    return pageRef.current.flatMap((s) => (s.blocks || []).filter((b) => idSet.has(b.id)));
   };
 
   const copyBlocksToClipboard = (ids, { quiet = false } = {}) => {
@@ -1399,30 +1506,29 @@ export default function WebEditor({ demo = false } = {}) {
     const at = anchorId ? locateBlock(anchorId) : null;
     if (at) { sIdx = at.sIdx; afterIndex = at.bIdx; }
     else if (sectionIndex != null) sIdx = sectionIndex;
-    else if (selectedSectionIndex != null && sections[selectedSectionIndex]) sIdx = selectedSectionIndex;
-    else if (hoveredSectionIndex != null && sections[hoveredSectionIndex]) sIdx = hoveredSectionIndex;
-    else sIdx = sections.length - 1;
-    let working = sections;
+    else if (selectedSectionIndex != null && pageRef.current[selectedSectionIndex]) sIdx = selectedSectionIndex;
+    else if (hoveredSectionIndex != null && pageRef.current[hoveredSectionIndex]) sIdx = hoveredSectionIndex;
+    else sIdx = pageRef.current.length - 1;
+    let working = pageRef.current;
     if (!working[sIdx]) {
-      working = [...sections, createSection({ fluidConfig: newSectionConfig({ columns: DEFAULT_COLUMNS }) })];
+      working = [...pageRef.current, createSection({ fluidConfig: newSectionConfig({ columns: DEFAULT_COLUMNS }) })];
       sIdx = working.length - 1;
     }
     const { blocks, ids } = pasteBlocks(working[sIdx], blockClipboard, { afterIndex });
     const newSections = working.map((s, i) => (i === sIdx ? { ...s, blocks } : s));
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+    commit(newSections);
     setSelectedSectionIndex(null);
     setSelectedBlockIds(new Set(ids));
-    const what = ids.length === 1 ? `${blockTypeLabel(blockClipboard[0].type) || 'Block'} pasted` : `${ids.length} blocks pasted`;
-    toast(`${what} into section ${sIdx + 1}`, { type: 'success', duration: 2500 });
-    setAnnouncement(`${what} into section ${sIdx + 1}`);
+    const what = `${ids.length === 1 ? `${blockTypeLabel(blockClipboard[0].type) || 'Block'} pasted` : `${ids.length} blocks pasted`} into ${headerFooter ? 'the footer' : `section ${sIdx + 1}`}`;
+    toast(what, { type: 'success', duration: 2500 });
+    setAnnouncement(what);
     revealAfterRender(`[data-block-id="${ids[0]}"]`);
   };
 
   const copyStyleFrom = (id) => {
     const at = locateBlock(id);
     if (!at) return;
-    const block = sections[at.sIdx].blocks[at.bIdx];
+    const block = pageRef.current[at.sIdx].blocks[at.bIdx];
     setStyleClipboard(copyBlockStyle(block));
     toast('Style copied — paste it on another block', { type: 'info', duration: 2500 });
     setAnnouncement(`${blockTypeLabel(block.type) || 'Block'} style copied`);
@@ -1435,11 +1541,10 @@ export default function WebEditor({ demo = false } = {}) {
   const pasteStyleTo = (ids) => {
     if (!styleClipboard) return;
     const idSet = new Set(ids);
-    const newSections = sections.map((sec) => ((sec.blocks || []).some((b) => idSet.has(b.id))
+    const newSections = pageRef.current.map((sec) => ((sec.blocks || []).some((b) => idSet.has(b.id))
       ? { ...sec, blocks: sec.blocks.map((b) => (idSet.has(b.id) ? { ...b, style: JSON.parse(JSON.stringify(styleClipboard)) } : b)) }
       : sec));
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+    commit(newSections);
     toast(idSet.size === 1 ? 'Style pasted' : `Style pasted on ${idSet.size} blocks`, { type: 'success', duration: 2500 });
     setAnnouncement('Style pasted');
   };
@@ -1469,10 +1574,14 @@ export default function WebEditor({ demo = false } = {}) {
     const i = hoveredSectionIndex ?? selectedSectionIndex;
     return i != null && !sectionHasSelectedBlock(i) ? i : null;
   })();
-  const sectionControls = {
+  const footerControls = {
     onAddBlock: (i, el) => openBlockPicker(i, el),
-    onOpenSettings: (i) => { selectSection(i); openSettings(`[data-section-index="${i}"]`); },
-    onLayouts: (i, el) => { selectSection(i); setLayoutsFor({ sIdx: i, anchor: elementWindowRect(el) }); },
+    onSettings: (i) => toggleSettings(`section:${i}`, () => selectSection(i), `[data-section-index="${i}"]`),
+    onBackground: (i, el) => openPopover('background', i, el),
+  };
+  const sectionControls = headerFooter ? footerControls : {
+    ...footerControls,
+    onLayouts: (i, el) => openPopover('layouts', i, el),
     onMove: (i, dir) => { moveSection(i, dir); selectSection(i + dir); },
     onDuplicate: (i) => { duplicateSection(i); selectSection(i + 1); },
     onDelete: async (i) => { if (await confirmDeleteSection(i)) clearSelection(); },
@@ -1488,7 +1597,7 @@ export default function WebEditor({ demo = false } = {}) {
     && (hoveredGap === g || sectionWantsGaps(g) || sectionWantsGaps(g + 1));
 
   const duplicateBlock = (sIdx, bIdx) => {
-    const sec = sections[sIdx];
+    const sec = pageRef.current[sIdx];
     const block = sec.blocks[bIdx];
     const newBlock = duplicateBlockEntity(block);
     // Place the copy directly below the original so it's visible — at the
@@ -1509,8 +1618,8 @@ export default function WebEditor({ demo = false } = {}) {
 
   /** Both sections' blocks once a block is dragged from one to another. */
   const movedBetweenSections = (fromS, bIdx, target) => {
-    const src = sections[fromS];
-    const dst = sections[target.sectionIndex];
+    const src = pageRef.current[fromS];
+    const dst = pageRef.current[target.sectionIndex];
     const block = src?.blocks?.[bIdx];
     if (!block || !dst || fromS === target.sectionIndex) return null;
     const grid = dst.fluidConfig?.gridColumns || 24;
@@ -1536,9 +1645,8 @@ export default function WebEditor({ demo = false } = {}) {
     const moved = movedBetweenSections(fromS, bIdx, target);
     if (!moved) return;
     const { block, srcBlocks, dstBlocks } = moved;
-    const newSections = sections.map((s, i) => (i === fromS ? { ...s, blocks: srcBlocks } : i === target.sectionIndex ? { ...s, blocks: dstBlocks } : s));
-    setSections(newSections);
-    saveToHistory(newSections, header, footer);
+    const newSections = pageRef.current.map((s, i) => (i === fromS ? { ...s, blocks: srcBlocks } : i === target.sectionIndex ? { ...s, blocks: dstBlocks } : s));
+    commit(newSections);
     setSelectedBlockIds(new Set([block.id]));
     setAnnouncement(`${blockTypeLabel(block.type) || 'Block'} moved to section ${target.sectionIndex + 1}`);
   };
@@ -1549,46 +1657,22 @@ export default function WebEditor({ demo = false } = {}) {
    * its column). Everything is re-stacked afterwards.
    */
   const placeInColumns = (sIdx, bIdx, change) => {
-    const sec = sections[sIdx];
+    const sec = pageRef.current[sIdx];
     const n = sectionColumns(sec);
     if (!n) return;
     const grid = sec.fluidConfig?.gridColumns || 24;
-    const w = columnSpan(n, grid);
-    const placed = sec.blocks.map((b) => b.fluid || { colStart: 1, colEnd: grid + 1, rowStart: 1, rowEnd: 3 });
-    const f = { ...placed[bIdx] };
-    const { col, span } = columnOf(f, n, grid);
-    if (change.col != null || change.span != null) {
-      const c = Math.min(n - 1, change.col ?? col);
-      const sp = Math.max(1, Math.min(n - c, change.span ?? span));
-      f.colStart = c * w + 1;
-      f.colEnd = (c + sp) * w + 1;
-    }
-    if (change.rows != null) f.rowEnd = f.rowStart + Math.max(1, change.rows);
-    if (change.move) {
-      // Neighbours sharing a column with this block, top to bottom.
-      const shares = (g) => g.colStart < f.colEnd && g.colEnd > f.colStart;
-      const stack = placed.map((g, i) => ({ g, i })).filter(({ g, i }) => i !== bIdx && shares(g)).sort((a, b) => a.g.rowStart - b.g.rowStart);
-      if (change.move < 0) {
-        const prev = [...stack].reverse().find(({ g }) => g.rowStart < f.rowStart);
-        if (!prev) return;
-        const h = f.rowEnd - f.rowStart;
-        f.rowStart = prev.g.rowStart;
-        f.rowEnd = f.rowStart + h;
-      } else {
-        const next = stack.find(({ g }) => g.rowStart > f.rowStart);
-        if (!next) return;
-        const h = f.rowEnd - f.rowStart;
-        f.rowStart = next.g.rowEnd;
-        f.rowEnd = f.rowStart + h;
-      }
-    }
-    placed[bIdx] = f;
-    const next = restack(placed, n, grid, { movedIndex: bIdx });
-    updateSectionBlocks(sIdx, sec.blocks.map((b, i) => ({ ...b, fluid: next[i] })));
+    const next = placedInColumns(sec.blocks.map((b) => b.fluid || { colStart: 1, colEnd: grid + 1, rowStart: 1, rowEnd: 3 }), bIdx, change, n, grid);
+    if (next) updateSectionBlocks(sIdx, sec.blocks.map((b, i) => ({ ...b, fluid: next[i] })));
+  };
+
+  /** A block moved from the settings can end up outside the window. */
+  const keepInView = (sIdx, bIdx) => {
+    const id = pageRef.current[sIdx].blocks[bIdx].id;
+    if (id) revealAfterRender(`[data-block-id="${CSS.escape(id)}"]`, { ifHidden: true });
   };
 
   const addNestedBlock = (sIdx, parentBIdx, colIndex, type) => {
-    const sec = sections[sIdx];
+    const sec = pageRef.current[sIdx];
     const block = sec.blocks[parentBIdx];
     const items = [...(block.content.items || [])];
     const column = items[colIndex] || { width: '33.33%', blocks: [] };
@@ -1605,7 +1689,7 @@ export default function WebEditor({ demo = false } = {}) {
           <div className="w-14 h-14 rounded-full bg-danger-light flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-7 h-7 text-danger" />
           </div>
-          <h2 className="text-xl font-semibold text-text-base mb-2">Couldn't load page</h2>
+          <h2 className="text-xl font-semibold text-text-base mb-2">Couldn't load {subject.words.the}</h2>
           <p className="text-sm text-muted mb-6">{fetchError.message}</p>
           <div className="flex gap-3 justify-center">
             <button
@@ -1697,6 +1781,46 @@ export default function WebEditor({ demo = false } = {}) {
   const phone = windowWidth <= 440;
   const deviceView = viewport === 'mobile' || previewDevice === 'tablet';
   const framed = deviceView && !phone;
+  // What lies around what you edit leads to where that is edited.
+  const linked = !demo && !phone;
+  const toHeaderFooter = (part) => (linked ? { to: HEADER_FOOTER_PATH, state: { from: { slug: pageSlug, title: pageData?.title }, part }, name: part, note: 'Shared across all pages' } : {});
+  const fluidSection = (section, sIdx) => (
+    <FluidSection
+      section={section}
+      sectionIndex={sIdx}
+      under={headerFooter ? 0 : shapeAbove(sections[sIdx - 1], section)}
+      selected={selectedSectionIndex === sIdx}
+      onSelectSection={selectSection}
+      onBlockSettings={(id) => toggleSettings(`block:${id}`)}
+      settingsOf={settingsOpen ? selectionKey : null}
+      isLastSection={sIdx === sections.length - 1}
+      selectedBlockIds={selectedBlockIds}
+      onSelectBlock={handleSelectBlock}
+      onClearSelection={clearSelection}
+      onUpdateBlock={updateBlock}
+      onUpdateBlockContent={updateBlockContent}
+      onUpdateSection={updateSection}
+      onDeleteBlock={deleteBlock}
+      onDuplicateBlock={duplicateBlock}
+      onDropBlock={addBlockToSection}
+      onMoveBlockToSection={headerFooter ? undefined : moveBlockToSection}
+      onMovePreview={previewMove}
+      incoming={movePreview?.sectionIndex === sIdx ? movePreview.placement : null}
+      isJustAdded={isJustAdded}
+      isRestored={isRestored}
+      hovered={isSectionHovered(sIdx)}
+      controlsVisible={controlsIndex === sIdx}
+      controls={sectionControls}
+      backgroundOpen={popover?.kind === 'background' && popoverIndex === sIdx}
+      layoutsOpen={popover?.kind === 'layouts' && popoverIndex === sIdx}
+      targeted={blockPaletteTarget != null && (blockPaletteTarget.sectionIndex ?? sections.length - 1) === sIdx}
+      onHoverChange={onSectionHover}
+      onAddNestedBlock={addNestedBlock}
+      readOnly={previewDevice === 'tablet'}
+      viewport={viewport}
+      compact={phone}
+    />
+  );
   return (
     <div
       ref={editorScrollRef}
@@ -1708,25 +1832,31 @@ export default function WebEditor({ demo = false } = {}) {
       data-previewing={previewing ? '' : undefined}
       data-size={size}
       data-panel-open={!previewing && (outlineOpen || settingsOpen) ? '' : undefined}
-      style={{ '--web-editor-bar': `${barHeight}px` }}
+      // In Preview the page has the scrollbar, not the window: the bar keeps
+      // that much free, so its buttons stay where they are.
+      style={{ '--web-editor-bar': `${barHeight}px`, '--web-editor-scrollbar': previewing ? `${scrollbar}px` : undefined }}
+      onScroll={trimRoomBelow}
     >
       <EditorTooltips rootRef={editorScrollRef} canvasDoc={canvasDoc} />
       <EditorToolbar
         saveStatus={saveStatus}
         lastSavedAt={lastSavedAt}
-        saveRef={saveRef}
         onExit={handleExitEdit}
         mode={viewMode}
         onModeChange={transitionToViewMode}
         canvasScale={canvasScale}
         onZoomFull={outlineOpen || settingsOpen ? () => keepPlace(() => { setOutlineOpen(false); setSettingsOpen(false); setBlockPaletteTarget(null); }) : undefined}
-        pageTitle={pageData?.title}
+        pageTitle={headerFooter ? 'Header & footer' : pageData?.title}
         pageSlug={pageSlug}
+        words={subject.words}
+        back={cameFrom && { label: cameFrom.title || 'The page', title: `Back to ${cameFrom.title || 'the page'}. Your edits are saved.` }}
+        liveLabel={headerFooter ? 'View live site' : undefined}
         hasPublishedSnapshot={hasPublishedSnapshot}
         isPublished={isPublished}
         // Unsaved edits on a published page are unpublished changes too.
         hasUnpublishedChanges={(isPublished || hasPublishedSnapshot) && (hasUnpublishedChanges || isDirty)}
-        onOpenPageSettings={() => { clearSelection(); openSettings(); }}
+        onTogglePageSettings={headerFooter ? undefined : () => toggleSettings('page', clearSelection)}
+        pageSettingsOpen={settingsOpen && selectionKey === 'page'}
         viewport={viewport}
         previewDevice={previewDevice}
         mobileUnseen={mobileUnseen}
@@ -1754,92 +1884,63 @@ export default function WebEditor({ demo = false } = {}) {
         canRedo={historyRef.current.index < historyRef.current.entries.length - 1}
         onPublish={handlePublish}
         publishSaving={publishSaving}
-        onSaveTemplate={async () => {
-          const name = await promptDialog({
-            title: 'Save as page template',
-            message: 'Its sections can be used again on another page. You find it under Templates.',
-            defaultValue: pageData?.title || pageSlug,
-            placeholder: 'Template name',
-            confirmLabel: 'Save template',
-          });
-          if (!name?.trim() || templateSaving) return;
-          setTemplateSaving(true);
-          try {
-            await api.post('/web/page-templates', { name: name.trim(), snapshot: { template: pageData?.template, sections } });
-            toast('Template saved. You find it under Templates.', 'success');
-          } catch (error) {
-            console.error('Failed to save page template:', error);
-            toast('Failed to save template. Please try again.', 'error');
-          } finally {
-            setTemplateSaving(false);
-          }
-        }}
+        onSaveTemplate={headerFooter ? undefined : saveAsTemplate}
         templateSaving={templateSaving}
         onShowVersionHistory={() => setShowVersionHistory(true)}
         onShowKeyboardHelp={() => setShowKeyboardHelp(true)}
-        onToggleOutline={() => showPanel(OUTLINE_KEY, !outlineOpen)}
+        onToggleOutline={headerFooter ? undefined : () => showPanel(OUTLINE_KEY, !outlineOpen)}
         outlineOpen={outlineOpen}
         outlineButtonRef={outlineButtonRef}
-        onToggleSettings={() => showPanel(SETTINGS_KEY, !settingsOpen)}
-        settingsOpen={settingsOpen}
         size={size}
-        windowWidth={windowWidth}
+        room={windowWidth - scrollbar}
         demo={demo}
       />
 
-      {/* Save failed: say why, since when nothing has been saved, and what to do. */}
-      {saveStatus === 'error' && saveError && (() => {
-        const since = lastSavedAt ? `since ${lastSavedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'since you opened this page';
-        const blockExists = saveError.blockId && sections.some((sec) => (sec.blocks || []).some((b) => b.id === saveError.blockId));
-        const what = saveError.code === 'TOO_LONG'
-          ? `the ${blockTypeLabel(saveError.blockType) || 'block'} block is too long to save. Shorten it, or undo the last change.`
-          : saveError.transient
-            ? 'the server can’t be reached right now. Retrying every 10 seconds — keep this tab open.'
-            : `the server refused them (${saveError.message || 'unknown error'}). Undo the last change or try again.`;
-        const btn = 'px-3 min-h-[32px] rounded-md text-xs font-semibold border border-danger/30 bg-surface text-danger hover:bg-danger-light';
-        return (
+      {/* Not saved: say why, since when, and what to do. */}
+      {(conflict || (saveStatus === 'error' && saveError)) && (() => {
+        const btn = 'px-3 min-h-[36px] rounded-md text-xs font-semibold border border-danger/30 bg-surface text-danger-strong hover:bg-danger-light focus:outline-none focus-visible:ring-2 focus-visible:ring-danger';
+        const since = lastSavedAt ? `since ${timeOf(lastSavedAt)}` : `since you opened ${subject.words.this}`;
+        const box = (words, actions) => (
           <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[min(760px,calc(100vw-32px))] flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-xl bg-danger-light border border-danger/30 shadow-[0_8px_24px_rgba(16,20,30,0.18)] text-sm text-text-base">
-            <span className="flex-1 min-w-[240px]"><strong className="text-danger">Your changes {since} aren’t saved:</strong> {what}</span>
-            <span className="flex gap-2">
-              {blockExists && (
-                <button type="button" className={btn} onClick={() => { handleSelectBlock(saveError.blockId); openSettings(); revealAfterRender(`[data-block-id="${saveError.blockId}"]`); }}>Show block</button>
-              )}
-              <button type="button" className={btn} onClick={handleUndo} disabled={historyRef.current.index <= 0}>Undo last change</button>
-              <button type="button" className={btn} onClick={() => saveRef.current()}>Retry</button>
-            </span>
+            <span className="flex-1 min-w-[240px]">{words}</span>
+            <span className="flex flex-wrap gap-2">{actions}</span>
           </div>
+        );
+        if (conflict) {
+          const at = timeOf(conflict.changed?.at);
+          return box(
+            <><strong className="text-danger-strong">{otherPerson(conflict.changed).who} {conflict.changed?.you ? `changed ${subject.words.either} in another tab` : `also changed ${subject.words.either}`}{at && ` at ${at}`}.</strong> Your changes {since} aren’t saved until you choose a version.</>,
+            <button type="button" className={btn} onClick={() => saveRef.current()}>Choose…</button>,
+          );
+        }
+        const block = saveError.blockId && findBlock(sections, saveError.blockId);
+        return box(
+          <><strong className="text-danger-strong">Your changes {since} aren’t saved:</strong> {saveError.text}</>,
+          <>
+            {block && <button type="button" className={btn} onClick={() => { handleSelectBlock(saveError.blockId); openSettings(); revealAfterRender(`[data-block-id="${saveError.blockId}"]`); }}>Show block</button>}
+            {saveError.template && !demo && !headerFooter && <button type="button" className={btn} onClick={saveAsTemplate}>Save as template</button>}
+            {!saveError.template && <button type="button" className={btn} onClick={handleUndo} disabled={historyRef.current.index <= 0}>Undo last change</button>}
+            <button type="button" className={btn} onClick={() => saveRef.current()}>Retry</button>
+          </>,
         );
       })()}
 
       {showVersionHistory && (
         <WebVersionHistoryPanel
           slug={pageSlug}
-          onBeforeRestore={() => saveNow()}
-          onClose={closeVersionHistory}
-          onRestored={(page) => {
-            // The server has already restored this version, so it's the new
-            // saved baseline (not dirty) and the new undo starting point.
-            const restored = {
-              sections: page?.sections || [],
-              header: page?.header || { logo: { text: '', imageUrl: '' }, navigation: [], styles: {} },
-              footer: page?.footer || { sections: [], copyright: '', styles: {} },
-            };
-            if (page) setPageData((prev) => keepSiteContext(prev, page));
-            setSections(restored.sections);
-            setHeader(restored.header);
-            setFooter(restored.footer);
-            savedSnapshotRef.current = restored;
-            savedSeqRef.current = changeSeqRef.current; // server already has it
-            resetHistory(restored);
-            clearSelection();
-            if (typeof page?.hasUnpublishedChanges === 'boolean') setHasUnpublishedChanges(page.hasUnpublishedChanges);
-            if (typeof page?.isPublished === 'boolean') setIsPublished(page.isPublished);
-            if (typeof page?.hasPublishedSnapshot === 'boolean') setHasPublishedSnapshot(page.hasPublishedSnapshot);
-            setSaveError(null);
-            setSaveStatus('clean');
-            setLastChangeTime(0);
-            closeVersionHistory();
+          headerFooter={headerFooter}
+          onBeforeRestore={async () => {
+            try {
+              await saveNow();
+            } catch (error) {
+              if (codeOf(error) !== 'CHANGED') throw error;
+              closeVersionHistory(); // which version to go on with comes first
+              saveRef.current();
+              throw error;
+            }
           }}
+          onClose={closeVersionHistory}
+          onRestored={(page) => { takeOver(page); closeVersionHistory(); }}
         />
       )}
 
@@ -1854,6 +1955,7 @@ export default function WebEditor({ demo = false } = {}) {
             targetLabel={(() => { const i = blockPaletteTarget.sectionIndex ?? sections.length - 1; return sections[i] ? sectionLabel(sections[i], i) : null; })()}
             onAdd={(type, sIdx, row) => addBlockToSection(sIdx, type, row)}
             siteTokens={siteTokens}
+            footer={headerFooter}
             onAddSection={(template, sIdx) => addSectionFromTemplate(template, sIdx, { fill: true })}
             onAllSections={(sIdx) => { closeBlockPicker(); setSectionListFills(true); setAddSectionAfterIndex(sIdx); }}
             onClose={closeBlockPicker}
@@ -1948,11 +2050,11 @@ export default function WebEditor({ demo = false } = {}) {
                 >
                   <SiteHeader pageData={siteChromeData} currentPath={pageSlug === 'home' ? '/' : `/${pageSlug}`} />
                   <main id="main-content">
-                    {sections.length === 0
+                    {pageSections.length === 0
                       ? <p className="py-32 text-center text-muted">This page has no content yet.</p>
-                      : <SiteSections pageData={{ ...siteChromeData, sections }} />}
+                      : <SiteSections pageData={{ ...siteChromeData, sections: pageSections }} />}
                   </main>
-                  <SiteFooter pageData={siteChromeData} />
+                  <SiteFooter pageData={siteChromeData} under={shapeAbove(shownSections(pageSections).at(-1))} />
                 </div>
               ) : (
               <EditorErrorBoundary>
@@ -1960,105 +2062,76 @@ export default function WebEditor({ demo = false } = {}) {
                 className="public-site site-editor bg-surface text-text-base"
                 style={siteThemeStyle(siteTokens)}
               >
-              <SiteFrame label="Header" note="Shared across all pages" link={!demo && !phone}>
+              <BlockClipboardContext.Provider value={clipboardActions}>
+              {headerFooter ? (
+                <HeaderFooterCanvas
+                  header={sections[0]}
+                  footer={sections[1]}
+                  site={pageData}
+                  home={shownSections(pageSections)}
+                  homeLink={linked ? '/hub-admin/web/editor/home' : undefined}
+                  minHeight={`calc((var(--canvas-vh, 1vh) * 100 - ${barHeight + (framed ? 64 : 0)}px) * var(--ui-scale, 1))`}
+                  open={popover?.kind in { logo: 1, menu: 1, button: 1 } ? popover : null}
+                  onOpen={openPart}
+                  onRest={() => { closePopover(); clearSelection(); }}
+                  onContent={(change) => updateBlockContent(0, navOf(sections[0]).id, change)}
+                  colorsOpen={popover?.kind === 'background' && popoverIndex === 0}
+                  onColors={(el) => openPopover('background', 0, el)}
+                  compact={phone || viewport === 'mobile'}
+                >
+                  {fluidSection(sections[1], 1)}
+                </HeaderFooterCanvas>
+              ) : (
+              <>
+              <SiteFrame {...toHeaderFooter('header')}>
                 <SiteHeader pageData={siteChromeData} currentPath={pageSlug === 'home' ? '/' : `/${pageSlug}`} sticky={false} />
               </SiteFrame>
 
               {/* Empty state */}
               {sections.length === 0 && (
-                <div className="site-editor-chrome flex flex-col items-center justify-center min-h-[60vh] gap-6">
-                  <div className="w-20 h-20 rounded-2xl bg-primary-light flex items-center justify-center">
-                    <Rows3 className="w-10 h-10 text-primary" />
-                  </div>
-                  <div className="text-center">
-                    <h2 className="text-2xl font-bold text-text-base mb-2">Start building your page</h2>
-                    <p className="text-muted mb-6">Add your first section to get started</p>
-                    <button
-                      onClick={() => setAddSectionAfterIndex(-1)}
-                      className="inline-flex items-center gap-3 px-8 py-4 bg-primary text-primary-foreground rounded-xl hover:bg-primary-hover transition-all duration-200 shadow-lg font-semibold text-lg"
-                    >
-                      <Plus className="w-6 h-6" />
-                      Add Section
-                    </button>
-                  </div>
+                <div className="site-editor-chrome flex flex-col items-center justify-center min-h-[60vh] gap-6 px-4 text-center">
+                  <h2 className="text-2xl font-bold text-text-base">Start building your page</h2>
+                  <button
+                    onClick={() => setAddSectionAfterIndex(-1)}
+                    className="inline-flex items-center gap-3 px-8 py-4 bg-primary text-primary-foreground rounded-xl hover:bg-primary-hover transition-all duration-200 shadow-lg font-semibold text-lg"
+                  >
+                    <Plus className="w-6 h-6" aria-hidden="true" />
+                    Add Section
+                  </button>
                 </div>
               )}
 
-              {/* Fluid sections, with one "Add Section" pill per gap between
-                  them (SectionGap). A gap shows when a neighbour is hovered or
-                  selected — never next to a section whose block is selected
-                  (that block's toolbar owns the area). */}
-              <BlockClipboardContext.Provider value={clipboardActions}>
+              {/* Fluid sections, each with an "Add Section" pill on its bottom
+                  line (SectionGap; the first one also on its top line). A pill
+                  shows when a neighbour is hovered or selected — never next to
+                  a section whose block is selected (that block's toolbar owns
+                  the area). The one below the last section is always there. */}
               {sections.map((section, sIdx) => (
                 <Fragment key={section.id || sIdx}>
                 {previewDevice !== 'tablet' && sIdx === 0 && (
-                  <SectionGap index={-1} active={gapActive(-1)} onAdd={(g) => setAddSectionAfterIndex(g)} onHoverChange={onGapHover} />
+                  <SectionGap index={-1} active={gapActive(-1)} compact={phone || viewport === 'mobile'} onAdd={(g) => setAddSectionAfterIndex(g)} onHoverChange={onGapHover} />
                 )}
-                <FluidSection
-                  section={section}
-                  sectionIndex={sIdx}
-                  selected={selectedSectionIndex === sIdx}
-                  onSelectSection={selectSection}
-                  onOpenInspector={() => openSettings()}
-                  isLastSection={sIdx === sections.length - 1}
-                  selectedBlockIds={selectedBlockIds}
-                  onSelectBlock={handleSelectBlock}
-                  onClearSelection={clearSelection}
-                  onUpdateBlock={updateBlock}
-                  onUpdateBlockContent={updateBlockContent}
-                  onUpdateSection={updateSection}
-                  onDeleteBlock={deleteBlock}
-                  onDuplicateBlock={duplicateBlock}
-                  onAddBlock={(sIdx, el) => openBlockPicker(sIdx, el)}
-                  onDropBlock={(sIdx, type, row, col) => addBlockToSection(sIdx, type, row, col)}
-                  onMoveBlockToSection={moveBlockToSection}
-                  onMovePreview={previewMove}
-                  incoming={movePreview?.sectionIndex === sIdx ? movePreview.placement : null}
-                  isJustAdded={isJustAdded}
-                  onDeleteSection={deleteSection}
-                  onDuplicateSection={duplicateSection}
-                  onSaveSection={saveSection}
-                  onMoveSectionUp={(i) => moveSection(i, -1)}
-                  onMoveSectionDown={(i) => moveSection(i, 1)}
-                  hovered={isSectionHovered(sIdx)}
-                  controlsVisible={controlsIndex === sIdx}
-                  controls={sectionControls}
-                  targeted={blockPaletteTarget != null && (blockPaletteTarget.sectionIndex ?? sections.length - 1) === sIdx}
-                  onHoverChange={onSectionHover}
-                  onAddNestedBlock={(sIdx, bIdx, colIndex, type) => addNestedBlock(sIdx, bIdx, colIndex, type)}
-                  readOnly={previewDevice === 'tablet'}
-                  viewport={viewport}
-                  compact={phone}
-                />
-                {previewDevice !== 'tablet' && sIdx < sections.length - 1 && (
-                  <SectionGap index={sIdx} active={gapActive(sIdx)} onAdd={(g) => setAddSectionAfterIndex(g)} onHoverChange={onGapHover} />
+                {fluidSection(section, sIdx)}
+                {previewDevice !== 'tablet' && (
+                  <SectionGap
+                    index={sIdx}
+                    active={gapActive(sIdx)}
+                    last={sIdx === sections.length - 1}
+                    compact={phone || viewport === 'mobile'}
+                    blockSelected={sectionHasSelectedBlock(sIdx)}
+                    onAdd={(g) => setAddSectionAfterIndex(g)}
+                    onHoverChange={onGapHover}
+                  />
                 )}
                 </Fragment>
               ))}
-              </BlockClipboardContext.Provider>
 
-              {/* Bottom add-section hint */}
-              {sections.length > 0 && previewDevice !== 'tablet' && (
-                <div className="site-editor-chrome py-8 text-center">
-                  {/* Same look as the "+ Section" tabs between sections. */}
-                  <button
-                    onClick={() => setAddSectionAfterIndex(sections.length - 1)}
-                    className="inline-flex items-center gap-2 h-10 px-5 rounded-[4px] text-sm font-semibold text-white shadow-sm hover:opacity-90 transition-opacity"
-                    style={{ background: 'hsl(var(--editor-section))' }}
-                    aria-label="Add Section"
-                  >
-                    <Plus className="w-4 h-4" aria-hidden="true" />
-                    Section
-                  </button>
-                  <p className="text-xs text-muted mt-2">
-                    or press <kbd className="px-2 py-0.5 bg-surface-tertiary rounded text-xs font-mono">+</kbd> to add a section
-                  </p>
-                </div>
-              )}
-
-              <SiteFrame label="Footer" note="Shared across all pages" link={!demo && !phone}>
-                <SiteFooter pageData={siteChromeData} />
+              <SiteFrame {...toHeaderFooter('footer')}>
+                <SiteFooter pageData={siteChromeData} under={shapeAbove(sections.at(-1))} />
               </SiteFrame>
+              </>
+              )}
+              </BlockClipboardContext.Provider>
               </div>
               </EditorErrorBoundary>
               )}
@@ -2073,35 +2146,72 @@ export default function WebEditor({ demo = false } = {}) {
             selection={inspectorSelection}
             isMobile={viewport === 'mobile'}
             onUpdateBlockContent={updateBlockContent}
-            onUpdateBlock={updateBlock}
+            onUpdateStyle={updateBlockStyle}
             onUpdateSection={updateSection}
             onClose={() => showPanel(SETTINGS_KEY, false)}
-            page={pageData ? { id: pageData.id, title: pageData.title, slug: pageData.slug } : null}
+            page={headerFooter ? null : { id: pageData.id, title: pageData.title, slug: pageData.slug }}
             onUpdatePageMeta={updatePageMeta}
-            onPlaceInColumns={placeInColumns}
+            onPlaceBlock={(sIdx, bIdx, placement) => {
+              updateBlock(sIdx, bIdx, { [viewport === 'mobile' ? 'fluidMobile' : 'fluid']: placement });
+              keepInView(sIdx, bIdx);
+            }}
+            onPlaceInColumns={(sIdx, bIdx, change) => { placeInColumns(sIdx, bIdx, change); keepInView(sIdx, bIdx); }}
+            onPreviewPlace={(sIdx, placement) => setMovePreview(placement && { sectionIndex: sIdx, placement })}
             onLayerBlock={layerBlock}
             onSelectSection={(i) => selectSection(i)}
             onSelectPage={clearSelection}
-            onRenameSection={renameSection}
+            onRenameSection={headerFooter ? undefined : renameSection}
             measureSection={measureSection}
             siteTokens={pageData?.siteStyle?.tokens}
           />
         )}
       </div>
 
-      {!previewing && layoutsFor && sections[layoutsFor.sIdx] && (
-        <LayoutsPopover
-          section={sections[layoutsFor.sIdx]}
-          sectionLabel={sectionLabel(sections[layoutsFor.sIdx], layoutsFor.sIdx)}
-          anchor={layoutsFor.anchor}
-          topInset={barHeight + 8}
+      {!previewing && popover && sections[popoverIndex] && (() => {
+        const shared = {
+          section: sections[popoverIndex],
+          sectionLabel: sectionLabel(sections[popoverIndex], popoverIndex),
+          anchor: popover.anchor,
+          returnFocus: popover.returnFocus,
+          byKeyboard: popover.byKeyboard,
+          topInset: barHeight + 8,
           // Beside the settings, never over them.
-          rightInset={scrollbar + (settingsOpen && size !== 'small' ? SETTINGS_WIDTH : 0)}
-          onApply={(placements, name, id) => applyLayout(layoutsFor.sIdx, id, placements, name)}
-          onClose={closeLayouts}
-          outsideDocs={[canvasDoc]}
-        />
-      )}
+          rightInset: scrollbar + (settingsOpen && size !== 'small' ? SETTINGS_WIDTH : 0),
+          onClose: closePopover,
+          outsideDocs: [canvasDoc],
+        };
+        if (headerFooter) {
+          return (
+            <HeaderFooterPopover
+              key={`${popover.kind} ${popover.index} ${popover.id}`}
+              {...shared}
+              kind={popover.kind}
+              index={popover.index}
+              typing={popover.typing}
+              links={siteChromeData.nav || []}
+              tokens={siteTokens}
+              phone={viewport === 'mobile'}
+              onUpdate={(change) => updateSection(popover.id, change)}
+              onContent={(change) => updateBlockContent(0, navOf(sections[0]).id, change)}
+            />
+          );
+        }
+        return popover.kind === 'background' ? (
+          <BackgroundPopover
+            key={popover.id}
+            {...shared}
+            tokens={siteTokens}
+            onUpdate={(patch) => updateSection(popover.id, patch)}
+            sectionEl={() => measureSection(popoverIndex)?.el}
+          />
+        ) : (
+          <LayoutsPopover
+            {...shared}
+            themeStyle={siteThemeStyle(siteTokens)}
+            onApply={(placements, name, id) => applyLayout(popoverIndex, id, placements, name)}
+          />
+        );
+      })()}
 
       {/* Add-section picker (ready-made sections) */}
       {addSectionAfterIndex !== null && (
@@ -2115,6 +2225,7 @@ export default function WebEditor({ demo = false } = {}) {
 
       {/* Keyboard shortcuts help */}
       <EditorDialogs
+        headerFooter={headerFooter}
         showKeyboardHelp={showKeyboardHelp}
         onCloseKeyboardHelp={() => setShowKeyboardHelp(false)}
       />
@@ -2122,6 +2233,7 @@ export default function WebEditor({ demo = false } = {}) {
       {/* Accessible confirm dialog mount (dirty-exit protection) */}
       {ConfirmDialogMount}
       {PromptDialogMount}
+      {SaveConflictMount}
       {/* Toast notifications (delete undo, etc.) */}
       {ToastMount}
       {/* Screen-reader-only live region for announcements (selection, deletion, etc.) */}

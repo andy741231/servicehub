@@ -63,6 +63,8 @@ async function open(page, { width = 1440, height = 900, sections, over } = {}) {
 const outlineOf = (page) => page.getByRole('complementary', { name: 'Outline panel' });
 const settingsOf = (page) => page.getByRole('complementary', { name: 'Inspector' });
 const barButton = (page, name) => page.locator('[data-editor-mode]').getByRole('button', { name, exact: true });
+/** The settings beside the page: opened at the page's name, they follow what is selected. */
+const pageSettings = (page) => page.getByRole('button', { name: /^Page settings/ }).click();
 const blockTools = (page) => canvas(page).getByRole('toolbar', { name: 'Block actions' });
 const sectionTools = (page, i) => canvas(page).locator(`[data-section-index="${i}"]`).getByRole('toolbar', { name: 'Section tools' });
 
@@ -104,12 +106,13 @@ test('the page keeps its place when a panel opens or closes', async ({ page }) =
     const box = await blk(page, 'last').boundingBox();
     await page.mouse.click(box.x + 30, box.y + 40);
     const before = await settled('last');
-    await blockTools(page).getByRole('button', { name: 'Block settings' }).click();
+    const settingsButton = blockTools(page).getByRole('button', { name: 'Block settings' });
+    if (await settingsButton.getAttribute('aria-pressed') !== 'true') await settingsButton.click(); // pressed: they are still open
     await expect(settingsOf(page)).toBeVisible();
     expect(Math.abs(await settled('last') - before), `${width}px, settings open`).toBeLessThan(3);
     await barButton(page, 'Outline').click();
     expect(Math.abs(await settled('last') - before), `${width}px, outline`).toBeLessThan(3);
-    await barButton(page, 'Settings').click();
+    await blockTools(page).getByRole('button', { name: 'Block settings' }).click();
     expect(Math.abs(await settled('last') - before), `${width}px, settings again`).toBeLessThan(3);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -124,6 +127,35 @@ test('the page keeps its place when a panel opens or closes', async ({ page }) =
   await barButton(page, 'Outline').click();
   await settled('last');
   expect(Math.abs(await middle() - was)).toBeLessThan(40);
+});
+
+test('so does its very end; the room it needs below for that is gone once it is out of view', async ({ page }) => {
+  const settled = async () => { let last; await expect.poll(async () => { const was = last; last = (await blk(page, 'last').boundingBox()).y; return was === last; }).toBe(true); return last; };
+  const editor = page.locator('[data-web-editor]');
+  const toEnd = () => editor.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const belowThePage = () => editor.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.querySelector('iframe[title="Page canvas"]').getBoundingClientRect().bottom));
+  for (const width of [1440, 1100]) {
+    await open(page, { width, height: 844 });
+    await toEnd();
+    const usual = await belowThePage();
+    const box = await blk(page, 'last').boundingBox();
+    await page.mouse.click(box.x + 30, box.y + 40);
+    const before = await settled();
+    await blockTools(page).getByRole('button', { name: 'Block settings' }).click();
+    await expect(settingsOf(page)).toBeVisible();
+    if (width < 1200) await expect(outlineOf(page)).toHaveCount(0); // one at a time
+    expect(Math.abs(await settled() - before), `${width}px, settings open`).toBeLessThan(3);
+    await page.screenshot({ path: path.join(SHOTS, `page-end-${width}.png`) });
+    await settingsOf(page).getByRole('button', { name: 'Close inspector' }).click();
+    expect(Math.abs(await settled() - before), `${width}px, settings shut`).toBeLessThan(3);
+    await blockTools(page).getByRole('button', { name: 'Block settings' }).click();
+    await settled();
+    await page.mouse.move(box.x + 30, 400);
+    for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, -200);
+    await expect.poll(() => editor.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeGreaterThan(300);
+    await toEnd();
+    await expect.poll(belowThePage, { message: `${width}px, room below` }).toBe(usual);
+  }
 });
 
 test('with the panels away the page has its real size, edge to edge', async ({ playwright, baseURL }) => {
@@ -267,7 +299,7 @@ test('collapsed side panels stay collapsed', async ({ page }) => {
   await open(page);
   const outline = page.getByRole('complementary', { name: 'Outline panel' });
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await pageSettings(page);
   await inspector.getByRole('button', { name: 'Close inspector' }).click();
   await outline.getByText('Last copy').click(); // selecting doesn't bring Settings back
   await expect(inspector).toHaveCount(0);
@@ -281,8 +313,8 @@ test('collapsed side panels stay collapsed', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(outline).toBeVisible();
   await expect(inspector).toHaveCount(0);
-  // Left open, Settings is there next time.
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  // Left open, they are there next time.
+  await pageSettings(page);
   await page.reload();
   await blk(page, 'last').waitFor();
   await expect(inspector).toBeVisible();
@@ -413,20 +445,21 @@ for (const [kind, widths] of [['one row', [1440, 1200, 1100, 1050, 1049, 900, 76
     for (const width of widths) {
       await page.setViewportSize({ width, height: 844 });
       await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-rows', kind === 'one row' ? '1' : '2');
+      const room = await page.locator('[data-editor-mode]').evaluate((bar) => bar.clientWidth); // without the scrollbar
       await expectReachable(page, [
-        btn('Exit editor'), btn('Outline'), btn('Settings'), btn('Preview'), page.getByRole('button', { name: /^Publish/ }), btn('More actions'), page.getByRole('button', { name: /^Page settings/ }),
-        ...(width >= 360 ? [btn('Undo')] : []), ...(width >= 480 ? [btn('Redo')] : []), ...(await page.getByRole('radio').all()),
+        btn('Exit editor'), btn('Outline'), btn('Edit'), btn('Preview'), btn('Publish'), btn('More actions'), page.getByRole('button', { name: /^Page settings/ }),
+        ...(room >= 360 ? [btn('Undo')] : []), ...(room >= 480 ? [btn('Redo')] : []), ...(await page.getByRole('radio').all()),
       ], width);
       // Nothing on top of anything else.
       const boxes = await page.locator('[data-editor-mode] button:visible').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [el.getAttribute('aria-label') || el.textContent, r.left, r.right, r.top, r.bottom]; }));
       boxes.forEach((a, x) => boxes.slice(x + 1).forEach((b) => expect(Math.min(a[2], b[2]) - Math.max(a[1], b[1]) > 0.5 && Math.min(a[4], b[4]) - Math.max(a[3], b[3]) > 0.5, `${width}px: ${a[0]} × ${b[0]}`).toBe(false)));
-      await expect(page.getByTestId('page-subtitle')).toContainText('Changes not published');
+      await expect(page.getByTestId('page-subtitle')).toHaveText('Saved · not live yet');
       await page.screenshot({ path: path.join(SHOTS, `default-${width}.png`), clip: { x: 0, y: 0, width, height: 260 } });
       // Undo and Redo are always somewhere: in the bar, else in the menu.
-      if (width < 480) {
+      if (room < 480) {
         await btn('More actions').click();
         await expect(page.getByRole('menuitem', { name: 'Redo' })).toBeVisible();
-        await expect(page.getByRole('menuitem', { name: 'Undo' })).toHaveCount(width < 360 ? 1 : 0);
+        await expect(page.getByRole('menuitem', { name: 'Undo' })).toHaveCount(room < 360 ? 1 : 0);
         await page.keyboard.press('Escape');
       }
     }
@@ -479,7 +512,7 @@ async function openWith(page, blocks, opts) {
   const base = SECTIONS();
   base[0].blocks.push(...blocks.map((b, i) => ({ order: 2 + i, fluidMobile: null, ...b })));
   const saves = await open(page, { ...opts, sections: base });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await pageSettings(page);
   return { saves, panel: page.getByRole('complementary', { name: 'Inspector' }) };
 }
 const pick = (page, i) => page.getByRole('complementary', { name: 'Outline panel' }).locator('[role="treeitem"][aria-level="2"]').nth(i).click();
@@ -553,27 +586,34 @@ test('settings: opens on a tab with something in it, and keeps your tab from blo
   await expect(current).toHaveText('Content'); // and it stays put once added
 });
 
-test('settings: Position — align, width and overlap order without grid numbers', async ({ page }) => {
+test('settings: Position — which side, how wide, up, and in front or behind, without grid numbers', async ({ page }) => {
   const { saves, panel } = await openWith(page, [BUTTON]);
+  const fluid = (i) => saves.at(-1)?.sections[0].blocks[i].fluid;
   await pick(page, 2);
   await panel.getByRole('tab', { name: 'Position' }).click();
   await expect(panel.getByRole('spinbutton', { name: 'Row', exact: true })).toHaveCount(0);
   const where = panel.getByRole('radiogroup', { name: 'Across the section' });
   await expect(where.getByRole('radio', { name: 'Left' })).toHaveAttribute('aria-checked', 'true');
   await where.getByRole('radio', { name: 'Right' }).click();
-  await expect.poll(() => saves.at(-1)?.sections[0].blocks[2].fluid, { timeout: 10000 }).toMatchObject({ colStart: 13, colEnd: 25 });
-  await panel.getByRole('spinbutton', { name: 'Width (%)' }).fill('75');
-  await panel.getByRole('spinbutton', { name: 'Width (%)' }).press('Enter');
-  await expect.poll(() => saves.at(-1).sections[0].blocks[2].fluid, { timeout: 10000 }).toMatchObject({ colStart: 7, colEnd: 25 });
-  // 74% isn't a whole column: it lands on 75%, and the slider says so.
-  await panel.getByRole('slider', { name: 'Width' }).focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(panel.getByRole('slider', { name: 'Width' })).toHaveValue('75');
-  await expect(panel.getByRole('button', { name: 'Bring forward' })).toBeDisabled(); // the last block added is in front
-  await panel.getByRole('button', { name: 'Send back' }).click();
-  await expect.poll(() => saves.at(-1).sections[0].blocks.map((b) => b.fluid.zIndex), { timeout: 10000 }).toEqual([0, 2, 1]);
+  await expect.poll(() => fluid(2), { timeout: 10000 }).toMatchObject({ colStart: 13, colEnd: 25 });
+  const left = panel.getByRole('slider', { name: 'Left side' });
+  await left.focus();
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowLeft');
+  await expect(left).toHaveAttribute('aria-valuetext', 'At 25%');
+  await expect.poll(() => fluid(2), { timeout: 10000 }).toMatchObject({ colStart: 7, colEnd: 25 });
+  // In front or behind: only once it overlaps something. The last block added is in front.
+  const layer = panel.getByRole('radiogroup', { name: 'Where it overlaps' });
+  await expect(layer).toHaveCount(0);
+  const up = panel.getByRole('button', { name: 'Move up' });
+  await up.click();
+  await up.click();
+  await expect.poll(() => fluid(2), { timeout: 10000 }).toMatchObject({ rowStart: 3 });
+  await expect(layer.getByRole('radio', { name: 'In front' })).toHaveAttribute('aria-checked', 'true');
+  await layer.getByRole('radio', { name: 'Behind' }).click();
+  await expect.poll(() => fluid(2).zIndex < Math.min(fluid(0).zIndex, fluid(1).zIndex), { timeout: 10000 }).toBe(true);
+  await expect(layer.getByRole('radio', { name: 'Behind' })).toHaveAttribute('aria-checked', 'true');
   await panel.getByRole('button', { name: 'Advanced' }).click();
-  await expect(panel.getByRole('spinbutton', { name: 'Row', exact: true })).toHaveValue('5');
+  await expect(panel.getByRole('spinbutton', { name: 'Row', exact: true })).toHaveValue('3');
   await page.screenshot({ path: path.join(SHOTS, 'panel-position.png') });
 });
 
@@ -598,17 +638,20 @@ test('settings: Position on phones changes the phone layout only', async ({ page
   sections[0].blocks.forEach((b, i) => { b.fluidMobile = { colStart: 1, colEnd: 4, rowStart: 1 + i, rowEnd: 4 + i, zIndex: 0 }; });
   const desktop = sections[0].blocks.map((b) => ({ ...b.fluid }));
   const saves = await open(page, { sections });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await pageSettings(page);
   await page.getByRole('radio', { name: /^Mobile/ }).click();
   await pick(page, 1);
   const panel = page.getByRole('complementary', { name: 'Inspector' });
   await panel.getByRole('tab', { name: 'Position' }).click();
-  await expect(panel.getByText('Phone layout.')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Bring forward' })).toBeDisabled();
-  await panel.getByRole('button', { name: 'Send back' }).click();
+  await expect(panel.getByText('For phones only.')).toBeVisible();
+  const layer = panel.getByRole('radiogroup', { name: 'Where it overlaps' });
+  await expect(layer.getByRole('radio', { name: 'In front' })).toHaveAttribute('aria-checked', 'true');
+  await layer.getByRole('radio', { name: 'Behind' }).click();
+  await expect(layer.getByRole('radio', { name: 'Behind' })).toHaveAttribute('aria-checked', 'true');
   await panel.getByRole('radio', { name: 'Right' }).click();
-  await expect.poll(() => saves.at(-1)?.sections[0].blocks[1].fluidMobile, { timeout: 10000 }).toMatchObject({ colStart: 4, colEnd: 7, zIndex: 0 });
-  expect(saves.at(-1).sections[0].blocks[0].fluidMobile.zIndex).toBe(1);
+  await expect.poll(() => saves.at(-1)?.sections[0].blocks[1].fluidMobile, { timeout: 10000 }).toMatchObject({ colStart: 4, colEnd: 7 });
+  await expect(layer).toHaveCount(0); // side by side now
+  expect(saves.at(-1).sections[0].blocks[1].fluidMobile.zIndex).toBeLessThan(saves.at(-1).sections[0].blocks[0].fluidMobile.zIndex);
   expect(saves.at(-1).sections[0].blocks.map((b) => b.fluid)).toEqual(desktop);
 });
 
@@ -699,8 +742,8 @@ test('height: near the window\'s bottom edge the editor scrolls along', async ({
 test('height: the panel sets it too, and content can sit in the middle', async ({ page }) => {
   const saves = await open(page);
   await secEl(page, 0).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await pageSettings(page);
   await page.getByRole('complementary', { name: 'Outline panel' }).getByText('Section 1', { exact: true }).click();
-  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
   const panel = page.getByRole('complementary', { name: 'Inspector' });
   const height = panel.getByRole('radiogroup', { name: 'Height' });
   await expect(height.getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true');
@@ -800,7 +843,7 @@ test('height: phones have their own, in the editor and on the site', async ({ pa
   const phone = await heightOf(page, 0);
   expect(phone).toBeGreaterThan(auto + 80);
   await expect.poll(() => cfgOf(saves, 0), { timeout: 10000 }).toMatchObject({ height: 'custom', heightPx: 1200, heightMobile: phone });
-  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await secEl(page, 0).getByRole('button', { name: 'Section settings' }).click();
   const panel = page.getByRole('complementary', { name: 'Inspector' });
   await expect(panel.getByRole('radiogroup', { name: 'Height on phones' }).getByRole('radio')).toHaveText(['Auto', 'Custom']);
   await page.screenshot({ path: path.join(SHOTS, 'height-phone.png') });
@@ -813,7 +856,7 @@ test('height: phones have their own, in the editor and on the site', async ({ pa
   await expect.poll(() => live.evaluate((el) => el.offsetHeight)).toBe(phone);
 });
 
-test('height: the handle stays usable above a shaped bottom edge, and on an empty section', async ({ page }) => {
+test('height: the handle is on the bottom edge of a shaped section too, and on an empty one', async ({ page }) => {
   const sections = SECTIONS();
   Object.assign(sections[0].fluidConfig, { divider: 'wave', dividerHeight: 80 });
   sections[1].blocks = [];
@@ -821,7 +864,7 @@ test('height: the handle stays usable above a shaped bottom edge, and on an empt
   const k = Number(await page.locator('iframe[title="Page canvas"]').getAttribute('data-canvas-scale'));
   let from = await grabHeight(page, 0);
   const b = await secEl(page, 0).boundingBox();
-  expect(from.y).toBeLessThan(b.y + b.height - 80 * k); // the shape cuts off what is below
+  expect(b.y + b.height - from.y).toBeLessThan(30); // where the next section begins, the shape above it
   await page.mouse.move(from.x, from.y + 100 * k, { steps: 5 });
   await page.mouse.up();
   expect(await heightOf(page, 0)).toBe(620); // 440 + 80 + 100
@@ -872,7 +915,7 @@ const faintText = (root) => root.evaluate((el) => {
   }).filter(([, ratio]) => ratio < 4.5);
 });
 
-const ONE_BLOCK = ['Moving layers', 'Slideshow', 'Photo grid', 'Video']; // these have a title of their own
+const ONE_BLOCK = ['Parallax', 'Slideshow', 'Photo grid', 'Video']; // these have a title of their own
 for (const part of [0, 1]) {
   test(`ready-made sections (${part + 1} of 2): several simple blocks each, and nothing overlaps from phone to wide screen`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); // no fading or sliding in while measuring

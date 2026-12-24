@@ -9,8 +9,8 @@
  *  no art    words or numbers (a speed, a size, how many)
  */
 import {
-  ArrowLeft, ArrowRight, ArrowRightToLine, Ban, Baseline,
-  AlignLeft, ChevronDown, Circle, Columns3, Droplet, Ellipsis, Hash, Heading, Image, Layers, Layers2, Maximize, Monitor, Mouse,
+  ALargeSmall, ArrowLeft, ArrowRight, ArrowRightToLine, Ban, Baseline,
+  AlignLeft, ChevronDown, Circle, Columns3, Droplet, Ellipsis, Hash, Heading, Maximize, Monitor, Mouse,
   MousePointer2, MoveHorizontal, PaintBucket, Play, Plus, RectangleHorizontal, RectangleVertical, Rows3, SlidersHorizontal, Smartphone,
   Square, SquareDashed, SquareRoundCorner, Star, Type, UnfoldVertical,
 } from 'lucide-react';
@@ -90,7 +90,8 @@ export const GROUP_ICONS = {
   'Text color': Baseline,
   'Text alignment': AlignLeft,
   Title: Type,
-  Heading,
+  Subtitle: ALargeSmall,
+  'Heading font': Heading,
   Spacing: UnfoldVertical,
   Animation: ArrowRightToLine,
   'Corners, border and shadow': SquareRoundCorner,
@@ -103,11 +104,9 @@ export const GROUP_ICONS = {
   'Table size and alignment': Columns3,
   Icons: Star,
   Numbers: Hash,
+  Button: RectangleHorizontal,
   Buttons: RectangleHorizontal,
   Playback: Play,
-  'Background photo': Image,
-  'Middle photo': Layers2,
-  'Front photo': Layers,
   'On phones': Smartphone,
   Columns: Columns3,
   Advanced: SlidersHorizontal,

@@ -106,19 +106,22 @@ export function SectionVideo({ cfg }) {
         autoPlay muted loop playsInline preload="metadata"
         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
       />
-      {o > 0 && <div style={{ position: 'absolute', inset: 0, background: `rgba(0,0,0,${o})` }} />}
+      <div data-video-shade="" style={{ position: 'absolute', inset: 0, background: `rgba(0,0,0,${o})` }} />
     </div>
   );
 }
 
 /** Section background photo (kept in the fluidConfig JSON — no schema change). */
+export function photoBackground(cfg) {
+  const o = sectionOverlayAlpha(cfg);
+  const url = `url("${resolveUrl(cfg.backgroundImage)}")`;
+  return o ? `linear-gradient(rgba(0,0,0,${o}), rgba(0,0,0,${o})), ${url}` : url;
+}
 function sectionBackground(section) {
   const cfg = section.fluidConfig || {};
   if (!cfg.backgroundImage) return {};
-  const o = sectionOverlayAlpha(cfg);
-  const url = `url("${resolveUrl(cfg.backgroundImage)}")`;
   return {
-    backgroundImage: o ? `linear-gradient(rgba(0,0,0,${o}), rgba(0,0,0,${o})), ${url}` : url,
+    backgroundImage: photoBackground(cfg),
     backgroundSize: 'cover',
     backgroundPosition: 'center',
   };
@@ -220,33 +223,90 @@ function publicHeight(cfg) {
 }
 
 /**
- * Section divider (Squarespace comparison P3-19): the section's bottom edge
- * cut to a shape — slant, curve, wave or zigzag — with a CSS mask. On the
- * site the section tucks over the next one by the divider's height, so the
- * cut shows the next section's background (`overlap`); on the editor
- * canvas it doesn't, so the next section's controls stay reachable.
+ * Section shapes (the "Bottom edge" setting: slant, curve, wave, zigzag). The
+ * bottom edge of a section's background is cut to the shape, and the background
+ * of what comes next reaches up under it: that is what the cut shows. Only
+ * backgrounds meet there. The words of both sections keep clear of the shape,
+ * and nothing on the page moves for it.
+ *
+ * Such a background is a layer of its own (SectionGround), behind the content
+ * of all sections and over the backgrounds further down the page. Any other
+ * section has its background on itself. The editor canvas uses the same parts.
  */
 const zigzag = (() => { let d = 'M0 0H100'; for (let x = 100, up = false; x > 0; x -= 5, up = !up) d += `L${x - 2.5} ${up ? 0 : 10}`; return `${d}L0 0Z`; })();
 export const SECTION_DIVIDERS = {
   slant: 'M0 0H100V0L0 10Z',
-  curve: 'M0 0H100V0C70 14 30 14 0 0Z',
+  curve: 'M0 0H100V0C70 13.33 30 13.33 0 0Z',
   wave: 'M0 0H100V5C83 10 67 0 50 5S17 10 0 5Z',
   zigzag,
 };
-export function sectionDividerStyle(section, { overlap = true } = {}) {
-  const cfg = section?.fluidConfig || {};
-  const d = SECTION_DIVIDERS[cfg.divider];
-  if (!d) return {};
-  const H = Math.max(16, Math.min(240, Number(cfg.dividerHeight) || 60));
-  const svg = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'><path d='${d}' fill='black'/></svg>`)}")`;
-  const mask = `linear-gradient(#000, #000) top / 100% calc(100% - ${H}px) no-repeat, ${svg} bottom / 100% ${H}px no-repeat`;
-  return {
-    WebkitMask: mask, // Safari still needs the prefix
-    mask,
-    paddingBottom: (section.paddingBottom ?? 0) + H,
-    ...(overlap ? { marginBottom: -H + (section.marginBottom ?? 0), position: 'relative', zIndex: 1 } : {}),
-  };
+/** The height of a section's shaped bottom edge, in px. 0: a straight one. */
+export function shapeHeight(section) {
+  const cfg = section?.fluidConfig;
+  return SECTION_DIVIDERS[cfg?.divider] ? Math.max(16, Math.min(240, Number(cfg.dividerHeight) || 60)) : 0;
 }
+
+/** How far the background of `section` reaches up: under the shape of the one before it, unless the page shows between the two. */
+export const shapeAbove = (before, section) => (before?.marginBottom || section?.marginTop ? 0 : shapeHeight(before));
+
+/** The sections visitors see. */
+export const shownSections = (sections) => (sections || []).filter((section) => !section.fluidConfig?.hidden);
+
+function shapeMask(section) {
+  const H = shapeHeight(section);
+  if (!H) return {};
+  const svg = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'><path d='${SECTION_DIVIDERS[section.fluidConfig.divider]}' fill='black'/></svg>`)}")`;
+  const mask = `linear-gradient(#000, #000) top / 100% calc(100% - ${H}px) no-repeat, ${svg} bottom / 100% ${H}px no-repeat`;
+  return { WebkitMask: mask, mask }; // Safari still needs the prefix
+}
+
+/** Whether a section's background is a layer of its own. `under`: the height of the shape above it. */
+export const hasGround = (section, under) => under > 0 || shapeHeight(section) > 0;
+
+/** What that changes on the section itself (over sectionBoxStyle). */
+export const onGroundStyle = (section) => ({
+  backgroundImage: 'none',
+  backgroundColor: 'transparent',
+  paddingBottom: (section.paddingBottom ?? 0) + shapeHeight(section),
+});
+
+/**
+ * A section's background: its color or theme, photo and video, reaching up
+ * `under` the shape above it and cut to its own. `level`: its place on the page.
+ * Goes right before the section, in a box around both (position: relative).
+ */
+export function SectionGround({ section, under = 0, level = 0, children }) {
+  const cfg = section.fluidConfig || {};
+  // A shape is cut out of something: without a color, out of the page's own.
+  const color = section.backgroundColor || (shapeHeight(section) && !cfg.theme ? 'var(--color-surface)' : undefined);
+  return (
+    <div
+      aria-hidden="true"
+      data-section-ground=""
+      data-section-theme={cfg.theme || undefined}
+      style={{
+        ...sectionBackground(section),
+        backgroundColor: color,
+        position: 'absolute',
+        inset: `${-under}px 0 0`,
+        zIndex: -1 - level,
+        pointerEvents: 'none',
+        ...shapeMask(section),
+      }}
+    >
+      <SectionVideo cfg={cfg} />
+      {children}
+    </div>
+  );
+}
+
+/** The element with a section's background: its ground, or the section itself. */
+export const groundOf = (el) => (el?.previousElementSibling?.matches('[data-section-ground]') ? el.previousElementSibling : el);
+
+/** A section, with its ground if it has one. */
+const withGround = (section, under, level, box) => (hasGround(section, under)
+  ? <div style={{ position: 'relative' }}><SectionGround section={section} under={under} level={level} />{box}</div>
+  : box);
 
 /**
  * Mobile placements for a section's blocks (same order as `blocks`).
@@ -301,6 +361,10 @@ export function fluidGridMetrics(section, { mobile = false, extraRows = 0 } = {}
   // come near it — a band below, or it runs over the next section — so there
   // the rows follow it.
   const hugs = !!cfg.trimTrailing && !mobile && blocks.length === 1 && setsOwnHeight(blocks[0]) && sectionHeight(cfg).mode === 'auto';
+  // The last row of an FAQ grows when a visitor opens an answer, which pushes
+  // what follows down: the answer would lie over it. So does that of a hero or
+  // slideshow, on a screen where it is taller than on the one it was made on.
+  const opens = new Set(blocks.flatMap((b, i) => (b.type === 'accordion' || setsOwnHeight(b) ? [(placements[i].rowEnd ?? 3) - 1] : [])));
   const vAlign = cfg.verticalAlignment === 'center' ? 'center' : cfg.verticalAlignment === 'bottom' ? 'end' : 'start';
   return {
     columns, rowHeight, gapH, gapV, rows, maxRowEnd, placements, hugs,
@@ -312,33 +376,36 @@ export function fluidGridMetrics(section, { mobile = false, extraRows = 0 } = {}
       gridTemplateColumns: `repeat(${columns}, 1fr)`,
       gridTemplateRows: hugs
         ? [`repeat(${rows - extraRows}, auto)`, extraRows && `repeat(${extraRows}, ${rowHeight}px)`].filter(Boolean).join(' ')
-        : `repeat(${rows}, ${rowHeight}px)`,
+        : opens.size ? rowTracks(rows, rowHeight, opens) : `repeat(${rows}, ${rowHeight}px)`,
       gap: `${gapV}px ${gapH}px`,
       alignContent: vAlign,
     },
   };
 }
 
-/** CSS grid placement of a block. */
+/** `count` rows, of which some (1 = the first) may grow with what is in them. */
+const rowTracks = (count, rowHeight, growing) => Array.from({ length: count }, (_, i) => (growing.has(i + 1) ? `minmax(${rowHeight}px, auto)` : `${rowHeight}px`)).join(' ');
+
 /**
  * Rows for screens narrower than the desktop the page was laid out on
  * (index.css `.fluid-grid-desktop`, 768–1199px). Rows are a fixed height on
- * desktop, as on the editor canvas; narrower, text wraps and cards drop to
- * fewer across, so a block can need more than its rows. The last row of each
- * block may then grow, which pushes what follows down instead of letting the
- * block run over it. The empty row below the content is only a minimum height
- * here: growth uses it up before the section gets any taller.
+ * desktop; narrower, text wraps and cards drop to fewer across, so a block can
+ * need more than its rows. The last row of each block may then grow, which
+ * pushes what follows down instead of letting the block run over it. The empty
+ * row below the content is only a minimum height here: growth uses it up before
+ * the section gets any taller. The same on the editor canvas.
  */
 export function growingRows({ placements, rows, rowHeight, gapV, maxRowEnd, hugs }) {
   if (hugs) return { '--grow-rows': `repeat(${rows}, auto)`, '--grow-min': '0px' };
   const ends = new Set(placements.map((f) => (f.rowEnd || 3) - 1));
   const used = Math.max(1, Math.min(rows, maxRowEnd - 1));
   return {
-    '--grow-rows': Array.from({ length: used }, (_, i) => (ends.has(i + 1) ? `minmax(${rowHeight}px, auto)` : `${rowHeight}px`)).join(' '),
+    '--grow-rows': rowTracks(used, rowHeight, ends),
     '--grow-min': `${rows * rowHeight + (rows - 1) * gapV}px`,
   };
 }
 
+/** CSS grid placement of a block. */
 export function gridItemStyle(f, columns) {
   return {
     gridColumn: `${f.colStart || 1} / ${f.colEnd || columns + 1}`,
@@ -397,7 +464,7 @@ export function mobileAutoFlow(section) {
   };
 }
 
-function FluidSectionView({ section }) {
+function FluidSectionView({ section, under, level, Block }) {
   const cfg = section.fluidConfig;
   const blocks = section.blocks || [];
   const desktop = fluidGridMetrics(section);
@@ -410,14 +477,15 @@ function FluidSectionView({ section }) {
   // Only sections that use these settings get extra styles.
   const layer = { ...align.grid, ...sectionContentWidthStyle(cfg), ...(hasVideo ? { position: 'relative', zIndex: 1 } : {}) };
   const widthAttr = sectionWidthAttr(cfg);
-  return (
-    <div className={height.className} data-section-theme={cfg?.theme || undefined} data-text-tone={sectionTextTone(section)} data-section-divider={cfg?.divider || undefined} style={{ ...sectionBoxStyle(section), ...height.style, ...align.box, ...(hasVideo ? { position: 'relative' } : {}), ...sectionDividerStyle(section) }}>
-      <SectionVideo cfg={cfg} />
+  const ground = hasGround(section, under);
+  return withGround(section, under, level, (
+    <div className={height.className} data-section-theme={cfg?.theme || undefined} data-text-tone={sectionTextTone(section)} data-section-divider={cfg?.divider || undefined} style={{ ...sectionBoxStyle(section), ...height.style, ...align.box, ...(ground ? onGroundStyle(section) : hasVideo ? { position: 'relative' } : {}) }}>
+      {!ground && <SectionVideo cfg={cfg} />}
       {/* Desktop / tablet layout (>= 768px) */}
       <div className="fluid-grid-desktop" data-section-width={widthAttr} style={{ ...desktop.gridStyle, ...growingRows(desktop), ...layer }}>
         {blocks.map((block, bIdx) => (
           <div key={block.id || bIdx} style={gridItemStyle(block.fluid || {}, desktop.columns)}>
-            <SiteBlock block={block} />
+            <Block block={block} />
           </div>
         ))}
       </div>
@@ -429,7 +497,7 @@ function FluidSectionView({ section }) {
           <div className="fluid-grid-mobile" data-section-width={widthAttr} style={{ ...flow.containerStyle, ...layer }}>
             {flow.order.map((bIdx) => (
               <div key={blocks[bIdx].id || bIdx} style={flow.itemStyle(bIdx)}>
-                <SiteBlock block={blocks[bIdx]} />
+                <Block block={blocks[bIdx]} />
               </div>
             ))}
           </div>
@@ -438,44 +506,50 @@ function FluidSectionView({ section }) {
         <div className="fluid-grid-mobile" data-section-width={widthAttr} style={{ ...mobile.gridStyle, ...layer }}>
           {blocks.map((block, bIdx) => (
             <div key={block.id || bIdx} style={gridItemStyle(mobile.placements[bIdx], mobile.columns)}>
-              <SiteBlock block={block} />
+              <Block block={block} />
             </div>
           ))}
         </div>
       )}
     </div>
-  );
+  ));
 }
 
-const renderBlockList = (blocks) => (blocks || []).map((block) => <SiteBlock key={block.id} block={block} />);
+const renderBlockList = (blocks, Block) => (blocks || []).map((block) => <Block key={block.id} block={block} />);
 
-/** All page content: sections (fluid or legacy columns) or legacy flat blocks. */
-export default function SiteSections({ pageData }) {
-  if (pageData.sections && pageData.sections.length > 0) {
-    return pageData.sections.map((section, sIdx) => {
-      // Hidden in the editor (section eye toggle): not shown on the site.
-      if (section.fluidConfig?.hidden) return null;
-      if (section.fluidConfig) return <FluidSectionView key={section.id || sIdx} section={section} />;
-      // Legacy column-based section
-      return (
-        <div key={section.id || sIdx} data-text-tone={sectionTextTone(section)} style={sectionBoxStyle(section)}>
-          {section.columns > 1 ? (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: `repeat(${section.columns}, 1fr)`,
-                gap: `${section.gap ?? 24}px`,
-              }}
-            >
-              {renderBlockList(section.blocks)}
-            </div>
-          ) : (
-            renderBlockList(section.blocks)
-          )}
+/** An older section: plain columns, or its blocks one below the other. */
+function ColumnSectionView({ section, under, level, Block }) {
+  return withGround(section, under, level, (
+    <div data-text-tone={sectionTextTone(section)} style={{ ...sectionBoxStyle(section), ...(hasGround(section, under) ? onGroundStyle(section) : {}) }}>
+      {section.columns > 1 ? (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: `repeat(${section.columns}, 1fr)`,
+            gap: `${section.gap ?? 24}px`,
+          }}
+        >
+          {renderBlockList(section.blocks, Block)}
         </div>
-      );
+      ) : (
+        renderBlockList(section.blocks, Block)
+      )}
+    </div>
+  ));
+}
+
+/**
+ * All page content: sections (fluid or legacy columns) or legacy flat blocks.
+ *   under   the height of a shape right above it
+ *   Block   what draws a block; the editor has one that can be edited (HeaderOnPage)
+ */
+export default function SiteSections({ pageData, under = 0, Block = SiteBlock }) {
+  if (pageData.sections && pageData.sections.length > 0) {
+    return shownSections(pageData.sections).map((section, i, shown) => {
+      const View = section.fluidConfig ? FluidSectionView : ColumnSectionView;
+      return <View key={section.id || i} section={section} under={i ? shapeAbove(shown[i - 1], section) : under} level={i} Block={Block} />;
     });
   }
   // Legacy: flat blocks directly on the page
-  return renderBlockList(pageData.blocks);
+  return renderBlockList(pageData.blocks, Block);
 }

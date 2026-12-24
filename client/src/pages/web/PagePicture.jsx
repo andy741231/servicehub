@@ -19,7 +19,7 @@ export default function PagePicture({ ratio, pageWidth, children }) {
   return (
     <div ref={boxRef} className="w-full overflow-hidden text-left" style={ratio ? { aspectRatio: 1 / ratio } : { height: height * scale }} aria-hidden="true" inert="">
       {width > 0 && (
-        <div ref={pageRef} style={{ width: page, height: ratio && page * ratio, transform: `scale(${scale})`, transformOrigin: 'top left', '--canvas-vh': `${(page * (ratio || 0.6)) / 100}px` }}>
+        <div ref={pageRef} style={{ width: page, height: ratio && page * ratio, transform: `scale(${scale})`, transformOrigin: 'top left', '--canvas-vh': `${(page * (ratio || 0.6)) / 100}px`, '--canvas-vw': `${page / 100}px` }}>
           {children}
         </div>
       )}

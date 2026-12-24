@@ -1,6 +1,7 @@
 /**
  * AddMediaDialog — "Add image", "Replace image", "Add video": upload a file,
- * pick one that is already on the site, or paste an address.
+ * pick one that is already on the site, paste an address, or remove what is
+ * there (`onRemove`).
  *
  * It opens in the editor window, also for something on the canvas: a fixed
  * overlay inside the canvas iframe would centre on the whole page, not on the
@@ -8,32 +9,24 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Upload, Loader2 } from 'lucide-react';
-import api from '../../../utils/api';
+import { Upload, Loader2, Trash2 } from 'lucide-react';
+import { KINDS, accepted } from '../files.js';
+import { uploadFile } from '../uploadFile.js';
 import AssetLibrary from './AssetLibrary';
 
-const KINDS = {
-  image: { accept: 'image/*', an: 'an image', field: 'Image URL', example: 'https://example.com/image.jpg' },
-  video: { accept: 'video/mp4,video/webm', an: 'a video', field: 'Video URL', example: 'https://example.com/video.mp4' },
+const ADDRESS = {
+  image: { field: 'Image URL', usual: 'https://example.com/image.jpg' },
+  video: { field: 'Video URL', usual: 'https://example.com/video.mp4' },
 };
-
-export const UPLOAD_FAILED = 'Upload failed — check the file type and size, then try again.';
-
-/** Stores a file in the site's library (POST /web/assets) → its permanent address. */
-export async function uploadMedia(file) {
-  const form = new FormData();
-  form.append('file', file);
-  const { data } = await api.post('/web/assets', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-  return data.url;
-}
 
 const btn = 'px-3 py-2 min-h-[40px] rounded-md flex items-center gap-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
-export default function AddMediaDialog({ kind = 'image', title = `Add ${kind}`, current, example, error: startError = null, onPick, onClose }) {
-  const { accept, an, field, example: usual } = KINDS[kind];
+export default function AddMediaDialog({ kind = 'image', title = `Add ${kind}`, current, example, onPick, onRemove, onClose }) {
+  const { field, usual } = ADDRESS[kind];
   const [address, setAddress] = useState(current || '');
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState(startError);
+  const [progress, setProgress] = useState(null); // of an upload: 0 to 1
+  const uploading = progress !== null;
+  const [error, setError] = useState(null);
   const fileInputRef = useRef(null);
   // An upload takes a while: hand the address to the newest onPick, not to the
   // one from when it began, which would put back what has changed since.
@@ -47,15 +40,14 @@ export default function AddMediaDialog({ kind = 'image', title = `Add ${kind}`, 
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setUploading(true);
+    setProgress(0);
     setError(null);
     try {
-      const url = await uploadMedia(file);
+      const { url } = await uploadFile(file, { kind, onProgress: setProgress });
       if (openRef.current) pickRef.current(url);
-    } catch (err) {
-      console.error('Upload failed:', err);
-      setError(UPLOAD_FAILED);
-      setUploading(false);
+    } catch (problem) {
+      setError(problem.message);
+      setProgress(null);
     }
   };
   const save = () => { if (address.trim()) onPick(address.trim()); };
@@ -76,13 +68,14 @@ export default function AddMediaDialog({ kind = 'image', title = `Add ${kind}`, 
             className={`${btn} w-full justify-center bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-60`}
           >
             {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-            {uploading ? 'Uploading…' : 'Upload from your computer'}
+            {uploading ? `Uploading… ${Math.round(progress * 100)}%` : 'Upload from your computer'}
           </button>
+          {error && <p className="text-sm text-danger" role="alert">{error}</p>}
           <div>
             <div className="text-xs font-medium text-muted mb-1.5">Or choose from the library</div>
             <AssetLibrary kind={kind} selected={current} onPick={(url) => onPick(url)} />
           </div>
-          <div className="text-center text-xs text-subtle">or paste {an} address</div>
+          <div className="text-center text-xs text-subtle">or paste {KINDS[kind].an} address</div>
           <label className="block">
             <span className="sr-only">{field}</span>
             <input
@@ -95,15 +88,19 @@ export default function AddMediaDialog({ kind = 'image', title = `Add ${kind}`, 
               autoFocus
             />
           </label>
-          {error && <p className="text-sm text-danger" role="alert">{error}</p>}
           <div className="flex gap-2 justify-end">
+            {onRemove && (
+              <button type="button" onClick={onRemove} disabled={uploading} className={`${btn} -ml-3 mr-auto text-danger hover:bg-surface-raised disabled:opacity-50`}>
+                <Trash2 className="w-4 h-4" aria-hidden="true" /> Remove
+              </button>
+            )}
             <button type="button" onClick={onClose} className={`${btn} text-muted hover:bg-surface-raised`}>Cancel</button>
             <button type="button" onClick={save} disabled={!address.trim() || uploading} className={`${btn} bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-50`}>
               Save
             </button>
           </div>
         </div>
-        <input ref={fileInputRef} type="file" accept={accept} onChange={upload} className="hidden" aria-hidden="true" tabIndex={-1} />
+        <input ref={fileInputRef} type="file" accept={accepted(kind)} onChange={upload} className="hidden" aria-hidden="true" tabIndex={-1} />
       </div>
     </div>,
     document.body,

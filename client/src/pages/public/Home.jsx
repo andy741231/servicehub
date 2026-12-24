@@ -4,7 +4,7 @@ import api from '../../utils/api';
 import { Globe } from 'lucide-react';
 import { resolveSiteTokens, siteThemeStyle, useSiteFonts } from '../../site/siteTheme';
 import { SiteHeader, SiteFooter } from '../../site/SiteChrome';
-import SiteSections from '../../site/SiteSections';
+import SiteSections, { shapeAbove, shownSections } from '../../site/SiteSections';
 import SystemPage from '../../site/SystemPage';
 
 /**
@@ -100,7 +100,7 @@ export default function PublicHome({ previewData = null, previewMode = false }) 
     <div className="public-site min-h-screen bg-surface text-text-base" style={siteThemeStyle(siteTokens)}>
       <SiteHeader pageData={pageData} />
       <main id="main-content" role="main"><SiteSections pageData={pageData} /></main>
-      <SiteFooter pageData={pageData} />
+      <SiteFooter pageData={pageData} under={shapeAbove(shownSections(pageData.sections).at(-1))} />
     </div>
   );
 }

@@ -14,23 +14,24 @@ const overlap = (a, b) => a.colStart < b.colEnd && b.colStart < a.colEnd && a.ro
 describe('ready-made sections', () => {
   it('starts with the heroes, and puts every section in a group', () => {
     expect(SECTION_GROUPS.map((g) => g.name)).toEqual(['Hero', 'Story', 'Cards', 'Photos and video', 'Visit us']);
-    expect(inGroup('hero')).toEqual(['Photo behind', 'Photo beside', 'Words only', 'Video behind', 'Moving layers', 'Slideshow']);
+    expect(inGroup('hero')).toEqual(['Photo behind', 'Photo beside', 'Words only', 'Video behind', 'Parallax', 'Slideshow']);
     for (const g of SECTION_GROUPS) expect(inGroup(g.id).length, g.name).toBeGreaterThan(2);
     for (const t of SECTION_TEMPLATES) expect(SECTION_GROUPS.some((g) => g.id === t.group), t.name).toBe(true);
     expect(new Set(SECTION_TEMPLATES.map((t) => t.id)).size).toBe(SECTION_TEMPLATES.length);
     expect(new Set(SECTION_TEMPLATES.map((t) => t.name)).size).toBe(SECTION_TEMPLATES.length);
   });
 
-  it('is made of blocks people can add themselves (and moving layers)', () => {
+  it('is made of blocks people can add themselves (and a parallax)', () => {
     const allowed = [...offeredBlocks().map((b) => b.id), 'parallax-hero'];
     for (const t of SECTION_TEMPLATES) for (const b of t.blocks) expect(allowed, `${t.name}: ${b.type}`).toContain(b.type);
   });
 
   it('replaces the blocks that are no longer offered', () => {
     // Every retired block can be found by its old name: as a section, or as the
-    // block that took it in. A newsletter can't sign people up yet, so nothing.
-    const found = (name) => findSections(name).length > 0 || offeredBlocks().some((b) => `${b.name} ${b.keywords}`.toLowerCase().includes(name.toLowerCase()));
-    for (const b of BLOCK_TYPES.filter((t) => t.retired && t.id !== 'newsletter')) expect(found(b.name), b.name).toBe(true);
+    // block that took it in (a navigation bar was for the footer). A newsletter
+    // can't sign people up yet, so nothing.
+    const found = ({ id, name }) => findSections(name).length > 0 || offeredBlocks({ footer: id === 'nav' }).some((b) => `${b.name} ${b.keywords}`.toLowerCase().includes(name.toLowerCase()));
+    for (const b of BLOCK_TYPES.filter((t) => t.retired && t.id !== 'newsletter')) expect(found(b), b.name).toBe(true);
     for (const name of ['hero', 'introduction', 'split banner', 'trust bar', 'parallax', 'testimonials']) expect(findSections(name).length, name).toBeGreaterThan(0);
   });
 
@@ -72,7 +73,7 @@ describe('ready-made sections', () => {
     expect(missingMedia(sectionFromTemplate(byId('photo-behind')))).toBe('image');
     expect(missingMedia(sectionFromTemplate(byId('video-behind')))).toBe('video');
     expect(missingMedia(sectionFromTemplate(byId('words-only')))).toBeNull();
-    expect(sectionFromTemplate(byId('moving-layers')).blocks[0].content.wantsMedia).toBe('image');
+    expect(sectionFromTemplate(byId('parallax')).blocks[0].content.wantsMedia).toBe('image');
   });
 
   it('gives cards every field a card has, so none is undefined in the settings', () => {

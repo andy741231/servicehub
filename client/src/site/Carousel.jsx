@@ -4,7 +4,7 @@
  * with optional vh height, slide transitions, bounded focal-point image pan,
  * mobile crops, per-slide CTAs, and configurable scrims.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Text, Image, Link, ListAdd } from './fields';
 import { buildScrimGradient, layerPanStyle } from './parallaxMath';
@@ -19,7 +19,7 @@ function slidePan(slide, mobile = false) {
   const scale = mobile ? numOr(slide.mobileScale, 100) : numOr(slide.scale, 100);
   const posX = mobile ? numOr(slide.mobilePositionX, 50) : numOr(slide.positionX, 50);
   const posY = mobile ? numOr(slide.mobilePositionY, 50) : numOr(slide.positionY, 50);
-  const pan = layerPanStyle({ scale, posX, posY, invertY: false });
+  const pan = layerPanStyle({ scale, posX, posY });
   return {
     objectFit: pan.objectFit,
     objectPosition: pan.objectPosition,
@@ -70,6 +70,12 @@ export default function Carousel({ c, cc, sStyle, edit }) {
   const [index, setIndex] = useState(start);
   const [paused, setPaused] = useState(false);
   const current = n ? clampIndex(Math.min(index, n - 1), n) : 0;
+  // In the editor, a slide that was just added is the one to see.
+  const slideCount = useRef(n);
+  useEffect(() => {
+    if (edit && n === slideCount.current + 1) setIndex(n - 1);
+    slideCount.current = n;
+  }, [edit, n]);
   const go = (d) => setIndex((v) => {
     if (!n) return 0;
     if (loop) return (clampIndex(v, n) + d + n) % n;
@@ -106,13 +112,13 @@ export default function Carousel({ c, cc, sStyle, edit }) {
         <SlideImage slide={s} k={k} />
         {scrim !== 'none' && <div className="absolute inset-0 pointer-events-none z-[1]" style={{ background: scrim }} aria-hidden="true" />}
         {(s.eyebrow || s.title || s.text || s.buttonText || edit) && (
-          <div className={`rcmi-slide-copy rcmi-slide-copy--${align} ${scrim === 'none' ? 'bg-gradient-to-t from-black/70 to-transparent' : ''}`} style={{ color: 'hsl(var(--text-inverse))' }}>
-            <Text optional className="rcmi-slide-eyebrow" path={`slides.${k}.eyebrow`} value={s.eyebrow} placeholder="Eyebrow" />
-            <Text optional as="h3" className="text-2xl sm:text-3xl font-bold mb-1" style={{ color: 'inherit' }} path={`slides.${k}.title`} value={s.title} placeholder="Slide title" />
-            <Text optional as="p" className="max-w-2xl opacity-90" style={{ color: 'inherit' }} path={`slides.${k}.text`} value={s.text} placeholder="Slide text (optional)" multiline />
+          <div className={`rcmi-slide-copy rcmi-slide-copy--${align} ${scrim === 'none' ? 'bg-gradient-to-t from-black/70 to-transparent' : ''}`} style={{ color: sStyle?.color || 'hsl(var(--text-inverse))' }} data-optional={edit ? '' : undefined}>
+            <Text optional className="rcmi-slide-eyebrow" path={`slides.${k}.eyebrow`} value={s.eyebrow} placeholder="Line above the title" away={k !== current} />
+            <Text optional as="h3" className="site-heading text-2xl sm:text-3xl font-bold mb-1" style={{ color: 'inherit' }} path={`slides.${k}.title`} value={s.title} placeholder="Slide title" away={k !== current} />
+            <Text optional as="p" className="site-text max-w-2xl opacity-90" style={{ color: 'inherit' }} path={`slides.${k}.text`} value={s.text} placeholder="Slide text" multiline away={k !== current} />
             {(s.buttonText || edit) && (
-              <div className="mt-4">
-                <Link optional textPath={`slides.${k}.buttonText`} hrefPath={`slides.${k}.buttonLink`} text={s.buttonText} href={isSafeUrl(s.buttonLink)} className={buttonClass(s.buttonVariant || 'gold')} placeholder="Button" />
+              <div className="mt-4" data-optional={edit ? '' : undefined}>
+                <Link optional textPath={`slides.${k}.buttonText`} hrefPath={`slides.${k}.buttonLink`} text={s.buttonText} href={isSafeUrl(s.buttonLink)} className={buttonClass(s.buttonVariant || 'gold')} placeholder="Button" away={k !== current} />
               </div>
             )}
           </div>
@@ -172,11 +178,20 @@ export default function Carousel({ c, cc, sStyle, edit }) {
           </>
         )}
       </div>
-      {n > 1 && (c.showDots !== false || edit) && (
+      {/* Without dots and arrows the editor still has to get to every slide: over the photo, where it takes no room. */}
+      {edit?.selected && n > 1 && c.showDots === false && c.showArrows === false && (
+        <div className="site-editor-chrome pointer-events-none absolute inset-x-0 bottom-1 z-20 flex justify-center">
+          <span className="pointer-events-auto inline-flex items-center rounded-full bg-white text-xs font-semibold text-text-base shadow">
+            <button type="button" className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-surface-raised" onClick={() => go(-1)} aria-label="Previous slide"><ChevronLeft className="w-4 h-4" /></button>
+            Slide {current + 1} / {n}
+            <button type="button" className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-surface-raised" onClick={() => go(1)} aria-label="Next slide"><ChevronRight className="w-4 h-4" /></button>
+          </span>
+        </div>
+      )}
+      {n > 1 && c.showDots !== false && (
         <div className="flex items-center justify-center gap-1 py-3">
           <button type="button" className={smallArrow} onClick={() => go(-1)} aria-label="Previous slide"><ChevronLeft className="w-5 h-5" /></button>
-          {edit && <span className="site-editor-chrome text-xs text-muted px-2">Slide {current + 1} / {n}</span>}
-          {c.showDots !== false && slides.map((_, k) => (
+          {slides.map((_, k) => (
             <button
               key={k}
               type="button"

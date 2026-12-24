@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { clampImagePanPercent, clampParallaxOffset, parallaxScrollOffset, layerPanStyle, buildScrimGradient } from './parallaxMath';
+import { clampImagePanPercent, clampParallaxOffset, parallaxScrollOffset, layerPanStyle, buildScrimGradient, parallaxLayer } from './parallaxMath';
 
 const close = (a, b) => expect(Math.abs(a - b)).toBeLessThan(1e-9);
 
@@ -131,19 +131,20 @@ describe('parallaxScrollOffset', () => {
 });
 
 describe('layerPanStyle and buildScrimGradient', () => {
-  it('computes hero inverted focal pan', () => {
-    const s = layerPanStyle({ scale: 110, posX: 55, posY: 23, invertY: true });
-    expect(s.objectPosition).toBe('55% 77%');
-    close(s.posOffsetX, 50 * 10 / 110);
-    close(s.posOffsetY, 50 * 10 / 110);
-    expect(s.width).toBe('110%');
-    expect(s.height).toBe('110%');
-  });
-  it('computes slideshow object-position focal pan', () => {
-    const s = layerPanStyle({ scale: 120, posX: 25, posY: 75, invertY: false });
+  it('keeps the focus point in view: both the crop and the pan go towards it', () => {
+    const s = layerPanStyle({ scale: 120, posX: 25, posY: 75 });
     expect(s.objectPosition).toBe('25% 75%');
-    close(s.posOffsetX, 50 * 20 / 120);
-    close(s.posOffsetY, -(50 * 20 / 120));
+    close(s.posOffsetX, 50 * 20 / 120); // moved right: more of its left side
+    close(s.posOffsetY, -(50 * 20 / 120)); // moved up: more of its lower side
+    expect(s.width).toBe('120%');
+    expect(s.height).toBe('120%');
+  });
+  it('gives phones the photo of wide screens until they have their own', () => {
+    const c = { bgImageUrl: '/a.jpg', bgScale: 140, bgPositionX: 20, bgPositionY: 80, midImageUrl: '/b.png' };
+    expect(parallaxLayer(c, 'bg', true)).toEqual({ url: '/a.jpg', scale: 140, posX: 20, posY: 80 });
+    expect(parallaxLayer({ ...c, bgMobileImageUrl: '/p.jpg', bgMobileScale: 115, bgMobilePositionX: 0 }, 'bg', true)).toEqual({ url: '/p.jpg', scale: 115, posX: 0, posY: 80 });
+    expect(parallaxLayer({ ...c, bgMobileScale: 115 }, 'bg')).toEqual({ url: '/a.jpg', scale: 140, posX: 20, posY: 80 });
+    expect(parallaxLayer({ ...c, bgMobileScale: 115 }, 'mid', true)).toEqual({ url: '/b.png', scale: 100, posX: 50, posY: 50 });
   });
   it('uses contain object fit for deliberately windowed sub-100 scales', () => {
     expect(layerPanStyle({ scale: 80, posX: 50, posY: 50 }).objectFit).toBe('contain');

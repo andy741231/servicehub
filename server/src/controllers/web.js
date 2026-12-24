@@ -1,39 +1,12 @@
 import prisma from '../db/client.js';
 import { buildNav, sanitizeNavSettings } from 'shared/webNav.js';
-import { DEFAULT_SECTION, buildSnapshot, keepLiveContent, parseJsonField, stringifyJsonField, parseBlock, parseSection } from './webPageContent.js';
+import { DEFAULT_SECTION, buildSnapshot, hasUnpublishedChanges, headerFooterIsLive, parseBlock, parseJsonField, parseSection, parseSnapshot } from './webPageContent.js';
+import { PageChanged, WITH_CONTENT, addVersion, answerChanged, changePage, lastVersion, pageAnswer, refuseIfChanged, revisions, writePage } from './webPageSaving.js';
 import { startSection } from './webPageStart.js';
 import { findForward } from './webForwards.js';
 
 // Autosaves create a version-history snapshot at most this often.
 const AUTOSAVE_VERSION_INTERVAL_MS = 10 * 60 * 1000;
-
-// Content-only view of a snapshot for comparing draft and published: every
-// save recreates the section / block rows, so ids, foreign keys, order and
-// timestamps always differ and say nothing about the content.
-const ROW_KEYS = new Set(['id', 'pageId', 'sectionId', 'createdAt', 'updatedAt', 'order']);
-const stripRowKeys = (value) => {
-  if (Array.isArray(value)) return value.map(stripRowKeys);
-  if (value && typeof value === 'object' && !(value instanceof Date)) {
-    return Object.fromEntries(Object.entries(value).filter(([k]) => !ROW_KEYS.has(k)).map(([k, v]) => [k, stripRowKeys(v)]));
-  }
-  return value;
-};
-const comparableSnapshot = (snap) => JSON.stringify(stripRowKeys({
-  template: snap?.template ?? null,
-  header: snap?.header ?? null,
-  footer: snap?.footer ?? null,
-  sections: (snap?.sections || []).map((s) => ({ ...s, blocks: s.blocks || [] })),
-}));
-
-/**
- * Does the draft differ from what visitors see? (UX plan 5.3.) A page that
- * was never published has nothing live to differ from: false. `page` needs
- * its sections + blocks loaded.
- */
-export const hasUnpublishedChanges = (page) => {
-  if (!page?.publishedSnapshot) return false;
-  return comparableSnapshot(buildSnapshot(page)) !== comparableSnapshot(parseSnapshot(page.publishedSnapshot));
-};
 
 // ── Site search (Search block, Squarespace comparison P2-13) ──────────────
 // GET /api/web/search?q= — public and read-only. Searches what visitors can
@@ -76,18 +49,6 @@ export const searchSite = async (req, res) => {
     console.error('Error searching site:', error);
     res.status(500).json({ error: 'Search failed' });
   }
-};
-
-// Parse a stored publishedSnapshot back into usable shape
-const parseSnapshot = (raw) => {
-  if (!raw) return null;
-  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  return {
-    template: parsed.template,
-    header: parsed.header,
-    footer: parsed.footer,
-    sections: (parsed.sections || []).map(parseSection),
-  };
 };
 
 export const getPageBySlug = async (req, res) => {
@@ -135,10 +96,7 @@ export const getPageBySlug = async (req, res) => {
       // Reload
       page = await prisma.webPage.findUnique({
         where: { slug },
-        include: {
-          sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } } },
-          blocks: { orderBy: { order: 'asc' } },
-        },
+        include: WITH_CONTENT,
       });
     }
 
@@ -201,134 +159,26 @@ export const getPageBySlug = async (req, res) => {
   }
 };
 
+// PUT /api/web/:slug — save the draft. `revision` (and `headerFooterRevision`)
+// say which version the person started from; without them nothing is compared.
 export const updatePage = async (req, res) => {
+  const { template, header, footer, sections, autosave = false, revision, headerFooterRevision } = req.body;
   try {
-    const { slug } = req.params;
-    const { template, header, footer, sections, autosave = false } = req.body;
-
-    const existingPage = await prisma.webPage.findUnique({
-      where: { slug },
-      include: {
-        sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } }, },
-        blocks: { orderBy: { order: 'asc' } },
-      },
+    const saved = await changePage(req.params.slug, async (tx, page) => {
+      await refuseIfChanged(tx, page, req.user, { revision, headerFooterRevision }, { header, footer, sections });
+      if (!autosave || await versionIsDue(tx, page, req.user)) await addVersion(tx, page, req.user);
+      return writePage(tx, page, { template, header, footer, sections });
     });
-    if (!existingPage) {
-      return res.status(404).json({ error: 'Page not found' });
-    }
-
-    const updatedPage = await prisma.$transaction(async (tx) => {
-      // Snapshot the current page before saving so a prior state is always
-      // recoverable. The editor autosaves every few seconds, so autosaves only
-      // snapshot when the latest version is older than AUTOSAVE_VERSION_INTERVAL_MS
-      // (explicit saves always snapshot).
-      const lastVersion = autosave
-        ? await tx.webPageVersion.findFirst({ where: { pageId: existingPage.id }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } })
-        : null;
-      const shouldSnapshot = !autosave || !lastVersion
-        || Date.now() - new Date(lastVersion.createdAt).getTime() >= AUTOSAVE_VERSION_INTERVAL_MS;
-      const versionCount = shouldSnapshot ? await tx.webPageVersion.count({ where: { pageId: existingPage.id } }) : 0;
-      const savedBy = shouldSnapshot && req.user?.id
-        ? await tx.user.findUnique({ where: { id: req.user.id }, select: { name: true } })
-        : null;
-      if (shouldSnapshot) await tx.webPageVersion.create({
-        data: {
-          pageId: existingPage.id,
-          title: existingPage.title,
-          snapshot: JSON.stringify({
-            template: existingPage.template,
-            header: parseJsonField(existingPage.header),
-            footer: parseJsonField(existingPage.footer),
-            sections: existingPage.sections.map(parseSection),
-          }),
-          savedById: req.user?.id || '',
-          savedByName: savedBy?.name || 'Unknown',
-          versionNumber: versionCount + 1,
-        },
-      });
-
-      // 1. Update page-level fields
-      const page = await tx.webPage.update({
-        where: { slug },
-        data: {
-          template,
-          header: stringifyJsonField(header),
-          footer: stringifyJsonField(footer),
-          ...keepLiveContent(existingPage),
-        },
-      });
-
-      if (Array.isArray(sections)) {
-        // 2. Delete all existing sections and their blocks
-        const existingSections = await tx.webSection.findMany({ where: { pageId: page.id }, select: { id: true } });
-        if (existingSections.length > 0) {
-          await tx.webBlock.deleteMany({ where: { sectionId: { in: existingSections.map(s => s.id) } } });
-          await tx.webSection.deleteMany({ where: { pageId: page.id } });
-        }
-        // Also clean up any orphaned page-level blocks
-        await tx.webBlock.deleteMany({ where: { pageId: page.id, sectionId: null } });
-
-        // 3. Recreate sections + blocks
-        for (let sIdx = 0; sIdx < sections.length; sIdx++) {
-          const sec = sections[sIdx];
-          const newSection = await tx.webSection.create({
-            data: {
-              pageId: page.id,
-              order: sIdx,
-              columns:         sec.columns        ?? 1,
-              gap:             sec.gap            ?? 24,
-              fluidConfig:     sec.fluidConfig ? JSON.stringify(sec.fluidConfig) : null,
-              paddingTop:      sec.paddingTop     ?? 48,
-              paddingBottom:   sec.paddingBottom  ?? 48,
-              paddingLeft:     sec.paddingLeft    ?? 0,
-              paddingRight:    sec.paddingRight   ?? 0,
-              marginTop:       sec.marginTop      ?? 0,
-              marginBottom:    sec.marginBottom   ?? 0,
-              backgroundColor: sec.backgroundColor ?? null,
-            },
-          });
-
-          const blocks = Array.isArray(sec.blocks) ? sec.blocks : [];
-          if (blocks.length > 0) {
-            await tx.webBlock.createMany({
-              data: blocks.map((block, bIdx) => ({
-                pageId:    page.id,
-                sectionId: newSection.id,
-                type:      block.type,
-                order:     bIdx,
-                // Layout and style ride along in the content JSON (no columns for them).
-                content:   JSON.stringify({ ...block.content, _fluid: block.fluid, _fluidMobile: block.fluidMobile, _style: block.style }),
-              })),
-            });
-          }
-        }
-      }
-
-      return tx.webPage.findUnique({
-        where: { slug },
-        include: {
-          sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } } },
-          blocks:   { orderBy: { order: 'asc' } },
-        },
-      });
-    });
-
-    res.json({
-      ...updatedPage,
-      header:   parseJsonField(updatedPage.header),
-      footer:   parseJsonField(updatedPage.footer),
-      sections: updatedPage.sections.map(parseSection),
-      blocks:   updatedPage.blocks.map(parseBlock),
-      hasPublishedSnapshot: !!updatedPage.publishedSnapshot,
-      hasUnpublishedChanges: hasUnpublishedChanges(updatedPage),
-    });
+    if (!saved) return res.status(404).json({ error: 'Page not found' });
+    res.json(pageAnswer(saved));
   } catch (error) {
+    if (error instanceof PageChanged) return answerChanged(res, error);
     console.error('Error updating web page:', error);
     // A value longer than its column (Prisma P2000). Retrying can't help, so
     // say so, and point at the largest block (almost certainly the culprit)
     // so the editor can take the person to it.
     if (error?.code === 'P2000') {
-      const blocks = (req.body?.sections || []).flatMap((s) => s.blocks || []);
+      const blocks = (sections || []).flatMap((s) => s.blocks || []);
       const size = (b) => JSON.stringify(b.content ?? '').length;
       const largest = blocks.reduce((max, b) => (!max || size(b) > size(max) ? b : max), null);
       return res.status(422).json({
@@ -339,36 +189,39 @@ export const updatePage = async (req, res) => {
         blockType: largest?.type || null,
       });
     }
+    // Something the tables can't hold, like a word where a number goes: the
+    // same save will never work.
+    if (error?.name === 'PrismaClientValidationError') {
+      return res.status(422).json({ error: 'Part of this page can’t be saved.', code: 'INVALID' });
+    }
     res.status(500).json({ error: 'Failed to update web page' });
   }
 };
 
-// POST /api/web/:slug/publish — copy current draft into publishedSnapshot
+/**
+ * Explicit saves always put the page as it was in the history. The editor
+ * saves by itself every few seconds, so those do it once in a while, and when
+ * somebody else takes over.
+ */
+async function versionIsDue(tx, page, user) {
+  const last = await lastVersion(tx, page);
+  return !last || last.savedById !== (user?.id || '')
+    || Date.now() - new Date(last.createdAt).getTime() >= AUTOSAVE_VERSION_INTERVAL_MS;
+}
+
+// POST /api/web/:slug/publish — copy current draft into publishedSnapshot.
+// With `revision`: only the draft this person has seen.
 export const publishPage = async (req, res) => {
   try {
     const { slug } = req.params;
-
-    const page = await prisma.webPage.findUnique({
-      where: { slug },
-      include: {
-        sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } } },
-        blocks: { orderBy: { order: 'asc' } },
-      },
+    const published = await changePage(slug, async (tx, page) => {
+      await refuseIfChanged(tx, page, req.user, { revision: req.body?.revision });
+      const snapshot = buildSnapshot(page);
+      const updated = await tx.webPage.update({ where: { slug }, data: { isPublished: true, publishedSnapshot: JSON.stringify(snapshot) } });
+      return { updated, snapshot };
     });
-    if (!page) {
-      return res.status(404).json({ error: 'Page not found' });
-    }
-
-    const snapshot = buildSnapshot(page);
-
-    const updated = await prisma.webPage.update({
-      where: { slug },
-      data: {
-        isPublished: true,
-        publishedSnapshot: JSON.stringify(snapshot),
-      },
-    });
-
+    if (!published) return res.status(404).json({ error: 'Page not found' });
+    const { updated, snapshot } = published;
     res.json({
       ...updated,
       header: parseJsonField(updated.header),
@@ -378,6 +231,7 @@ export const publishPage = async (req, res) => {
       hasUnpublishedChanges: false,
     });
   } catch (error) {
+    if (error instanceof PageChanged) return answerChanged(res, error);
     console.error('Error publishing web page:', error);
     res.status(500).json({ error: 'Failed to publish page' });
   }
@@ -405,33 +259,28 @@ export const unpublishPage = async (req, res) => {
   }
 };
 
-// Are the page's draft header/footer the ones visitors see? Without a published
-// snapshot the public site renders the draft, so it is live by definition.
-const headerFooterIsLive = (page) => {
-  if (!page.publishedSnapshot) return true;
-  const snap = typeof page.publishedSnapshot === 'string' ? JSON.parse(page.publishedSnapshot) : page.publishedSnapshot;
-  return JSON.stringify(parseJsonField(page.header) ?? null) === JSON.stringify(snap.header ?? null)
-    && JSON.stringify(parseJsonField(page.footer) ?? null) === JSON.stringify(snap.footer ?? null);
-};
-
 // POST /api/web/:slug/publish-header-footer — make the draft header/footer live
-// without publishing the page's content. The site header/footer live on the
-// home page, so this lets them go live on their own (Header & Footer screen).
+// without publishing the page's content. The site's header and footer are kept
+// with the home page, so this lets them go live on their own.
 export const publishHeaderFooter = async (req, res) => {
   try {
     const { slug } = req.params;
-    const page = await prisma.webPage.findUnique({ where: { slug } });
-    if (!page) return res.status(404).json({ error: 'Page not found' });
-    // No snapshot yet: visitors already see the draft. Creating a snapshot here
-    // would have no sections and blank the page, so there is nothing to do.
-    if (page.publishedSnapshot) {
-      const snap = typeof page.publishedSnapshot === 'string' ? JSON.parse(page.publishedSnapshot) : page.publishedSnapshot;
-      snap.header = parseJsonField(page.header);
-      snap.footer = parseJsonField(page.footer);
-      await prisma.webPage.update({ where: { slug }, data: { publishedSnapshot: JSON.stringify(snap) } });
-    }
+    const done = await changePage(slug, async (tx, page) => {
+      await refuseIfChanged(tx, page, req.user, { headerFooterRevision: req.body?.headerFooterRevision });
+      // No snapshot yet: visitors already see the draft. Creating a snapshot here
+      // would have no sections and blank the page, so there is nothing to do.
+      if (page.publishedSnapshot) {
+        const snap = JSON.parse(page.publishedSnapshot);
+        snap.header = parseJsonField(page.header);
+        snap.footer = parseJsonField(page.footer);
+        await tx.webPage.update({ where: { slug }, data: { publishedSnapshot: JSON.stringify(snap) } });
+      }
+      return true;
+    });
+    if (!done) return res.status(404).json({ error: 'Page not found' });
     res.json({ headerFooterLive: true });
   } catch (error) {
+    if (error instanceof PageChanged) return answerChanged(res, error);
     console.error('Error publishing header/footer:', error);
     res.status(500).json({ error: 'Failed to publish header and footer' });
   }
@@ -491,10 +340,7 @@ export const getAdminPage = async (req, res) => {
           template: 'modern',
           isPublished: false,
         },
-        include: {
-          sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } } },
-          blocks: { orderBy: { order: 'asc' } },
-        },
+        include: WITH_CONTENT,
       });
 
       const section = await prisma.webSection.create({
@@ -517,10 +363,7 @@ export const getAdminPage = async (req, res) => {
       );
       page = await prisma.webPage.findUnique({
         where: { slug },
-        include: {
-          sections: { orderBy: { order: 'asc' }, include: { blocks: { orderBy: { order: 'asc' } } } },
-          blocks: { orderBy: { order: 'asc' } },
-        },
+        include: WITH_CONTENT,
       });
     }
 
@@ -552,11 +395,12 @@ export const getAdminPage = async (req, res) => {
       footer: ownFooter,
       siteHeader,
       siteFooter,
-      headerFooterLive: headerFooterIsLive(page),
+      headerFooterLive: slug === 'home' ? headerFooterIsLive(page) : undefined,
       sections: page.sections.map(parseSection),
       blocks: page.blocks.map(parseBlock),
       hasPublishedSnapshot,
       hasUnpublishedChanges: hasUnpublishedChanges(page),
+      ...revisions(page),
       siteStyle,
       nav,
       navSettings,

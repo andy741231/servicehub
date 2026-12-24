@@ -71,7 +71,7 @@ test('desktop: outline, settings, page and their actions side by side', async ({
   await expect(outline.getByRole('heading', { name: 'Outline' })).toBeVisible();
   await expect(outline.getByRole('button', { name: '+ Section' })).toBeVisible();
   await expect(inspector.getByRole('heading', { name: 'Page', exact: true })).toBeVisible();
-  await expect(page.getByTestId('page-subtitle')).toHaveText('Draft saved');
+  await expect(page.getByTestId('page-subtitle')).toHaveText('Saved as draft');
 
   await outline.getByText('Illustrated green harbor path under a muted sienna sun').click();
   await expect(inspector.getByRole('heading', { name: 'Image', exact: true })).toBeVisible();
@@ -144,7 +144,7 @@ test('desktop: outline, settings, page and their actions side by side', async ({
   await expect(outline).toHaveCount(0);
   await expect(inspector).toHaveCount(0);
   await expect(canvas(page).locator('.public-site.site-preview')).toContainText('Good things grow together.');
-  await page.getByRole('button', { name: 'Back to editor' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(canvas(page).locator('.site-editor')).toBeVisible();
 
   await expectNoHorizontalOverflow(page);
@@ -164,12 +164,12 @@ test('375px phone flow edits text and image, previews, and simulates publish wit
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'phone-initial.png'), fullPage: true });
 
   await expect(page.locator('[data-editor-mode]')).toHaveCSS('height', '104px');
-  // Actions keep visible words on the phone — no icon-only controls.
+  // Publish keeps its word on the phone; Edit and Preview are a pencil and an eye there.
   const previewButton = page.getByRole('button', { name: 'Preview', exact: true });
   const publishButton = page.getByRole('button', { name: 'Publish', exact: true });
-  await expect(previewButton).toContainText('Preview');
+  await expect(previewButton).toBeVisible();
   await expect(publishButton).toContainText('Publish');
-  await expectButtonsFit(page, ['Outline', 'Settings', 'Preview', 'Publish', 'More actions']);
+  await expectButtonsFit(page, ['Outline', 'Edit', 'Preview', 'Publish', 'More actions']);
   await expect(page.getByRole('radio', { name: /Mobile — editable/ })).toBeChecked();
   await expectNoHorizontalOverflow(page);
 
@@ -193,12 +193,12 @@ test('375px phone flow edits text and image, previews, and simulates publish wit
   await outline.getByText('Illustrated green harbor path under a muted sienna sun').tap();
   await expect(outline).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  await page.getByRole('button', { name: /^Page settings/ }).tap();
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   await expect(inspector).toBeVisible();
   const inspectorBox = await inspector.boundingBox();
   expect(Math.round(inspectorBox.width)).toBe(375);
-  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  await inspector.getByRole('button', { name: 'Close inspector' }).tap();
   await expect(inspector).toHaveCount(0);
 
   // Quick edit: select the hero block in the outline, then the block's own
@@ -220,8 +220,8 @@ test('375px phone flow edits text and image, previews, and simulates publish wit
   await expect(heroTitle).toContainText('Good things grow together, always.');
   // Focus and the formatting bar must survive the autosave cycle — wait on
   // the real save status rather than a fixed delay.
-  await expect(page.getByTestId('page-subtitle')).toContainText('Unsaved changes');
-  await expect(page.getByTestId('page-subtitle')).toHaveText('Draft saved');
+  await expect(page.getByTestId('page-subtitle')).toHaveText('Saving…');
+  await expect(page.getByTestId('page-subtitle')).toHaveText('Saved as draft');
   await expect(heroTitle).toBeFocused();
   await expect(page.locator('[data-inline-toolbar]')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -229,12 +229,11 @@ test('375px phone flow edits text and image, previews, and simulates publish wit
   await expect(page.locator('[data-inline-toolbar]')).toHaveCount(0);
   await expect(blockActions.getByRole('button', { name: 'Edit text' })).toBeVisible();
 
-  // Replace image goes through the same shared dialog as tapping the image.
+  // Replace image opens the same window as tapping the image.
   await page.getByRole('button', { name: 'Outline', exact: true }).tap();
   await outline.getByText('Illustrated green harbor path under a muted sienna sun').tap();
   await expect(outline).toHaveCount(0);
   await canvas(page).getByRole('toolbar', { name: 'Block actions' }).getByRole('button', { name: 'Replace image' }).tap();
-  await canvas(page).getByRole('button', { name: 'Choose…' }).tap();
   const imageDialog = page.getByRole('dialog', { name: 'Replace image' });
   await imageDialog.getByRole('button', { name: 'Use Golden field illustration' }).tap();
   await expect(imageDialog).toHaveCount(0);
@@ -246,7 +245,7 @@ test('375px phone flow edits text and image, previews, and simulates publish wit
   await expect(preview.locator('img[src*="golden-field.svg"]:visible')).toHaveCount(1);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'phone-preview.png'), fullPage: true });
 
-  await page.getByRole('button', { name: 'Back to editor' }).tap();
+  await page.getByRole('button', { name: 'Edit', exact: true }).tap();
   await page.getByRole('button', { name: 'Publish', exact: true }).tap();
   const confirm = page.getByRole('dialog').filter({ hasText: 'Publish in this demo?' });
   await expect(confirm).toContainText('No live site or database changes');

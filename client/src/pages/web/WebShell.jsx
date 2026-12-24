@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { useTopBar } from '../../components/TopBar';
+import { isEditorPath } from './editorRoute';
 
 // "View site" action rendered into the TopBar's right slot (sub-app section).
 function ViewSiteAction() {
@@ -24,7 +25,7 @@ export default function WebShell() {
 
   // Don't render the shell chrome for the editor route — clear actions
   // so the global TopBar shows only the shared user menu.
-  const isEditor = location.pathname.includes('/web/editor/');
+  const isEditor = isEditorPath(location.pathname);
 
   useEffect(() => {
     registerActions(isEditor ? null : <ViewSiteAction />);

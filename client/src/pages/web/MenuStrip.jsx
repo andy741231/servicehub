@@ -117,7 +117,7 @@ export default function MenuStrip({ pages, site, toast, confirmDialog }) {
     }
   };
 
-  // Leaving with unsaved changes asks first, as in Header & Footer.
+  // Leaving with unsaved changes asks first.
   const unsaved = !!draft;
   useEffect(() => {
     if (!unsaved) return undefined;

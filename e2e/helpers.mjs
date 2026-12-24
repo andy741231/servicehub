@@ -182,10 +182,13 @@ export const inspectorTitle = async (page) => {
 };
 
 /**
- * The section controls ("+ Add block", "Edit section", …) — on the section
+ * The section controls ("+ Add block", "Settings", …) — on the section
  * under the pointer, else on the selected section (in the canvas).
  */
 export const sectionTools = (page) => canvas(page).getByRole('toolbar', { name: 'Section tools' });
+
+/** The buttons of the selected block. "+ Add …" has what the block doesn't have yet. */
+export const blockBar = (page) => canvas(page).getByRole('toolbar', { name: 'Block actions' });
 
 /** Select a block by clicking near its bottom-right corner (clear of text and handles). */
 export async function selectBlock(page, label) {

@@ -11,15 +11,16 @@
  * after adding a block, so the page stays usable and takes the drop; adding a
  * whole section closes it.
  *
- * With an `anchor` (page editor, UX plan 5.1) it floats next to the control
- * that opened it, to the left where it covers the least of the page; it closes
- * on Esc or a click outside, and fades out of the way while a block is dragged
- * from it. Without one (Header & Footer editor) it stays docked on the left,
- * with the header and footer's own blocks and no sections.
+ * It floats next to the control that opened it (`anchor`), to the left where it
+ * covers the least of the page; it closes on Esc or a click outside, and fades
+ * out of the way while a block is dragged from it.
+ *
+ * For the footer of the site (`footer`) it has the blocks made for that as well,
+ * first and under their own heading; and no sections, as the footer is one.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { X, Search, Check } from 'lucide-react';
-import { BLOCK_CATEGORIES, CHROME_CATEGORY, offeredBlocks, searchRank } from './editorUtils';
+import { BLOCK_CATEGORIES, FOOTER_CATEGORY, offeredBlocks, searchRank } from './editorUtils';
 import { BlockGlyph } from './blockGlyphs';
 import { QUICK_SECTIONS, findSections } from './sectionTemplates';
 import { siteThemeStyle } from '../../../site/siteTheme';
@@ -99,41 +100,36 @@ function placeBeside(anchor, ceiling) {
 export default function BlockPicker({
   targetSectionIndex, sectionCount, targetLabel, lastAdded, onAdd,
   onAddSection, onAllSections, siteTokens, // ready-made sections (page editor)
-  onClose, onDismiss, chrome = false, anchor = null, outsideDocs = [], topInset = 60,
+  onClose, onDismiss, footer = false, anchor, outsideDocs = [], topInset = 60,
 }) {
   const [query, setQuery] = useState('');
   const [dragging, setDragging] = useState(false);
   const panelRef = useRef(null);
   const searchRef = useRef(null);
-  const floating = !!anchor;
-  const withSections = !chrome && !!onAddSection && !!siteTokens;
+  const withSections = !footer && !!onAddSection && !!siteTokens;
   const themeStyle = useMemo(() => (withSections ? siteThemeStyle(siteTokens) : null), [withSections, siteTokens]);
 
   // Placed from the start, never hidden first: a hidden list can't take the
   // keyboard, and with reduced motion it still counts as hidden once placed.
-  const pos = anchor ? placeBeside(anchor, topInset) : null;
+  const pos = placeBeside(anchor, topInset);
   const [, windowResized] = useReducer((n) => n + 1, 0);
   useEffect(() => {
-    if (!floating) return undefined;
     window.addEventListener('resize', windowResized);
     return () => window.removeEventListener('resize', windowResized);
-  }, [floating]);
+  }, []);
   useEffect(() => { searchRef.current?.focus(); }, []);
 
   // Outside click (editor or canvas document) closes the popover.
   useEffect(() => {
-    if (!floating) return undefined;
     const docs = [document, ...outsideDocs.filter(Boolean)];
     const onDown = (e) => { if (!panelRef.current?.contains(e.target)) onClose(); };
     // Next tick: the click that opened it must not close it.
     const t = setTimeout(() => docs.forEach((d) => d.addEventListener('mousedown', onDown, true)), 0);
     return () => { clearTimeout(t); docs.forEach((d) => d.removeEventListener('mousedown', onDown, true)); };
-  }, [floating, onClose, ...outsideDocs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onClose, ...outsideDocs]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // `chrome` (Header & Footer editor) adds the header and footer's own blocks
-  // under their own heading, first; the page's list never has them.
-  const categories = chrome ? [CHROME_CATEGORY, ...BLOCK_CATEGORIES] : BLOCK_CATEGORIES;
-  const blocks = useMemo(() => offeredBlocks({ chrome }), [chrome]);
+  const categories = footer ? [FOOTER_CATEGORY, ...BLOCK_CATEGORIES] : BLOCK_CATEGORIES;
+  const blocks = useMemo(() => offeredBlocks({ footer }), [footer]);
   const searching = query.trim().length > 0;
   const found = useMemo(() => {
     if (!searching) return null;
@@ -145,7 +141,7 @@ export default function BlockPicker({
   }, [searching, query, blocks, withSections]);
 
   const target = targetSectionIndex ?? sectionCount - 1;
-  const where = targetLabel || (chrome ? 'this bar' : `Section ${target + 1}`);
+  const where = targetLabel || `Section ${target + 1}`;
   // Esc and the × give the keyboard back to the button that opened the list
   // (onDismiss); a click outside just closes it, the keyboard goes with it.
   const dismiss = onDismiss ?? onClose;
@@ -188,11 +184,9 @@ export default function BlockPicker({
   return (
     <aside
       ref={panelRef}
-      className={floating
-        ? 'fixed z-[70] flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_12px_40px_rgba(16,20,30,0.22)] transition-opacity'
-        : 'w-[340px] shrink-0 border-r border-border bg-surface sticky top-[52px] self-start h-[calc(100vh-52px)] flex flex-col'}
-      style={floating ? { ...pos, ...(dragging ? { opacity: 0.25, pointerEvents: 'none' } : {}) } : undefined}
-      data-floating={floating ? '' : undefined}
+      className="fixed z-[70] flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_12px_40px_rgba(16,20,30,0.22)] transition-opacity"
+      style={{ ...pos, ...(dragging ? { opacity: 0.25, pointerEvents: 'none' } : {}) }}
+      data-floating=""
       aria-label="Add block"
       onKeyDown={(e) => {
         if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } else arrowKeys(e, picks(), { onLeave: () => searchRef.current?.focus() });
@@ -201,12 +195,10 @@ export default function BlockPicker({
       <div className="border-b border-border px-4 pb-3 pt-1.5">
         <div className="mb-0.5 flex h-10 items-center gap-2.5">
           <h2 className="shrink-0 text-base font-semibold text-text-base">Add a block</h2>
-          {!chrome && (
-            // The target section is also outlined (dashed indigo) on the page.
-            <p className="min-w-0 truncate rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ background: indigo(0.1), color: 'hsl(var(--editor-section-text))' }} title={`Blocks go into ${where}`}>
-              <span className="sr-only">Adding to </span>{where}
-            </p>
-          )}
+          {/* The target section is also outlined (dashed indigo) on the page. */}
+          <p className="min-w-0 truncate rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ background: indigo(0.1), color: 'hsl(var(--editor-section-text))' }} title={`Blocks go into ${where}`}>
+            <span className="sr-only">Adding to </span>{where}
+          </p>
           <button type="button" onClick={dismiss} className="-mr-2 ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Close add block panel" title="Close (Esc)"><X className="h-4 w-4" /></button>
         </div>
         <label className="relative block">

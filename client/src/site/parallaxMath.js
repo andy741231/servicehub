@@ -48,11 +48,10 @@ export function parallaxScrollOffset(distFromCenter, sectionHeight, viewportHeig
 }
 
 /**
- * Static oversized-image frame math. posX/posY are object-position percentages.
- * Hero mode uses the RCMI vertical convention (invertY: true); slideshow mode
- * uses plain object-position values (invertY: false).
+ * Static oversized-image frame math. posX/posY say what must stay in view, in %
+ * of the image: 0 / 0 is its top left corner (like object-position).
  */
-export function layerPanStyle({ scale = 100, posX = 50, posY = 50, invertY = true } = {}) {
+export function layerPanStyle({ scale = 100, posX = 50, posY = 50 } = {}) {
   scale = num(scale);
   posX = num(posX);
   posY = num(posY);
@@ -61,15 +60,39 @@ export function layerPanStyle({ scale = 100, posX = 50, posY = 50, invertY = tru
   if (!finite(posY)) posY = 50;
   const slack = Math.max(0, scale - 100) / 2;
   const range = Math.max(100, slack);
-  const xFactor = invertY ? posX - 50 : 50 - posX;
-  const yFactor = invertY ? 50 - posY : 50 - posY;
   return {
     objectFit: scale >= 100 ? 'cover' : 'contain',
-    objectPosition: `${posX}% ${invertY ? 100 - posY : posY}%`,
-    posOffsetX: clampImagePanPercent(xFactor * range / scale, scale),
-    posOffsetY: clampImagePanPercent(yFactor * range / scale, scale),
+    objectPosition: `${posX}% ${posY}%`,
+    posOffsetX: clampImagePanPercent((50 - posX) * range / scale, scale),
+    posOffsetY: clampImagePanPercent((50 - posY) * range / scale, scale),
     width: `${scale}%`,
     height: `${scale}%`,
+  };
+}
+
+const numOr = (v, or) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : or);
+
+/**
+ * One of the photos of a parallax: 'bg' (behind), 'mid' or 'fg' (in front).
+ * Phones can have a picture, a size and a focus point of their own for the back
+ * one; what they don't have is as on wide screens.
+ */
+export function parallaxLayer(c, photo, phone = false) {
+  const own = (what, or) => (phone && photo === 'bg' ? numOr(c[`bgMobile${what}`], or) : or);
+  return {
+    url: (phone && photo === 'bg' && c.bgMobileImageUrl) || c[`${photo}ImageUrl`],
+    scale: own('Scale', numOr(c[`${photo}Scale`], 100)),
+    posX: own('PositionX', numOr(c[`${photo}PositionX`], 50)),
+    posY: own('PositionY', numOr(c[`${photo}PositionY`], 50)),
+  };
+}
+
+/** How it lies in the block. `--parallax-y` moves it from there. */
+export function parallaxPhotoStyle(layer) {
+  const { objectFit, objectPosition, width, height, posOffsetX, posOffsetY } = layerPanStyle(layer);
+  return {
+    objectFit, objectPosition, width, height,
+    transform: `translate(calc(-50% + ${posOffsetX}%), calc(-50% + ${posOffsetY}%)) translateY(var(--parallax-y, 0px))`,
   };
 }
 

@@ -11,7 +11,7 @@ import { Star, Image as ImageIcon, Check, Settings, MessageCircle, RefreshCw, Wr
 import { SiteEditContext, useSiteEdit, Text, Image, Link, ListAdd } from './fields';
 import { isSafeUrl, rt, renderRichText, buttonClass, resolveUrl } from './siteRichText';
 import { textToneFor } from './textTone';
-import { BLOCK_SHADOWS, buttonOwnStyle } from './buttonStyle';
+import { BLOCK_SHADOWS, buttonOwnStyle, buttonSizeVars } from './buttonStyle';
 import FormEmbed from './FormEmbed';
 import Carousel from './Carousel';
 import FeatureCards from './FeatureCards';
@@ -88,16 +88,20 @@ export default function SiteBlock({ block }) {
   const edit = useSiteEdit();
   const cs = block.style || {};
   const c = block.content || {};
-  // Heading style (Design tab → Heading) for the block's section headings
-  // (h2): set as CSS variables, applied by .site-block.bh-* rules in index.css.
+  // Heading style, text size, alignment and color (Design tab): CSS variables
+  // on the block, applied to its headings and texts by the .site-block.bh-*
+  // and .bt-* rules in index.css.
   const HEADING_FONTS = { heading: 'var(--font-heading)', body: 'var(--font-body)', serif: 'var(--font-serif)' };
   const headingVars = {
     ...(cs.headingFontSize ? { '--bh-size': `${cs.headingFontSize}px` } : {}),
     ...(cs.headingFontWeight ? { '--bh-weight': cs.headingFontWeight } : {}),
     ...(HEADING_FONTS[cs.headingFont] ? { '--bh-font': HEADING_FONTS[cs.headingFont] } : {}),
+    ...(cs.textFontSize ? { '--bt-size': `${cs.textFontSize}px` } : {}),
+    ...(cs.textAlign ? { '--bt-justify': { left: 'flex-start', right: 'flex-end' }[cs.textAlign] || 'center' } : {}),
+    ...buttonSizeVars(c),
   };
   const sStyle = { ...blockOuterStyle(block), ...headingVars };
-  const headingCls = [cs.headingFontSize && 'bh-size', cs.headingFontWeight && 'bh-weight', HEADING_FONTS[cs.headingFont] && 'bh-font'].filter(Boolean).join(' ');
+  const headingCls = [cs.headingFontSize && 'bh-size', cs.headingFontWeight && 'bh-weight', HEADING_FONTS[cs.headingFont] && 'bh-font', cs.textFontSize && 'bt-size', cs.textAlign && 'bt-align', cs.color && 'bt-color'].filter(Boolean).join(' ');
   // site-block: each block is a size container, so its layout follows the
   // block's own width (a half-width block no longer shows 3 cards across).
   // Animation presets (Squarespace comparison P2-9): classes read by index.css.
@@ -136,7 +140,7 @@ export default function SiteBlock({ block }) {
             as="p" path="subtitle" value={c.subtitle} placeholder="Hero subtitle" multiline
             // The subtitle box follows the alignment (it stayed centred under a
             // left-aligned title).
-            className={`text-xl max-w-2xl ${{ left: 'mr-auto', right: 'ml-auto' }[cs.subtitleTextAlign || cs.textAlign] || 'mx-auto'}`}
+            className={`site-text text-xl max-w-2xl ${{ left: 'mr-auto', right: 'ml-auto' }[cs.subtitleTextAlign || cs.textAlign] || 'mx-auto'}`}
             style={{
               // Muted grey is unreadable on a photo — use light text there.
               color: sStyle?.color || (c.backgroundImage ? 'hsl(var(--text-inverse) / 0.9)' : 'hsl(var(--text-muted))'),
@@ -150,8 +154,8 @@ export default function SiteBlock({ block }) {
           {/* Optional call to action — nothing is rendered on the site until
               it has a label (existing heroes are unchanged). */}
           {(c.buttonText || edit) && (
-            <div className="mt-8">
-              <Link optional textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'gold')} after={<SpacedArrow />} placeholder="Button (optional)" />
+            <div className="mt-8" data-optional={edit ? '' : undefined}>
+              <Link optional textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'gold')} after={<SpacedArrow />} placeholder="Button" />
             </div>
           )}
         </div>
@@ -188,12 +192,12 @@ export default function SiteBlock({ block }) {
     case 'feature-cards': return <FeatureCards c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'parallax-hero': return <ParallaxHero c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'table': return <DataTable c={c} cc={cc} sStyle={sStyle} edit={edit} />;
-    case 'spacer': return <Spacer cc={cc} sStyle={sStyle} edit={edit} />;
+    case 'spacer': return <Spacer cc={cc} sStyle={sStyle} />;
     case 'accordion': return <Accordion c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'embed': return <Embed c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'audio': return <Audio c={c} cc={cc} sStyle={sStyle} edit={edit} />;
     case 'social': return <SocialLinks c={c} cc={cc} sStyle={sStyle} edit={edit} />;
-    // Chrome blocks (header & footer only — `chromeOnly` in BLOCK_TYPES)
+    // Chrome blocks (header & footer only)
     case 'nav':         return <NavBlock c={c} cc={cc} sStyle={sStyle} />;
     case 'logo':        return <LogoBlock c={c} cc={cc} sStyle={sStyle} />;
     case 'link-list':   return <LinkListBlock c={c} cc={cc} sStyle={sStyle} />;
@@ -224,7 +228,7 @@ export default function SiteBlock({ block }) {
         className={`site-block--button flex items-center h-full px-6 ${cc}`}
         style={{ ...sStyle, justifyContent: { left: 'flex-start', right: 'flex-end' }[c.align] || 'center' }}
       >
-        <Link textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'gold')} style={buttonOwnStyle(cs)} after={<SpacedArrow />} placeholder="Button" />
+        <Link textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'gold')} style={c.align === 'full' ? { ...buttonOwnStyle(cs), width: '100%', justifyContent: 'center' } : buttonOwnStyle(cs)} after={<SpacedArrow />} placeholder="Button" />
       </section>
     );
 
@@ -252,7 +256,7 @@ export default function SiteBlock({ block }) {
           {(c.items || []).map((item, index) => (
             <div key={index} className="public-trust-item">
               <Text as="strong" plain path={`items.${index}.number`} value={item.number} placeholder="01" />
-              <Text as="span" plain path={`items.${index}.label`} value={item.label} placeholder="Label" />
+              <Text as="span" plain className="site-text" path={`items.${index}.label`} value={item.label} placeholder="Label" />
             </div>
           ))}
         </div>
@@ -263,9 +267,9 @@ export default function SiteBlock({ block }) {
     case 'split-banner': return (
       <section className={`public-split-banner ${cc}`} style={sStyle}>
         <div>
-          <Text className="public-eyebrow" path="eyebrow" value={c.eyebrow} placeholder="Eyebrow" />
+          <Text className="public-eyebrow" path="eyebrow" value={c.eyebrow} placeholder="Line above the title" />
           <Text as="h2" path="title" value={c.title} placeholder="Title" multiline />
-          <Text as="p" path="body" value={c.body} placeholder="Body text" multiline />
+          <Text as="p" className="site-text" path="body" value={c.body} placeholder="Body text" multiline />
           <Link optional textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant)} after={<Arrow />} placeholder="Button" />
         </div>
         <div className="public-service-times">
@@ -284,7 +288,7 @@ export default function SiteBlock({ block }) {
       <section className={`py-20 px-6 ${cc}`} style={sStyle}>
         <div className="max-w-6xl mx-auto">
           <div className="public-section-heading">
-            <Text className="public-eyebrow" path="eyebrow" value={c.eyebrow} placeholder="Eyebrow" />
+            <Text className="public-eyebrow" path="eyebrow" value={c.eyebrow} placeholder="Line above the title" />
             <Text as="h2" path="title" value={c.title} placeholder="Title" multiline />
           </div>
           <div className="public-events">
@@ -293,7 +297,7 @@ export default function SiteBlock({ block }) {
                 <Text as="span" plain className="public-event-date" path={`items.${index}.date`} value={item.date} placeholder="DATE" />
                 <div>
                   <Text as="h3" path={`items.${index}.title`} value={item.title} placeholder="Event title" />
-                  <Text as="p" path={`items.${index}.description`} value={item.description} placeholder="Description" multiline />
+                  <Text as="p" className="site-text" path={`items.${index}.description`} value={item.description} placeholder="Description" multiline />
                 </div>
                 <Text as="span" plain className="public-event-time" path={`items.${index}.time`} value={item.time} placeholder="Time" />
               </div>
@@ -309,13 +313,13 @@ export default function SiteBlock({ block }) {
       // used to override it, so the Design setting did nothing).
       <section className={`public-quote ${cc}`} style={{ ...sStyle, backgroundColor: sStyle.backgroundColor || c.backgroundColor || '#eadfc9' }}>
         <div className="max-w-6xl mx-auto px-6">
-          <Text as="blockquote" path="quote" value={c.quote} prefix="“" suffix="”" placeholder="Quote" multiline />
+          <Text as="blockquote" className="site-text" path="quote" value={c.quote} prefix="“" suffix="”" placeholder="Quote" multiline />
           {/* With a custom text colour the citation follows it (it is muted grey otherwise). */}
           <Text as="cite" path="citation" value={c.citation} prefix="— " placeholder="Citation" style={cs.color ? { color: 'inherit', opacity: 0.75 } : undefined} />
           {/* Optional button; nothing on the site until it has a label. */}
           {(c.buttonText || edit) && (
-            <div className="mt-8">
-              <Link optional textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'outline')} after={<SpacedArrow />} placeholder="Button (optional)" />
+            <div className="mt-8" data-optional={edit ? '' : undefined}>
+              <Link optional textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'outline')} after={<SpacedArrow />} placeholder="Button" />
             </div>
           )}
         </div>
@@ -337,7 +341,7 @@ export default function SiteBlock({ block }) {
               {src
                 ? <iframe src={src} title={c.address || 'Location map'} loading="lazy" style={{ ...(edit ? { pointerEvents: 'none' } : {}), ...(c.grayscale ? { filter: 'grayscale(1)' } : {}), ...(h ? { minHeight: h } : {}) }} data-map-src="" />
                 : edit
-                  ? <Text as="span" plain path="address" value={c.address} placeholder="Add a location" />
+                  ? <Text as="span" plain prompt path="address" value={c.address} placeholder="Add a location" />
                   : <span>{c.address || 'Add a location'}</span>}
             </div>
             {c.directions && q && (
@@ -352,7 +356,7 @@ export default function SiteBlock({ block }) {
       <section className={`bg-primary text-primary-foreground py-20 text-center ${cc}`} style={sStyle}>
         <div className="max-w-4xl mx-auto px-6">
           <Text as="h2" className="text-4xl font-bold mb-4" path="title" value={c.title} placeholder="Title" />
-          <Text as="p" className="text-xl mb-8 opacity-90" path="content" value={c.content} placeholder="Introduction" multiline />
+          <Text as="p" className="site-text text-xl mb-8 opacity-90" path="content" value={c.content} placeholder="Introduction" multiline />
           <Link optional textPath="buttonText" hrefPath="buttonLink" text={c.buttonText} href={c.buttonLink} className={buttonClass(c.buttonVariant || 'gold')} after={<SpacedArrow />} placeholder="Button" />
         </div>
       </section>
@@ -361,9 +365,9 @@ export default function SiteBlock({ block }) {
     case 'features': return (
       <section className={`py-20 max-w-6xl mx-auto px-6 ${cc}`} style={sStyle}>
         <div className="text-center mb-16">
-          <Text optional className="public-eyebrow mb-3" path="eyebrow" value={c.eyebrow} placeholder="Eyebrow" />
+          <Text optional className="public-eyebrow mb-3" path="eyebrow" value={c.eyebrow} placeholder="Line above the title" />
           <Text as="h2" className="text-3xl font-bold mb-2" path="title" value={c.title} placeholder="Title" />
-          <Text as="p" className="text-subtle" path="subtitle" value={c.subtitle} placeholder="Subtitle" multiline />
+          <Text as="p" className="site-text text-subtle" path="subtitle" value={c.subtitle} placeholder="Subtitle" multiline />
         </div>
         <div className="grid grid-cols-1 @min-[600px]:grid-cols-2 @min-[900px]:grid-cols-3 gap-10">
           {c.items?.map((item, i) => {
@@ -376,7 +380,7 @@ export default function SiteBlock({ block }) {
                   {c.numbered ? <span className="font-bold">{item.number || String(i + 1).padStart(2, '0')}</span> : <IconComp className="w-7 h-7" />}
                 </div>
                 <Text as="h3" className="text-xl font-bold text-text-base mb-3" path={`items.${i}.title`} value={item.title} placeholder="Feature title" />
-                <Text as="p" className="text-muted leading-relaxed" path={`items.${i}.${bodyKey}`} value={item.text || item.description} placeholder="Describe this feature" multiline />
+                <Text as="p" className="site-text text-muted leading-relaxed" path={`items.${i}.${bodyKey}`} value={item.text || item.description} placeholder="Describe this feature" multiline />
               </div>
             );
           })}
@@ -392,9 +396,9 @@ export default function SiteBlock({ block }) {
           <div className="grid grid-cols-1 @min-[700px]:grid-cols-3 gap-8">
             {c.items?.map((item, i) => (
               <div key={i} className="bg-surface rounded-xl overflow-hidden shadow-sm hover:shadow-md transition pb-6 text-center">
-                <Image path={`items.${i}.image`} value={item.image} alt={stripHtml(item.imageAlt || item.title)} className="w-full h-48 object-cover mb-6" />
+                <Image optional path={`items.${i}.image`} value={item.image} alt={stripHtml(item.imageAlt || item.title)} className="w-full h-48 object-cover mb-6" />
                 <Text as="h3" className="text-xl font-bold text-text-base mb-3 px-4" path={`items.${i}.title`} value={item.title} placeholder="Title" />
-                <Text as="p" className="text-muted mb-6 px-4" path={`items.${i}.text`} value={item.text} placeholder="Description" multiline />
+                <Text as="p" className="site-text text-muted mb-6 px-4" path={`items.${i}.text`} value={item.text} placeholder="Description" multiline />
                 <Link optional textPath={`items.${i}.buttonText`} hrefPath={`items.${i}.buttonLink`} text={item.buttonText} href={item.buttonLink} className={buttonClass(item.buttonVariant || 'outline')} placeholder="Button" />
               </div>
             ))}
@@ -421,8 +425,8 @@ export default function SiteBlock({ block }) {
               <div key={i} className={logos ? 'relative' : 'group relative overflow-hidden rounded-lg shadow-md'}>
                 <Image path={`images.${i}.url`} value={image.url} alt={image.alt || stripHtml(image.caption)} className={imgCls} />
                 {!logos && (image.caption || edit) && (
-                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-4">
-                    <Text optional as="p" className="text-inverse text-sm" path={`images.${i}.caption`} value={image.caption} placeholder="Caption" />
+                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-4" data-optional={edit ? '' : undefined}>
+                    <Text optional as="p" className="site-text text-inverse text-sm" path={`images.${i}.caption`} value={image.caption} placeholder="Caption" />
                   </div>
                 )}
               </div>
@@ -441,14 +445,14 @@ export default function SiteBlock({ block }) {
           <div className="grid grid-cols-1 @min-[600px]:grid-cols-2 @min-[900px]:grid-cols-3 gap-8">
             {c.testimonials?.map((t, i) => (
               <div key={i} className="bg-surface-raised rounded-lg p-6 shadow-sm">
-                <div className="flex items-center gap-4 mb-4">
+                <div className="flex items-center gap-4 mb-4" style={{ justifyContent: 'var(--bt-justify, normal)' }}>
                   {t.avatar && <img src={t.avatar} alt={t.name} className="w-12 h-12 rounded-full object-cover" />}
                   <div>
                     <Text as="h4" className="font-semibold text-text-base" path={`testimonials.${i}.name`} value={t.name} placeholder="Name" />
                     <Text as="p" className="text-sm text-subtle" path={`testimonials.${i}.role`} value={t.role} placeholder="Role" />
                   </div>
                 </div>
-                <Text as="p" className="text-muted italic" path={`testimonials.${i}.quote`} value={t.quote} prefix={'"'} suffix={'"'} placeholder="Testimonial" multiline />
+                <Text as="p" className="site-text text-muted italic" path={`testimonials.${i}.quote`} value={t.quote} prefix={'"'} suffix={'"'} placeholder="Testimonial" multiline />
               </div>
             ))}
           </div>
@@ -463,33 +467,36 @@ export default function SiteBlock({ block }) {
       // resolve to the admin palette, which put white text on pale mint.)
       const onDark = { color: 'inherit' };
       const contactItem = (key, labelKey, defaultLabel, icon, valueNode) => (
-        <div className="text-center">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'hsl(var(--accent))', color: 'hsl(var(--text-inverse))' }}>{icon}</div>
+        <div className="text-center" data-optional={edit ? '' : undefined}>
+          <div className="mb-4 flex" style={{ justifyContent: 'var(--bt-justify, center)' }}>
+            <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: 'hsl(var(--accent))', color: 'hsl(var(--text-inverse))' }}>{icon}</div>
+          </div>
           <h3 className="font-semibold mb-2">{c[labelKey] || defaultLabel}</h3>
           {valueNode}
         </div>
       );
-      const editValue = (key, placeholder, multiline) => (
-        <Text as="p" plain multiline={multiline} className="opacity-90" style={onDark} path={key} value={c[key]} placeholder={placeholder} />
+      const linkCls = 'underline underline-offset-4 opacity-90 hover:opacity-100';
+      const editValue = (key, label, placeholder, multiline) => (
+        <Text optional as={multiline ? 'p' : 'span'} plain multiline={multiline} className={multiline ? 'opacity-90' : linkCls} style={onDark} path={key} value={c[key]} label={label} placeholder={placeholder} />
       );
       return (
         <section
-          className={`py-20 px-6 ${cc}`}
+          className={`relative py-20 px-6 ${cc}`}
           style={{ ...sStyle, backgroundColor: sStyle.backgroundColor || 'hsl(var(--primary))', color: sStyle.color || 'hsl(var(--text-inverse))' }}
         >
-          <div className="max-w-4xl mx-auto text-center">
+          <div className="site-text max-w-4xl mx-auto text-center">
             <Text as="h2" className="text-3xl font-bold mb-4" style={onDark} path="title" value={c.title} placeholder="Title" />
-            <Text as="p" className="text-xl opacity-80 mb-12" style={onDark} path="subtitle" value={c.subtitle} placeholder="Subtitle" />
+            <Text as="p" className="text-[1.25em] leading-[1.4] opacity-80 mb-12" style={onDark} path="subtitle" value={c.subtitle} placeholder="Subtitle" />
             <div className="grid grid-cols-1 @min-[600px]:grid-cols-3 gap-8">
               {(c.email || edit) && contactItem('email', 'emailLabel', 'Email',
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>,
-                edit ? editValue('email', 'email@example.com') : <a href={`mailto:${c.email}`} className="underline underline-offset-4 opacity-90 hover:opacity-100" style={onDark}>{c.email}</a>)}
+                edit ? editValue('email', 'Email', 'email@example.com') : <a href={`mailto:${c.email}`} className={linkCls} style={onDark}>{c.email}</a>)}
               {(c.phone || edit) && contactItem('phone', 'phoneLabel', 'Phone',
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>,
-                edit ? editValue('phone', '+1 (555) 123-4567') : <a href={`tel:${c.phone}`} className="underline underline-offset-4 opacity-90 hover:opacity-100" style={onDark}>{c.phone}</a>)}
+                edit ? editValue('phone', 'Phone', '+1 (555) 123-4567') : <a href={`tel:${c.phone}`} className={linkCls} style={onDark}>{c.phone}</a>)}
               {(c.address || edit) && contactItem('address', 'addressLabel', 'Address',
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>,
-                edit ? editValue('address', '123 Main St', true) : <p className="opacity-90">{c.address}</p>)}
+                edit ? editValue('address', 'Address', '123 Main St', true) : <p className="opacity-90">{c.address}</p>)}
             </div>
             {/* The form comes from the Forms app (submissions land in Forms →
                 Submissions). The old built-in form only looked real: it had no
@@ -499,7 +506,8 @@ export default function SiteBlock({ block }) {
                 <FormEmbed formId={c.formId} title={c.formTitle || 'Contact form'} inert={!!edit} />
               </div>
             ) : (edit && c.showForm) ? (
-              <p className="site-editor-chrome mt-12 mx-auto max-w-md rounded-lg bg-white/90 px-4 py-3 text-sm text-text-base">
+              // In the space below the contacts: it takes no room, visitors don't see it.
+              <p className="site-editor-chrome absolute inset-x-6 bottom-2 mx-auto max-w-md rounded-lg bg-white/90 px-4 py-2 text-sm text-text-base">
                 Choose a form from the Forms app in this block's settings. Until then no form is shown on the site.
               </p>
             ) : null}
@@ -535,14 +543,13 @@ export default function SiteBlock({ block }) {
         if (yt) embedUrl = `https://www.youtube.com/embed/${yt[1]}`;
         else if (vm) embedUrl = `https://player.vimeo.com/video/${vm[1]}`;
       }
+      const player = (embedUrl || c.videoFile) && <VideoPlayer embedUrl={embedUrl} file={c.videoFile} poster={c.poster} title={c.title} edit={edit} />;
       return (
         <section className={`py-20 px-6 bg-surface-raised ${cc}`} style={sStyle}>
           <div className="max-w-4xl mx-auto text-center">
             <Text optional as="h2" className="text-3xl font-bold text-text-base mb-4" path="title" value={c.title} placeholder="Title" />
-            <Text optional as="p" className="text-xl text-muted mb-12" path="description" value={c.description} placeholder="Description" multiline />
-            {embedUrl || c.videoFile ? (
-              <VideoPlayer embedUrl={embedUrl} file={c.videoFile} poster={c.poster} title={c.title} edit={edit} />
-            ) : edit?.EmptyVideo && <edit.EmptyVideo />}
+            <Text optional as="p" className="site-text text-xl text-muted mb-12" path="description" value={c.description} placeholder="Description" multiline />
+            {edit?.Video ? <edit.Video current={c.videoFile || c.videoUrl}>{player}</edit.Video> : player}
           </div>
         </section>
       );

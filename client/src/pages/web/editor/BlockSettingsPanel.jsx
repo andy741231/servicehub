@@ -9,13 +9,14 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, Link2, MousePointerClick } from 'lucide-react';
 import api from '../../../utils/api';
 import { SOCIAL_NETWORKS } from '../../../site/NewBlocks';
-import { BLOCK_SETTINGS, change, chosen } from './blockSettingsData';
-import { ChoiceField, ColorField, CommitInput, Group, SliderField, Switch, inputCls, labelCls, useLookColor } from './inspectorControls';
-import { ButtonStyleField, DarkenField, HoverEffectField, TableThemeField } from './previewFields';
+import { BLOCK_SETTINGS, change, chosen, usual } from './blockSettingsData';
+import { ChoiceField, ColorField, CommitInput, FineTune, Group, SliderField, Switch, blockRoot, inputCls, labelCls, useLookColor, useLookFont } from './inspectorControls';
+import { ButtonSizeField, ButtonStyleField, DarkenField, HoverEffectField, MovementField, SiteFontField, TableThemeField } from './previewFields';
 import EditorMenu from './EditorMenu';
 import IconPicker from './IconPicker';
 import ImageField from './ImageField';
 import ItemRows from './ItemRows';
+import { changeItem } from './pageChanges';
 import { LinkInput } from './LinkPicker';
 
 /** Raw code (embed block): kept exactly as typed — committed on blur. */
@@ -37,7 +38,7 @@ function CodeInput({ value, onCommit, placeholder, label }) {
 }
 
 /** An address on this site or elsewhere; the site's pages are listed under it. */
-function LinkField({ label, value, placeholder, onChange, hideLabel = false }) {
+export function LinkField({ label, value, placeholder, onChange, hideLabel = false }) {
   return (
     <label className={labelCls}>{!hideLabel && label}
       <span className={`relative block ${hideLabel ? '' : 'mt-1'}`}>
@@ -52,6 +53,12 @@ function LinkField({ label, value, placeholder, onChange, hideLabel = false }) {
 function LookColorField({ field, value, blockId, content, onCommit }) {
   const inUse = useLookColor(blockId, field.look, JSON.stringify([value, content.theme, content.accentColor, content.iconColor, content[field.key]]));
   return <ColorField label={field.label} value={value} inherited={inUse} onCommit={onCommit} />;
+}
+
+/** The font of one of the block's own texts. */
+function LookFontField({ field, value, blockId, onCommit }) {
+  const inUse = useLookFont(blockId, field.look, value);
+  return <SiteFontField label={field.label} value={value} inherited={inUse} onChange={onCommit} />;
 }
 
 /** Links to the church's pages elsewhere: pick the network by its sign. */
@@ -74,7 +81,7 @@ function SocialField({ field, links, onChange }) {
             label={`Link ${i + 1} goes to: ${now.name}`}
             title={now.name}
             className="flex h-9 shrink-0 items-center gap-0.5 rounded-full bg-primary pl-2 pr-1 text-primary-foreground hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            items={Object.entries(SOCIAL_NETWORKS).map(([key, { name }]) => ({ label: name, Icon: sign(key), onSelect: () => onChange(links.map((it, j) => (j === i ? { ...it, network: key } : it))) }))}
+            items={Object.entries(SOCIAL_NETWORKS).map(([key, { name }]) => ({ label: name, Icon: sign(key), onSelect: () => onChange(changeItem(links, i, { network: key })) }))}
           >
             <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden="true">{now.path}</svg>
             <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -131,7 +138,7 @@ function HubFormField({ label, value, onPick }) {
   );
 }
 
-const PREVIEWS = { button: ButtonStyleField, table: TableThemeField, effect: HoverEffectField };
+const PREVIEWS = { button: ButtonStyleField, buttonSize: ButtonSizeField, table: TableThemeField, effect: HoverEffectField, movement: MovementField };
 
 /** A list in the block, with the settings of each item (`itemFields`). */
 function ListField({ field: f, items, onChange, content, blockId }) {
@@ -154,13 +161,33 @@ function ListField({ field: f, items, onChange, content, blockId }) {
   );
 }
 
+/** The places a block has for something (`places`): what is in each, or that it is still free. */
+function PlacesField({ field: f, content, blockId, update }) {
+  return (
+    <ItemRows
+      fixed
+      label={f.label}
+      hint={f.hint}
+      items={f.places}
+      nameOf={(place) => place.label}
+      picture={(place) => ({ image: place.picture(content) })}
+      note={(place) => (place.picture(content) ? null : 'Add')}
+      details={(place) => <Fields key={place.label} fields={place.itemFields} of={content} blockId={blockId} update={update} />}
+    />
+  );
+}
+
 /**
  * One setting. `of` holds its value: the block's content, or an item of a list
- * in it (`content` is always the block's). `update(patch)` changes it.
+ * in it (`content` is always the block's). `update(patch)` changes it, where a
+ * patch can be a function of what `of` is by then: an upload takes a while.
  */
 function Field({ field: f, of, content, blockId, update }) {
   const value = f.read ? f.read(of) : of[f.key];
-  const set = (v) => update(change(f, v, of));
+  const set = (v) => {
+    update((now) => change(f, typeof v === 'function' ? v(f.read ? f.read(now) : now[f.key]) : v, now));
+    if (f.play) requestAnimationFrame(() => { const el = blockRoot(blockId); if (el) f.play(el, { ...of, ...change(f, v, of) }); });
+  };
   switch (f.type) {
     case 'image':
     case 'media': {
@@ -169,18 +196,22 @@ function Field({ field: f, of, content, blockId, update }) {
     }
     case 'select': {
       const Shown = PREVIEWS[f.preview] || ChoiceField;
-      return <Shown label={f.label} options={f.options} value={chosen(f, of)} onChange={set} photo={f.photo?.(content)} />;
+      return <Shown label={f.label} options={f.options} value={chosen(f, of)} onChange={set} photo={f.photo?.(content)} content={content} />;
     }
     case 'darken':
       return <DarkenField label={f.label} value={f.read(of)} photo={f.photo?.(content)} onChange={set} />;
     case 'checkbox':
       return <Switch label={f.label} checked={chosen(f, of)} onChange={set} />;
     case 'range':
-      return <SliderField label={f.label} value={value} inherited={chosen(f, {})} min={f.min} max={f.max} step={f.step} unit={f.unit} ends={f.ends} resettable={false} onCommit={set} />;
+      return <SliderField label={f.label} value={value} inherited={usual(f, of)} min={f.min} max={f.max} step={f.step} unit={f.unit} ends={f.ends} resettable={typeof f.default === 'function'} preview={f.draw && ((el, v) => f.draw(el, v, of))} blockId={blockId} onCommit={set} />;
     case 'color':
       return <LookColorField field={f} value={value} blockId={blockId} content={content} onCommit={set} />;
+    case 'font':
+      return <LookFontField field={f} value={value} blockId={blockId} onCommit={set} />;
     case 'icon':
       return <div><div className={labelCls}>{f.label}</div><IconPicker value={value} fallback={f.default} onChange={set} label={f.label} /></div>;
+    case 'places':
+      return <PlacesField field={f} content={content} blockId={blockId} update={update} />;
     case 'list':
       return <ListField field={f} items={value || []} onChange={set} content={content} blockId={blockId} />;
     case 'social':
@@ -205,23 +236,29 @@ function Field({ field: f, of, content, blockId, update }) {
 
 /**
  * Settings in order: loose ones first, then a collapsible group per `group`
- * name (the first one open if there is nothing before it). `middle` goes
- * between the two, `groups` follows the groups.
+ * name (the first one open if there is nothing before it; `open`: all of them).
+ * `middle` goes between the two, `groups` follows the groups.
  */
-function Fields({ fields, of, content = of, blockId, update, middle = null, groups = null }) {
+export function Fields({ fields, of, content = of, blockId, update, middle = null, groups = null, open = false }) {
   const shown = fields.filter((f) => !f.showWhen || f.showWhen(of, content));
   const loose = shown.filter((f) => !f.group);
   const names = [...new Set(shown.filter((f) => f.group).map((f) => f.group))];
   const draw = (f) => <Field key={f.key} field={f} of={of} content={content} blockId={blockId} update={update} />;
+  // Those few people need (`fine`) are tucked away under the one before them.
+  const inOrder = (list) => list.map((f, i) => {
+    if (!f.fine) return draw(f);
+    if (list[i - 1]?.fine === f.fine) return null;
+    return <FineTune key={f.fine.of} {...f.fine}>{list.filter((x) => x.fine === f.fine).map(draw)}</FineTune>;
+  });
   return (
     <>
-      {loose.map(draw)}
+      {inOrder(loose)}
       {middle}
       {(names.length > 0 || groups) && (
         <div>
           {names.map((name, i) => (
-            <Group key={name} remember title={name} defaultOpen={i === 0 && !loose.length && !middle?.length}>
-              {shown.filter((f) => f.group === name).map(draw)}
+            <Group key={name} remember={!open} title={name} defaultOpen={open || (i === 0 && !loose.length && !middle?.length)}>
+              {inOrder(shown.filter((f) => f.group === name))}
             </Group>
           ))}
           {groups}

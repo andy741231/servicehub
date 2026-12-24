@@ -64,7 +64,7 @@ test('Tablet is for looking only: another device goes back to editing, unless yo
     await expect(device).toHaveAttribute('aria-checked', 'true');
     await expect(bar).toHaveAttribute('data-editor-mode', 'live');
   }
-  await page.getByRole('button', { name: 'Back to editor' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(block(page, 'first')).toBeVisible();
 });
 

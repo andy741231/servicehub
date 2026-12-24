@@ -82,6 +82,15 @@ export default function CanvasFrame({ width = '100%', layoutWidth, minHeight, vi
     return () => window.removeEventListener('resize', setCanvasVh);
   }, [mountNode, viewportHeight]);
 
+  // 1vw counts the scrollbar of a visitor's window, and this frame has none:
+  // text sized by the window came out a little smaller here.
+  useEffect(() => {
+    const docEl = mountNode?.ownerDocument.documentElement;
+    if (!docEl) return;
+    if (layoutWidth && !viewportHeight) docEl.style.setProperty('--canvas-vw', `${(frameWidth + window.innerWidth - layoutWidth) / 100}px`);
+    else docEl.style.removeProperty('--canvas-vw');
+  }, [mountNode, viewportHeight, layoutWidth, frameWidth]);
+
   useEffect(() => {
     const iframe = iframeRef.current;
     if (!iframe) return undefined;

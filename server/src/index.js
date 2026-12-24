@@ -6,6 +6,7 @@ import { dirname, join } from 'path';
 import { existsSync, readFileSync } from 'fs';
 import routes from './routes/index.js';
 import prisma from './db/client.js';
+import { jsonBody, requestErrors } from './middleware/jsonBody.js';
 import { uploadedFiles } from './middleware/uploadedFiles.js';
 import { startDirectoryJobs } from './jobs/index.js';
 import { startScheduledCampaigns } from './jobs/scheduledCampaigns.js';
@@ -38,7 +39,7 @@ if (!isProd) {
   }));
 }
 
-app.use(express.json());
+app.use(jsonBody);
 app.use(cookieParser());
 
 // Serve uploaded assets (images, docs, etc.) from the project-root /uploads folder
@@ -99,10 +100,7 @@ if (isProd) {
   }
 }
 
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ error: 'Something went wrong!' });
-});
+app.use(requestErrors);
 
 // Bind the HTTP server FIRST so the port is reserved immediately and the
 // Vite dev proxy never hits ECONNREFUSED during a cold DB start. Prisma is

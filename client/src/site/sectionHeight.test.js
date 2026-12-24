@@ -83,13 +83,24 @@ describe('section height', () => {
       expect(tracks(section(trimmed, [b]))).toBe(`repeat(${n}, auto)`);
       expect(tracks(section(trimmed, [b]), { extraRows: 2 })).toBe(`repeat(${n}, auto) repeat(2, 80px)`); // room to drop a block while dragging
       expect(growingRows(fluidGridMetrics(section(trimmed, [b])))).toEqual({ '--grow-rows': `repeat(${n}, auto)`, '--grow-min': '0px' });
-      // Pages from before, phones, a height of its own and other blocks: rows as they were.
-      expect(tracks(section({}, [b]))).toBe(`repeat(${n + 1}, 80px)`);
-      expect(tracks(section({ ...trimmed, height: 'custom', heightPx: 500 }, [b]))).toBe(`repeat(${n}, 80px)`);
-      expect(tracks(section(trimmed, [b, block(10, 11)]))).toBe('repeat(10, 80px)');
-      expect(tracks(section(trimmed, [b]), { mobile: true })).toBe(`repeat(${n}, 80px)`);
+      // Pages from before, phones, a height of its own and other blocks: rows as
+      // they were, but on a taller screen its last one grows with it, so that it
+      // doesn't run over what follows.
+      const grows = Array(n - 1).fill('80px').concat('minmax(80px, auto)').join(' ');
+      expect(tracks(section({}, [b]))).toBe(`${grows} 80px`);
+      expect(tracks(section({ ...trimmed, height: 'custom', heightPx: 500 }, [b]))).toBe(grows);
+      expect(tracks(section(trimmed, [b, block(n + 1, n + 2)]))).toBe(`${grows} 80px`);
+      expect(tracks(section(trimmed, [b]), { mobile: true })).toBe(grows);
     }
     expect(tracks(section(trimmed, [{ ...show, content: { aspect: 'fill' } }]))).toBe('repeat(9, 80px)'); // fills its rows
+  });
+
+  it('lets the last row of an FAQ grow on every screen, so an opened answer pushes what follows down', () => {
+    const faq = (rowStart, rowEnd) => ({ ...block(rowStart, rowEnd), type: 'accordion' });
+    const tracks = (blocks, opts) => fluidGridMetrics(section({ minRows: 1, trimTrailing: true }, blocks), opts).gridStyle.gridTemplateRows;
+    expect(tracks([faq(1, 4), block(4, 5)])).toBe('80px 80px minmax(80px, auto) 80px');
+    expect(tracks([block(1, 2), faq(2, 3)], { mobile: true })).toBe('80px minmax(80px, auto)');
+    expect(tracks([block(1, 4), block(4, 5)])).toBe('repeat(4, 80px)');
   });
 
   it('lets only the last row of each block grow, and keeps the automatic height as a minimum', () => {

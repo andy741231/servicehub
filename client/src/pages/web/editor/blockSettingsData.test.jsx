@@ -6,8 +6,8 @@ import { BLOCK_SETTINGS, change, chosen, pointOf } from './blockSettingsData';
 import { GROUP_ICONS, ICONS, PICTURES } from './settingArt';
 
 // What the block does by itself is in the style sheet, not in its markup.
-const FROM_CSS = { map: ['Height: 310'], 'feature-cards': ['How dark: 50'] };
-const fieldsOf = (type) => BLOCK_SETTINGS[type].flatMap((f) => [f, ...(f.itemFields || [])]);
+const FROM_CSS = { map: ['Height: 310'], 'feature-cards': ['How dark: 50'], logo: ['Size: 14', 'Size: 9'] };
+const fieldsOf = (type) => BLOCK_SETTINGS[type].flatMap((f) => [f, ...(f.itemFields || []), ...(f.places || []).flatMap((p) => p.itemFields)]);
 const all = Object.keys(BLOCK_SETTINGS).flatMap((type) => fieldsOf(type).map((f) => [`${type}: ${f.label}`, f]));
 
 describe('the settings of the blocks', () => {

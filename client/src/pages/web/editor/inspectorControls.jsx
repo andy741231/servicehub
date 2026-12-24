@@ -6,15 +6,20 @@
  * one autosave). Sliders show the change on the page while you drag.
  */
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, AlignLeft, AlignCenter, AlignRight, AlertTriangle, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, AlignLeft, AlignCenter, AlignRight, AlertTriangle, MoveHorizontal, RotateCcw } from 'lucide-react';
 import ColorPicker from '../../../components/ColorPicker';
 import Drawing from '../Drawing';
 import { GROUP_ICONS, ICONS, PICTURES } from './settingArt';
 import { BLOCK_SHADOWS } from '../../../site/buttonStyle';
+import { groundOf } from '../../../site/SiteSections';
 import './settings.css';
 
 export const inputCls = 'w-full h-9 px-2.5 text-sm font-normal border border-border rounded-md bg-surface text-text-base focus:outline-none focus:ring-2 focus:ring-primary';
 export const labelCls = 'block text-xs font-medium text-muted';
+/** In a sentence: "… set in Styles." */
+export const StylesLink = () => <a className="text-primary hover:underline" href="/hub-admin/web/styles" target="_blank" rel="noreferrer">Styles</a>;
+/** "'DM Sans', sans-serif" → "DM Sans" */
+export const fontName = (font) => String(font || '').split(',')[0].trim().replace(/^["']|["']$/g, '');
 const focusRing = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 /** Text/number input that commits on blur or Enter. Empty → undefined. `flat`: no space above it. */
@@ -74,16 +79,17 @@ const isHexColor = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
  * the popover previews in the swatch and commits when the popover closes.
  * `inherited` = the colour in use while this one is unset (hex, or null when
  * there is none), in grey. `behind` = what you see then, when there is none:
- * the swatch is always a plain colour.
+ * the swatch is always a plain colour. `mark`: something drawn on the swatch.
  */
-export function ColorField({ label, value, onCommit, inherited, behind, placeholder }) {
+export function ColorField({ label, value, onCommit, inherited, behind, placeholder, mark }) {
   const { presets } = useContext(SiteLookContext);
   const isHex = isHexColor(value);
   const [draft, setDraft] = useState(null);
   const draftRef = useRef(null);
   const clearDraft = () => { draftRef.current = null; setDraft(null); };
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="relative flex items-center gap-2.5">
+      {mark && !draft && <span aria-hidden="true" className="pointer-events-none absolute left-0.5 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center overflow-hidden rounded-[calc(var(--radius-base-value)-2px)]">{mark}</span>}
       <ColorPicker
         className="!flex shrink-0"
         value={draft || (isHex ? value : '#ffffff')}
@@ -180,7 +186,7 @@ export function Switch({ label, checked, onChange, disabled = false }) {
   );
 }
 
-const ALIGN_ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight };
+const ALIGN_ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight, full: MoveHorizontal };
 /** Left / center / right as icons. Unset → the alignment in use is marked. */
 export function AlignField({ label = 'Text alignment', value, inherited, onChange }) {
   return (
@@ -198,14 +204,13 @@ export function AlignField({ label = 'Text alignment', value, inherited, onChang
 /**
  * A choice, shown the way its options ask for (settingArt.jsx): drawings, icons
  * with a name, or words — buttons for a few short ones, else a menu. Left /
- * center / right are always the three known icons.
+ * center / right (/ full width) are always the known icons.
  */
 export function ChoiceField({ label, value, options, onChange }) {
   const id = useId();
   const labels = options.map(([, l]) => String(l));
-  const aligns = options.length === 3 && options.every(([v]) => ALIGN_ICONS[v]);
-  if (aligns) {
-    return <Segmented label={label} value={value} options={['left', 'center', 'right'].map((v) => [v, options.find(([o]) => o === v)[1], ALIGN_ICONS[v]])} onChange={onChange} />;
+  if (options.length > 2 && options.every(([v]) => ALIGN_ICONS[v])) {
+    return <Segmented label={label} value={value} options={options.map(([v, name]) => [v, name, ALIGN_ICONS[v]])} onChange={onChange} />;
   }
   if (options.every(([, , art]) => PICTURES[art])) {
     return <Tiles label={label} value={value} options={options} onChange={onChange}>{(v, art) => <Drawing small layers={PICTURES[art]} className="h-8 w-12 max-w-full" />}</Tiles>;
@@ -226,8 +231,11 @@ export function ChoiceField({ label, value, options, onChange }) {
   );
 }
 
-/** The selected block's root element on the canvas (the page's, or the footer's in Header & Footer). */
-const blockRoot = (blockId) => [...document.querySelectorAll('iframe[title$=" canvas"]')].map((f) => f.contentDocument?.querySelector(`[data-block-id="${blockId}"] .site-block`)).find(Boolean) || null;
+/** The selected block's root element on the canvas. (The header's is there twice, for computers and for phones: the one that shows.) */
+export const blockRoot = (blockId) => {
+  const all = [...(document.querySelector('iframe[title="Page canvas"]')?.contentDocument?.querySelectorAll(`[data-block-id="${blockId}"] .site-block`) || [])];
+  return all.find((el) => el.getClientRects().length) || all[0] || null;
+};
 
 /**
  * Slider + number. Unset shows the value in use (`inherited`) and stores
@@ -254,6 +262,11 @@ export function SliderField({ label, value, inherited = 0, min, max, step = 1, u
     return () => el.removeEventListener('change', done);
   }, []);
   const set = value != null;
+  // A value set some other way can be further out than the slider goes.
+  const least = set && value < min ? value : min;
+  const most = Math.max(max, shown || 0);
+  const at = (v) => `${((v - least) / ((most - least) || 1)) * 100}%`;
+  const zero = Math.max(least, 0); // one that goes both ways is filled from its middle
   return (
     <div>
       <FieldLabel label={label} set={set && resettable} onReset={() => onCommit(undefined)} />
@@ -261,8 +274,8 @@ export function SliderField({ label, value, inherited = 0, min, max, step = 1, u
         <input
           ref={slider}
           type="range"
-          min={min}
-          max={Math.max(max, shown || 0)}
+          min={least}
+          max={most}
           step={step}
           value={draft}
           aria-label={label}
@@ -274,7 +287,7 @@ export function SliderField({ label, value, inherited = 0, min, max, step = 1, u
             if (el) preview(el, v);
           }}
           className="web-editor-range min-w-0 flex-1"
-          style={{ '--at': `${((draft - min) / ((Math.max(max, shown || 0) - min) || 1)) * 100}%` }}
+          style={{ '--from': at(Math.min(zero, draft)), '--to': at(Math.max(zero, draft)) }}
         />
         <div className="w-[76px] shrink-0">
           <CommitInput type="number" min={min} max={numberMax} value={value} placeholder={String(inherited)} suffix={unit} className="no-spin !pl-2 !pr-7" ariaLabel={unit ? `${label} (${unit})` : label} onCommit={onCommit} />
@@ -290,10 +303,10 @@ export function SliderField({ label, value, inherited = 0, min, max, step = 1, u
  * Up to five in a row, else in rows of three or four. options: [value, name,
  * art?, what it does?]
  */
-export function Tiles({ label, value, options, onChange, cols = options.length < 6 ? options.length : options.length === 6 ? 3 : 4, children }) {
+export function Tiles({ label, value, options, onChange, set, onReset, cols = options.length < 6 ? options.length : options.length === 6 ? 3 : 4, children }) {
   return (
     <div>
-      <FieldLabel label={label} />
+      <FieldLabel label={label} set={set} onReset={onReset} />
       <div role="radiogroup" aria-label={label} className="mt-1 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {options.map(([v, name, art, hint]) => {
           const on = value === v;
@@ -336,6 +349,25 @@ export function AnimationField({ label, value, options, onChange, kind }) {
         </span>
       )}
     </Tiles>
+  );
+}
+
+/** What few people need, under the setting it belongs to (`of`). */
+export function FineTune({ of, hint, children }) {
+  const [open, setOpen] = useState(false);
+  const Arrow = open ? ChevronDown : ChevronRight;
+  return (
+    <div className="-mt-2 space-y-1">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Fine-tune: ${of}`} className={`flex min-h-8 items-center gap-1 rounded text-xs font-medium text-muted hover:text-text-base ${focusRing}`}>
+        <Arrow className="h-3.5 w-3.5" aria-hidden="true" /> Fine-tune
+      </button>
+      {open && (
+        <div className="space-y-3 rounded-[10px] border border-border p-3">
+          {hint && <p className="text-[11.5px] leading-snug text-subtle">{hint}</p>}
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -392,6 +424,11 @@ export const contrastRatio = (fg, bg) => {
   const [hi, lo] = [luminance(fg), luminance(bg)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
+/** What lies behind an element: the box around it; behind a section, its ground where it has one. */
+const boxBehind = (el) => {
+  const ground = groundOf(el);
+  return ground === el ? el.parentElement : ground;
+};
 function measureBlockContrast(blockId, target) {
   const block = blockRoot(blockId);
   const root = target ? block?.querySelector(target) : block;
@@ -399,7 +436,7 @@ function measureBlockContrast(blockId, target) {
   const win = root.ownerDocument.defaultView;
   // Rich text has its own colour (site/textTone.js).
   const fg = parseRgb(win.getComputedStyle(root.querySelector('.prose') || root).color);
-  for (let el = root; el && el.nodeType === 1; el = el.parentElement) {
+  for (let el = root; el; el = boxBehind(el)) {
     const cs = win.getComputedStyle(el);
     if (cs.backgroundImage && cs.backgroundImage !== 'none') return null; // photo / gradient
     const bg = parseRgb(cs.backgroundColor);
@@ -424,8 +461,8 @@ export function ContrastNote({ ratio }) {
     <p className="flex items-start gap-1.5 rounded-md bg-warning-light px-2.5 py-2 text-xs text-text-base" role="status">
       <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0 text-warning" aria-hidden="true" />
       <span>
-        Hard to read: the text and background contrast is {ratio.toFixed(1)}:1 (aim for at least 4.5:1).
-        Change the text colour or the background{ratio < 1.6 ? ' — the text is nearly invisible' : ''}.
+        Hard to read: the text and background contrast is {(Math.floor(ratio * 10) / 10).toFixed(1)}:1 (aim for at least 4.5:1).
+        Change the text color or the background{ratio < 1.6 ? ' — the text is nearly invisible' : ''}.
       </span>
     </p>
   );
@@ -439,7 +476,7 @@ const toHex = (c) => {
 const px = (v) => Math.round(parseFloat(v)) || 0;
 /** The first plain colour behind an element, itself left out. */
 const colorBehind = (el) => {
-  for (let up = el.parentElement; up; up = up.parentElement) {
+  for (let up = boxBehind(el); up; up = boxBehind(up)) {
     const hex = toHex(el.ownerDocument.defaultView.getComputedStyle(up).backgroundColor);
     if (hex) return hex;
   }
@@ -451,17 +488,30 @@ const measureBackground = (el) => ({
   behind: colorBehind(el),
 });
 /** What the block looks like on the page now, for fields left at "default". */
+/** Is there something at the block's corner, so that rounding it shows? */
+function paintsCorner(root, win) {
+  const at = root.getBoundingClientRect();
+  return [root, ...root.querySelectorAll('*')].some((el) => {
+    const box = el.getBoundingClientRect();
+    if (!box.width || box.left > at.left + 2 || box.top > at.top + 2 || el.closest('.site-editor-chrome')) return false;
+    const cs = win.getComputedStyle(el);
+    return /^(img|video|iframe)$/i.test(el.tagName) || !!toHex(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || (px(cs.borderTopWidth) > 0 && !!toHex(cs.borderTopColor));
+  });
+}
 function measureBlock(blockId) {
   const root = blockRoot(blockId);
   const win = root?.ownerDocument.defaultView;
   if (!win) return {};
   const cs = win.getComputedStyle(root);
-  const text = root.querySelector('.prose') || root;
-  // (A Text block without a heading: its title, which the settings then change.)
-  const heading = root.querySelector('h2, .rcmi-ph-title, .rcmi-fc-title') || root.querySelector('.prose h1');
+
+  // What "Heading size" and "Text size" change (index.css, .bh-size and .bt-size).
+  const heading = ['h2, .site-heading, .rcmi-ph-title, .rcmi-fc-title', '.prose h1', '.prose h3', '.prose h4'].map((s) => root.querySelector(s)).find(Boolean);
+  const words = root.querySelector('.site-text, .prose :is(p, li, blockquote)');
   const title = root.querySelector('h1');
   const button = root.querySelector('.public-slider-button');
   const bcs = button && win.getComputedStyle(button);
+  // What "Text color" and "Text alignment" are now: those of the first words.
+  const text = root.querySelector('.prose') || title || heading || words || root;
   const align = win.getComputedStyle(text).textAlign;
   return {
     ...measureBackground(root),
@@ -471,8 +521,13 @@ function measureBlock(blockId) {
     paddingTop: px(cs.paddingTop),
     paddingBottom: px(cs.paddingBottom),
     radius: px(cs.borderTopLeftRadius),
+    rounds: paintsCorner(root, win),
     headingSize: heading ? px(win.getComputedStyle(heading).fontSize) : undefined,
+    headingFont: heading ? fontName(win.getComputedStyle(heading).fontFamily) : undefined,
+    headingWeight: heading ? win.getComputedStyle(heading).fontWeight : undefined,
+    textSize: words ? px(win.getComputedStyle(words).fontSize) : undefined,
     titleSize: title ? px(win.getComputedStyle(title).fontSize) : undefined,
+    titleWeight: title ? win.getComputedStyle(title).fontWeight : undefined,
     titleAlign: title ? ({ start: 'left', end: 'right' }[win.getComputedStyle(title).textAlign] || win.getComputedStyle(title).textAlign) : undefined,
     ...(bcs ? {
       buttonBg: toHex(bcs.backgroundColor), buttonColor: toHex(bcs.color) || undefined, buttonRadius: px(bcs.borderTopLeftRadius),
@@ -512,4 +567,9 @@ export const useLookColor = (blockId, look, deps) => useMeasured(() => {
   const hex = toHex(host.ownerDocument.defaultView.getComputedStyle(probe).color);
   probe.remove();
   return hex || undefined;
+}, `${blockId}|${deps}`);
+/** The font one of its texts has (`where`: which one). */
+export const useLookFont = (blockId, where, deps) => useMeasured(() => {
+  const el = blockRoot(blockId)?.querySelector(where);
+  return el ? fontName(el.ownerDocument.defaultView.getComputedStyle(el).fontFamily) : undefined;
 }, `${blockId}|${deps}`);

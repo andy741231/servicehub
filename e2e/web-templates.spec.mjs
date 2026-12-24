@@ -210,7 +210,7 @@ test('a system template is set up next to its picture, and saved on its own', as
   // Colors: one of the site's, and a word of warning when the text can't be read on it.
   await dialog.getByRole('button', { name: 'Pick Background color' }).click();
   const colors = page.getByRole('dialog', { name: 'Color picker' });
-  expect((await colors.boundingBox()).y + (await colors.boundingBox()).height).toBeLessThanOrEqual(900); // all of it on the screen
+  await expect.poll(async () => { const b = await colors.boundingBox(); return b.y + b.height; }).toBeLessThanOrEqual(900); // all of it on the screen
   await colors.getByRole('button', { name: 'Ink #0f1c2e' }).click();
   await expect(dialog.getByRole('status')).toContainText('Hard to read');
   await colors.getByRole('button', { name: 'Sand #eadfc9' }).focus();

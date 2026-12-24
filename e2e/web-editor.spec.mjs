@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
 import {
   authenticate, createFixturePage, resetFixturePage, deleteFixturePage, getPage, api,
   FIXTURE_SECTIONS, comparable, diffPaths, canvas, sectionTools, openEditor, block, section,
-  selectBlock, selectSection, hoverSection, inspectorTitle, nextSave, pickBlock,
+  blockBar, selectBlock, selectSection, hoverSection, inspectorTitle, nextSave, pickBlock,
 } from './helpers.mjs';
 
 test.describe.configure({ mode: 'serial' });
@@ -135,7 +135,7 @@ test('list items: add inline, remove in the inspector; block grows with content'
   await openEditor(page, fixture.slug);
   await selectBlock(page, 'Events');
   const events = block(page, 'Events');
-  for (let i = 0; i < 4; i++) await events.getByRole('button', { name: /Add event/ }).click();
+  for (let i = 0; i < 4; i++) await blockBar(page).getByRole('button', { name: 'Add event' }).click();
   await expect(events.locator('.public-event')).toHaveCount(6);
   await expect.poll(async () => (await saved())[4].blocks[0].content.items.length, { timeout: 10000 }).toBe(6);
   const fluid = (await saved())[4].blocks[0].fluid;
@@ -307,7 +307,8 @@ test('image upload saves the uploaded asset URL (not a temporary blob: URL)', as
   await expect(gallery.locator('[data-demo-image]')).toHaveCount(3);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
   save = nextSave(page, fixture.slug);
-  await gallery.locator('input[type="file"]').first().setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
+  await gallery.locator('[data-demo-image]').first().click();
+  await page.getByRole('dialog', { name: 'Add image' }).locator('input[type="file"]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
   await save;
   expect(uploaded).toBe(1);
   const images = (await saved())[4].blocks.find((b) => b.type === 'gallery').content.images;
@@ -333,11 +334,11 @@ test('leaving the editor (browser back) waits for unsaved edits to save', async 
 test('preview hides the editor; exit saves and returns to Pages', async ({ page }) => {
   await openEditor(page, fixture.slug);
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Back to editor' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   // Same frame, public renderer, no editor layers (UX plan 2.3).
   await expect(canvas(page).locator('.public-site.site-preview')).toBeVisible();
   await expect(canvas(page).locator('.site-editor')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Back to editor' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await selectBlock(page, 'Hero');
   const h1 = block(page, 'Hero').locator('h1[contenteditable="true"]');
   await h1.click();
@@ -352,7 +353,7 @@ test('preview hides the editor; exit saves and returns to Pages', async ({ page 
 test('?preview=1 opens a page in Preview; closing it goes on to editing', async ({ page }) => {
   await authenticate(page.context());
   await page.goto(`/hub-admin/web/editor/${fixture.slug}?preview=1`);
-  await expect(page.getByRole('button', { name: 'Back to editor' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   await expect(canvas(page).locator('.public-site.site-preview h1').first()).toBeVisible();
   await expect(canvas(page).locator('.site-editor')).toHaveCount(0);
   // Blocks that fade in on scroll do so here too, instead of staying invisible.
@@ -362,7 +363,7 @@ test('?preview=1 opens a page in Preview; closing it goes on to editing', async 
     return { some: blocks.length > 0, faded: blocks.filter((el) => getComputedStyle(el).opacity !== '1').length };
   });
   await expect.poll(onScreen).toEqual({ some: true, faded: 0 });
-  await page.getByRole('button', { name: 'Back to editor' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(canvas(page).locator('.site-editor')).toBeVisible();
 });
 
@@ -457,17 +458,19 @@ test('sections and blocks: section controls follow the pointer; a block keeps it
   expect(await outlineWidth(s2)).toBe('2px');
   const tools = sectionTools(page);
   await expect(tools).toBeVisible();
-  await expect(tools).toContainText('Edit section');
+  await expect(tools).toContainText('Settings');
   await expect.poll(() => inspectorTitle(page)).toBe('Section 2');
-  // Point at another section: its controls move there; Edit section selects
-  // it and opens its settings in three tabs.
+  // Point at another section: its controls move there; Settings selects
+  // it and opens its settings, all on one sheet.
   await page.keyboard.press('Escape');
   await hoverSection(page, section(page, 3));
   await expect(tools).toHaveCount(1);
   await expect(tools).toHaveAttribute('data-toolbar-for', '2');
   await tools.getByRole('button', { name: 'Section settings' }).click();
   await expect(section(page, 3)).toHaveAttribute('aria-current', 'true');
-  await expect(page.getByRole('tablist', { name: 'Section settings' }).getByRole('tab')).toHaveText(['Design', 'Background', 'Colors']);
+  const settings = page.getByRole('complementary', { name: 'Inspector' });
+  await expect(settings.getByRole('radiogroup', { name: 'Width' })).toBeVisible();
+  await expect(settings.getByRole('tab')).toHaveCount(0);
 });
 
 test('cut a block and paste it into another section; undo restores both steps', async ({ page }) => {

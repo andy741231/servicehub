@@ -268,8 +268,8 @@ export default function Pages() {
             </div>
             <div>
               <select value={show} onChange={(e) => setShow(e.target.value)} className="input-field min-h-[42px]" aria-label="Show">
-                {SHOW.map(([value, label, test]) => (
-                  <option key={value} value={value}>{label}{value === 'all' ? '' : ` (${pages.filter((page) => test(pages, page)).length})`}</option>
+                {SHOW.map(([value, label]) => (
+                  <option key={value} value={value}>{label}{value === 'all' ? '' : ` (${findItems(pages, '', value).count})`}</option>
                 ))}
               </select>
             </div>
@@ -279,7 +279,7 @@ export default function Pages() {
                 <span className="hidden lg:inline">{allFolded ? 'Expand all' : 'Collapse all'}</span>
               </button>
             )}
-            <p role="status" className="text-sm text-muted">{matches ? `${matches.found.size} of ${pages.length} items` : ''}</p>
+            <p role="status" className="text-sm text-muted">{matches ? `${matches.count} of ${pages.length + 1} items` : ''}</p>
           </>
         )}
         <button type="button" onClick={() => setModal({})} className="btn-primary ml-auto min-h-[42px]"><Plus className="w-4 h-4" />Add</button>
@@ -305,7 +305,7 @@ export default function Pages() {
           <p className="text-muted text-sm mt-1">Add a page or a link to start it.</p>
           <button type="button" onClick={() => setModal({})} className="mt-4 btn-primary"><Plus className="w-4 h-4" />Add your first item</button>
         </div>
-      ) : matches?.found.size === 0 ? (
+      ) : matches?.count === 0 ? (
         <div className="empty-state">
           <p className="text-muted font-semibold">No items match</p>
           <button type="button" onClick={() => { setSearch(''); setShow('all'); searchRef.current?.focus(); }} className="mt-4 btn-secondary">Show all items</button>
@@ -317,6 +317,7 @@ export default function Pages() {
           view={view}
           folded={folded}
           narrowed={!!matches}
+          headerFooter={!matches || matches.headerFooter}
           onMove={moveItem}
           onTooDeep={() => toast('Only three levels fit.', { type: 'info', group: 'move' })}
           actions={{

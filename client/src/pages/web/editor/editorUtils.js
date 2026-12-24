@@ -21,7 +21,7 @@ export function generateClientId(prefix = 'entity') {
  * Each block's picture is in blockGlyphs.jsx. Legacy 'grid' is not listed.
  */
 export const BLOCK_CATEGORIES = ['Words', 'Pictures', 'Video, sound and more', 'Lists', 'For your visitors'];
-export const CHROME_CATEGORY = 'Header & footer';
+export const FOOTER_CATEGORY = 'For the footer';
 export const BLOCK_TYPES = [
   { id: 'text',         name: 'Text',         category: 'Words', rows: 3, naturalCols: 14, description: 'Paragraphs, headings and lists', keywords: 'words paragraph copy body rich title headline story' },
   { id: 'button',       name: 'Button',       category: 'Words', rows: 1, naturalCols: 6, description: 'A button that goes to a page', keywords: 'cta call to action link donate give' },
@@ -43,17 +43,15 @@ export const BLOCK_TYPES = [
   { id: 'map',          name: 'Map',          category: 'For your visitors', rows: 5, naturalCols: 12, description: 'Where you are, on a map', keywords: 'address directions location find us' },
   { id: 'search',       name: 'Search',       category: 'For your visitors', rows: 1, naturalCols: 10, description: 'A box that searches the site’s pages', keywords: 'find site lookup' },
   { id: 'social',       name: 'Social links', category: 'For your visitors', rows: 1, naturalCols: 6, description: 'Icons that link to your social pages', keywords: 'facebook instagram youtube twitter x linkedin tiktok follow' },
-  // Header & footer blocks — only offered on the Header & Footer editor
-  // (chromeOnly keeps them out of the page's block list).
-  { id: 'nav',         name: 'Navigation',  category: 'Header & footer', rows: 1, chromeOnly: true, description: 'Site logo, menu and button', keywords: 'header menu nav bar' },
-  { id: 'logo',        name: 'Logo',        category: 'Header & footer', rows: 1, chromeOnly: true, description: 'Brand mark and site name', keywords: 'brand logo site name' },
-  { id: 'link-list',   name: 'Link list', category: 'Header & footer', rows: 3, chromeOnly: true, description: 'A list of footer links', keywords: 'footer links menu column' },
-  { id: 'footer-text', name: 'Footer text', category: 'Header & footer', rows: 1, chromeOnly: true, description: 'Small footer text', keywords: 'copyright tagline contact small print' },
+  // Not offered on a page:
+  { id: 'logo',        name: 'Logo',        category: 'For the footer', rows: 1, footerOnly: true, description: 'Brand mark and site name', keywords: 'brand logo site name' },
+  { id: 'link-list',   name: 'Link list', category: 'For the footer', rows: 3, footerOnly: true, description: 'A list of footer links', keywords: 'footer links menu navigation column' },
+  { id: 'footer-text', name: 'Footer text', category: 'For the footer', rows: 1, footerOnly: true, description: 'Small footer text', keywords: 'copyright tagline contact small print' },
   // Not offered any more. Pages that have one keep it: it still shows on the
   // site and is edited as before (name, starting size and content stay here).
   // Now ready-made sections:
   { id: 'hero',         name: 'Hero',         retired: true, rows: 6, naturalCols: 16 },
-  { id: 'parallax-hero', name: 'Moving layers', retired: true, rows: 7, sectionWidth: 'full' },
+  { id: 'parallax-hero', name: 'Parallax', retired: true, rows: 7, sectionWidth: 'full' },
   { id: 'intro',        name: 'Introduction', retired: true, rows: 5, naturalCols: 16 },
   { id: 'split-banner', name: 'Service times', retired: true, rows: 5, naturalCols: 16 },
   { id: 'quote',        name: 'Quote',        retired: true, rows: 3, naturalCols: 14 },
@@ -66,9 +64,11 @@ export const BLOCK_TYPES = [
   { id: 'spacer',       name: 'Spacer',       retired: true, rows: 1, naturalCols: 8 },
   // Until it can really sign people up:
   { id: 'newsletter',   name: 'Newsletter',   retired: true, rows: 4, naturalCols: 10 },
+  // The header of the site is one of these (chromeSections.js):
+  { id: 'nav',          name: 'Navigation',   retired: true, rows: 1 },
 ];
-/** The blocks to offer on a page, or (`chrome`) in the header and footer. */
-export const offeredBlocks = ({ chrome = false } = {}) => BLOCK_TYPES.filter((b) => !b.retired && (chrome || !b.chromeOnly));
+/** The blocks to offer on a page, or in the `footer` of the site. */
+export const offeredBlocks = ({ footer = false } = {}) => BLOCK_TYPES.filter((b) => !b.retired && (footer || !b.footerOnly));
 export const blockCatalogEntry = (type) => BLOCK_TYPES.find((b) => b.id === type);
 /** What a kind of block is called, everywhere: its name in the block list. */
 export const blockTypeLabel = (type) => {
@@ -198,10 +198,10 @@ export const makeDefaultBlockContent = (type) => {
       buttonText: 'Plan a visit', buttonLink: '/visit', buttonVariant: 'gold', button2Text: '', button2Link: '', button2Variant: 'outline',
       scrimType: 'linear', scrimAngle: 180,
       scrimStops: [{ color: '#0f1c2e', opacity: 35, position: 0 }, { color: '#0f1c2e', opacity: 65, position: 100 }],
-      bgImageUrl: '', bgScale: 130, bgPositionX: 50, bgPositionY: 50, bgSpeed: 0.5,
-      bgMobileImageUrl: '', bgMobileScale: 115, bgMobilePositionX: 50, bgMobilePositionY: 50,
-      midImageUrl: '', midScale: 120, midPositionX: 50, midPositionY: 50, midSpeed: 0.8,
-      fgImageUrl: '', fgScale: 110, fgPositionX: 50, fgPositionY: 50, fgSpeed: 1.1,
+      // Moves "a lot" (parallaxMoves.js). Phones have the same photo until they get their own.
+      bgImageUrl: '', bgScale: 140, bgPositionX: 50, bgPositionY: 50, bgSpeed: 1,
+      midImageUrl: '', midScale: 116, midPositionX: 50, midPositionY: 50, midSpeed: 1,
+      fgImageUrl: '', fgScale: 116, fgPositionX: 50, fgPositionY: 50, fgSpeed: -1,
       contentSpeed: 0,
     };
     case 'table': return {
@@ -223,7 +223,7 @@ export const makeDefaultBlockContent = (type) => {
     case 'nav':          return { logo: { text: 'Site name', subtitle: '', imageUrl: '', width: '', height: '', padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 0, right: 0, bottom: 0, left: 0 } }, ctas: [] };
     case 'logo':         return { text: 'Site name', subtitle: '', imageUrl: '', width: '', height: '', padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 0, right: 0, bottom: 0, left: 0 } };
     case 'link-list':    return { links: [{ label: 'About', href: '/about' }, { label: 'Contact', href: '/contact' }] };
-    case 'footer-text':  return { content: 'Small print', size: 'sm', align: 'left' };
+    case 'footer-text':  return { content: 'Small print', size: 'sm' };
     case 'intro':        return { title: 'Introduction', content: 'Add your introduction text here...', buttonText: 'Learn More', buttonLink: '#', buttonVariant: 'gold' };
     case 'features':     return { eyebrow: 'Why Harbor', title: 'A place to belong.', subtitle: 'Highlight what makes your community unique', numbered: false, items: [
       { icon: 'lucide-star', number: '01', title: 'Sunday worship', text: 'Gather with us for music, teaching and prayer.' },
@@ -296,10 +296,12 @@ export function autoStackFluid(blocks, gridColumns = 24, rows = 2) {
  * screen-reader labels): "Section 2", or "Section 2 · Welcome" when it has a
  * name (fluidConfig.name: from its template, or renamed). Never a block type
  * (sections used to be called after their first block — "Image section").
- * Always starts "Section N", which selectors and announcements rely on.
+ * On a page it always starts "Section N", which selectors and announcements
+ * rely on; the header and the footer (`part`, chromeSections.js) are just that.
  */
 export const sectionName = (section) => String(section?.fluidConfig?.name || '').trim();
 export const sectionLabel = (section, index) => {
+  if (section?.part) return section.part;
   const name = sectionName(section);
   return name ? `Section ${index + 1} · ${name}` : `Section ${index + 1}`;
 };

@@ -11,6 +11,12 @@ import { Plus } from 'lucide-react';
  * (`active`): a neighbour is hovered or selected, and neither neighbour has
  * a selected block (the block's chrome owns that area).
  *
+ * Below the last section (`last`) the pill is always there, on the same line as
+ * everywhere else: that is where a page grows.
+ *
+ * `compact` (a phone, or the phone view): there the sections' own controls are
+ * right above and below the line, and the pill fits between them.
+ *
  * The wrapper has no height, so it doesn't change the page layout, and sits
  * above both sections (z-index), so the pill is never covered by either.
  * Hovering the pill itself keeps it showing (`onHoverChange`): leaving a
@@ -18,24 +24,26 @@ import { Plus } from 'lucide-react';
  * dragged in from the Add Block panel the pill lets the drop through to the
  * section underneath (index.css, [data-block-drag] — set by WebEditor).
  */
-export default function SectionGap({ index, active, onAdd, onHoverChange }) {
+export default function SectionGap({ index, active, last = false, compact = false, blockSelected = false, onAdd, onHoverChange }) {
   const first = index < 0;
+  const shown = active || last;
+  // It lies across the line, half on each side. Below the line where there is no
+  // room for it above: at the very top (the shared header), and under a selected
+  // block, whose bottom handle can be right there.
+  const hangs = (first && !compact) || (last && blockSelected);
   // Section-level, so section colours (UX plan Phase 1): an indigo hairline
   // across the page at the boundary with a square-cornered "+ Section" tab —
   // never the teal "+ Block" look, which belongs to blocks.
-  const top = first ? 0 : -1;
   return (
     <div className="site-editor-chrome relative h-0" style={{ zIndex: 10 }} data-section-gap={index}>
       <div
         className="absolute left-0 right-0 pointer-events-none transition-opacity duration-100"
-        style={{ top, height: 2, background: 'hsl(var(--editor-section))', opacity: active ? 1 : 0 }}
+        style={{ top: first ? 0 : -1, height: 2, background: 'hsl(var(--editor-section))', opacity: active ? 1 : 0 }}
         aria-hidden="true"
       />
       <div
         className="site-editor-ui absolute left-1/2 -translate-x-1/2 transition-opacity duration-100"
-        // Above the first section the tab hangs just inside it (the shared
-        // header is directly above); elsewhere it's centred on the boundary.
-        style={{ top: first ? 0 : -14, transformOrigin: first ? 'top center' : 'center', opacity: active ? 1 : 0, pointerEvents: active ? 'auto' : 'none', visibility: active ? 'visible' : 'hidden' }}
+        style={{ top: hangs ? 0 : compact ? -18 : -14, transformOrigin: hangs ? 'top center' : 'center', opacity: shown ? 1 : 0, pointerEvents: shown ? 'auto' : 'none', visibility: shown ? undefined : 'hidden' /* not 'visible': an open menu hides it (editor.css) */ }}
         onMouseEnter={() => onHoverChange(index, true)}
         onMouseLeave={() => onHoverChange(index, false)}
       >
@@ -44,9 +52,9 @@ export default function SectionGap({ index, active, onAdd, onHoverChange }) {
           onClick={(e) => { e.stopPropagation(); onAdd(index); }}
           className="inline-flex items-center gap-1.5 h-7 px-3 rounded-[4px] text-[12px] font-semibold text-white shadow-[0_2px_8px_rgba(16,20,30,0.18)]"
           style={{ background: 'hsl(var(--editor-section))' }}
-          title={first ? 'Add a section above' : 'Add a section here'}
+          title={first ? 'Add a section above' : last ? 'Add a section (or press +)' : 'Add a section here'}
           aria-label="Add Section"
-          tabIndex={active ? 0 : -1}
+          tabIndex={shown ? 0 : -1}
         >
           <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Section
         </button>

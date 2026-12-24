@@ -42,7 +42,7 @@ export const BLOCK_GLYPHS = {
   embed: [{ d: 'M7 6l-4 4 4 4M13 6l4 4-4 4M11 4.5l-2 11' }],
   'embed-url': [{ rect: [2.5, 3.5, 15, 13, 1.5] }, { d: 'M8 11.5a2 2 0 0 1 0-3l1.5-1.5a2 2 0 0 1 3 3l-.5.5M12 8.5a2 2 0 0 1 0 3L10.5 13a2 2 0 0 1-3-3l.5-.5' }],
   social: [{ circle: [5, 10, 2] }, { circle: [15, 5, 2] }, { circle: [15, 15, 2] }, { d: 'M6.8 9.1l6.4-3.2M6.8 10.9l6.4 3.2' }],
-  // Header & footer (Header & Footer editor only)
+  // The header, and what is only offered for the footer
   nav: [{ rect: [2.5, 6, 15, 8, 1.5] }, { circle: [5.5, 10, 1] }, { d: 'M9 10h2M12.5 10h2' }],
   logo: [{ circle: [6.5, 10, 3] }, { d: 'M11.5 9h6M11.5 11.5h4' }],
   'link-list': [{ d: 'M3 5h1M7 5h10M3 10h1M7 10h10M3 15h1M7 15h10' }],

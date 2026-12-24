@@ -2,17 +2,27 @@ import { useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react
 import { Rnd } from 'react-rnd';
 import {
   Trash2, Copy, GripVertical, BringToFront, SendToBack, ArrowUpToLine, ArrowDownToLine, Scissors, ClipboardCopy, ClipboardPaste, Paintbrush, PaintBucket, CornerLeftUp, Link2, PencilLine, MoreHorizontal, SlidersHorizontal,
-  Image as ImageIcon,
+  Image as ImageIcon, Video,
 } from 'lucide-react';
 import { useBlockClipboard } from '../blockClipboard.js';
 import SiteBlock from '../../../../site/SiteBlock.jsx';
-import { gridItemStyle as siteGridItemStyle } from '../../../../site/SiteSections.jsx';
-import { SiteEditProvider } from '../siteEditBridge.jsx';
+import { gridItemStyle as siteGridItemStyle, setsOwnHeight } from '../../../../site/SiteSections.jsx';
+import { SiteEditProvider, getPath } from '../siteEditBridge.jsx';
+import { createAdds } from '../blockAdds.js';
 import EditorErrorBoundary from '../EditorErrorBoundary.jsx';
 import { blockTypeLabel } from '../editorUtils.js';
+import { SHARES, drawShare, drawnShare, heightOf, isShareOfScreen, percentOfScreen, shareFor, shareName, shareOf } from '../shareOfScreen.js';
 import { PageSuggestions } from '../LinkPicker.jsx';
 import EditorMenu, { usePressOutside, useSide } from '../EditorMenu.jsx';
-import { CARD, ICON_BUTTON, TEXT_BUTTON, coveredTop, useFollowPage } from './pageControls.js';
+import AddToBlock from './AddToBlock.jsx';
+import { rowsOf } from './gridRows.js';
+import { CARD, ICON_BUTTON, TEXT_BUTTON, barColor, coveredTop, useFollowPage, visibleBottom } from './pageControls.js';
+
+// The dots a block is pulled by: where they are on the line around it.
+const DOTS = {
+  top: ['50%', '0%'], right: ['100%', '50%'], bottom: ['50%', '100%'], left: ['0%', '50%'],
+  topLeft: ['0%', '0%'], topRight: ['100%', '0%'], bottomLeft: ['0%', '100%'], bottomRight: ['100%', '100%'], // after the sides: a corner is in front of them
+};
 
 /**
  * FluidBlock — one block on the editor canvas.
@@ -34,6 +44,7 @@ export default function FluidBlock({
   rowHeight,
   gapH,
   gapV,
+  rows, // where the rows of the grid lie (gridRows.js)
   colWidth,
   selected,
   sectionActive = false, // the section's own toolbars are showing (FluidSection)
@@ -51,7 +62,8 @@ export default function FluidBlock({
   onAddNestedBlock,
   onDelete,
   onDuplicate,
-  onOpenInspector,
+  onSettings, // opens its settings, or shuts them
+  settingsOpen = false,
   onSelectSection, // select the parent section (same as Esc)
   onShowGrid,
   onHideGrid,
@@ -85,7 +97,11 @@ export default function FluidBlock({
     setIsEditing(true);
     if (!selected) onSelect?.(false);
   }, [selected, onSelect]);
-  const endEditing = useCallback(() => setIsEditing(false), []);
+  // `true`: a window of the block closed (Add photo …): the keyboard comes back.
+  const endEditing = useCallback((fromWindow) => {
+    setIsEditing(false);
+    if (fromWindow === true) focusBlock();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fluid = { colStart: 1, colEnd: gridColumns + 1, rowStart: 1, rowEnd: 3, zIndex: 0, ...(placement || {}) };
   const itemStyle = flowStyle || siteGridItemStyle(fluid, gridColumns);
@@ -95,8 +111,12 @@ export default function FluidBlock({
   const cellH = rowHeight + gapV;
   const pxX = (fluid.colStart - 1) * cellW;
   const pxW = (fluid.colEnd - fluid.colStart) * cellW - gapH;
-  const pxY = (fluid.rowStart - 1) * cellH;
-  const pxH = (fluid.rowEnd - fluid.rowStart) * cellH - gapV;
+  const pxY = rows.top(fluid.rowStart);
+  // A block with a height of its own (site/SiteSections.jsx, setsOwnHeight) has
+  // no use for rows: its frame goes around what shows of it.
+  const ownHeight = interactive && setsOwnHeight(block);
+  const [itsHeight, setItsHeight] = useState(0);
+  const pxH = (ownHeight && itsHeight) || rows.top(fluid.rowEnd) - pxY - gapV;
 
   // react-rnd fires onDragStop/onResizeStop on every mouseup, including plain
   // clicks. Only commit when the grid coordinates actually changed — otherwise
@@ -114,22 +134,62 @@ export default function FluidBlock({
   // the selection. Focus the block itself instead (after the browser's own
   // mousedown focus handling has run).
   const itemRef = useRef(null);
+  useLayoutEffect(() => {
+    const el = ownHeight && itemRef.current.querySelector('.site-block');
+    if (!el) return undefined;
+    const measure = () => setItsHeight(heightOf(el));
+    measure();
+    const RO = el.ownerDocument.defaultView?.ResizeObserver || ResizeObserver;
+    const ro = new RO(measure);
+    [el, ...el.children].forEach((n) => ro.observe(n));
+    return () => ro.disconnect();
+  }, [ownHeight, block.content]);
   // Whether the block renders inline-editable text (Image, Spacer, Divider,
   // Code… have none): Enter on the selected block edits it.
   const [hasText, setHasText] = useState(true);
-  const [hasImage, setHasImage] = useState(false);
+  // The picture or video that "Replace …" in the bar is about: the block's only
+  // one in view (of slides, the one showing). Of several cards each is clicked
+  // itself, but the photos of a parallax are behind its words: there it is
+  // the back one.
+  const findMedia = () => {
+    const inView = [...(itemRef.current?.querySelectorAll('[data-editable-media]') || [])]
+      .filter((el) => el.getClientRects().length && !el.closest('[role="group"][aria-hidden="true"]'));
+    return inView.length === 1 || block.type === 'parallax-hero' ? inView[0] : undefined;
+  };
+  const [media, setMedia] = useState(); // "Replace image", "Replace video", "Add image"
   useEffect(() => {
     if (!selected) return;
     setHasText(!!itemRef.current?.querySelector('[contenteditable]'));
-    setHasImage(!!itemRef.current?.querySelector('[data-editable-image-trigger]'));
-  }, [selected, block.content]);
+    setMedia(findMedia()?.dataset.editableMedia);
+  }, [selected, block.content]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What the block can still get, reported by its fields: "+ Add" in the bar.
+  const [adds] = useState(createAdds);
+  useEffect(() => { if (!selected) adds.close(); }, [selected, adds]);
+  const addItem = ({ path, add }) => {
+    const at = getPath(block.content, path)?.length ?? 0;
+    add();
+    // Bring it into view once it is drawn. The keyboard stays on the button, so
+    // the next press adds another one.
+    setTimeout(() => {
+      const el = itemRef.current?.querySelector(`[data-field^="${path}.${at}."]`);
+      const box = el?.getBoundingClientRect();
+      if (!box || (box.top > coveredTop(el) + 48 && box.bottom < visibleBottom(el) - 48)) return;
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: still ? 'instant' : 'smooth' });
+    }, 80);
+  };
+  // A block with nothing in it is as invisible as on the site, except while its
+  // section is pointed at or selected: then its place and name show.
+  const [bare, setBare] = useState(false);
+  useEffect(() => { setBare(isBare(itemRef.current)); }, [block.content, block.style, selected, isEditing]);
   const getTextField = () => itemRef.current?.querySelector('[contenteditable="true"]');
   const editText = () => getTextField()?.focus({ preventScroll: true });
-  const replaceImage = () => itemRef.current?.querySelector('[data-editable-image-trigger]')?.click();
+  const MediaIcon = media === 'Replace video' ? Video : ImageIcon;
   const focusBlock = () => {
     setTimeout(() => {
       if (!itemRef.current) return;
       if (itemRef.current.contains(itemRef.current.ownerDocument.activeElement)) return; // editing text inside
+      if (document.activeElement?.closest('[role="dialog"]')) return; // the click opened a window (Add image)
       itemRef.current.focus({ preventScroll: true });
     }, 0);
   };
@@ -162,18 +222,22 @@ export default function FluidBlock({
     if (!el || !interactive || !onGrow) return;
     const { until, mode } = armRef.current;
     if (Date.now() > until) return;
+    // An FAQ has the height it needs while it is closed; its last row grows by
+    // itself as answers open (fluidGridMetrics).
+    if (block.type === 'accordion' && (mode === 'grow' || el.querySelector('[data-answers-open]'))) return;
+    // A height being tried out isn't its height yet.
+    if (isShareOfScreen(block) && drawnShare(el.querySelector('.site-block')) !== shareOf(block)) return;
     // Natural content height: the bottom of the lowest child (the grid item
     // itself is stretched to its rows, so its own height says nothing).
     const top = el.getBoundingClientRect().top;
-    let needed = 0;
-    for (const child of el.children) {
+    let needed = ownHeight ? heightOf(el.querySelector('.site-block')) : 0;
+    for (const child of ownHeight ? [] : el.children) {
       if (child.classList?.contains('site-editor-chrome')) continue;
       needed = Math.max(needed, child.getBoundingClientRect().bottom - top);
     }
     needed = Math.max(needed, mode === 'grow' ? el.scrollHeight : 0);
     if (needed <= 0) return;
-    const rows = Math.max(1, Math.ceil((needed - 2 + gapV) / (rowHeight + gapV)));
-    const newRowEnd = fluid.rowStart + rows;
+    const newRowEnd = fluid.rowStart + Math.max(1, Math.ceil((needed - 2 + gapV) / (rowHeight + gapV)));
     if (newRowEnd > fluid.rowEnd) onGrow(newRowEnd);
     else if (mode === 'fit' && newRowEnd < fluid.rowEnd && onFit) onFit(newRowEnd);
   };
@@ -186,7 +250,9 @@ export default function FluidBlock({
       autoFitDoneRef.current = true;
       armRef.current = { until: Date.now() + 5000, mode: 'fit' };
     } else if (changed) {
-      armRef.current = { until: Date.now() + 3000, mode: armRef.current.mode === 'fit' && Date.now() < armRef.current.until ? 'fit' : 'grow' };
+      // The rows of a block with a height of its own follow it both ways.
+      const other = ownHeight && ['height', 'heightMode', 'aspect'].some((key) => seen?.[key] !== block.content?.[key]);
+      armRef.current = { until: Date.now() + 3000, mode: other || (armRef.current.mode === 'fit' && Date.now() < armRef.current.until) ? 'fit' : 'grow' };
     } else {
       return;
     }
@@ -194,9 +260,9 @@ export default function FluidBlock({
   }, [block.content]); // eslint-disable-line react-hooks/exhaustive-deps
   // Narrowing a block reflows its content (container queries: fewer cards
   // across, more lines of text), so it gets taller — grow it to fit, like an
-  // edit. Grow only: a width change never shrinks a block's height. In another
-  // view a block can have other columns (`layout`): looking at it there is no
-  // change.
+  // edit. Grow only: a width change never shrinks a block's height, unless that
+  // is its own (a slideshow with a shape). In another view a block can have
+  // other columns (`layout`): looking at it there is no change.
   const cols = `${fluid.colStart}-${fluid.colEnd}`;
   const seenColsRef = useRef({ layout, cols });
   useLayoutEffect(() => {
@@ -204,7 +270,7 @@ export default function FluidBlock({
     if (seen.layout === layout && seen.cols === cols) return;
     seenColsRef.current = { layout, cols };
     if (seen.layout !== layout) return;
-    armRef.current = { until: Date.now() + 3000, mode: 'grow' };
+    armRef.current = { until: Date.now() + 3000, mode: ownHeight ? 'fit' : 'grow' };
     measureRef.current?.();
   }, [layout, cols]);
   useEffect(() => {
@@ -235,13 +301,33 @@ export default function FluidBlock({
     ? { bottom: 6, left: 6, transformOrigin: 'bottom left' }
     : chromeInside ? { top: 6, left: 6, transformOrigin: 'top left' } : { top: -24, left: 0, transformOrigin: 'bottom left' };
 
-  const atLeftEdge = fluid.colStart <= 1;
-  const atRightEdge = fluid.colEnd >= gridColumns + 1;
-  const corner = { width: '9px', height: '9px', background: '#fff', border: '2px solid hsl(var(--editor-block))', borderRadius: '2px', pointerEvents: 'auto', scale: 'var(--ui-scale, 1)' };
-  const edge = 'calc(12px * var(--ui-scale, 1))';
+  // The frame around the block lies a little outside it, with its dots on the
+  // line. A block at the edge of the page has no room there (the page ends):
+  // then they all lie just inside it. `line`: how far outside its middle is.
+  const framed = selected || isEditing || isHovered;
+  const [tight, setTight] = useState(false);
+  useLayoutEffect(() => {
+    if (!framed) return;
+    const { left, right, top } = itemRef.current.getBoundingClientRect();
+    const { clientWidth, scrollTop } = itemRef.current.ownerDocument.documentElement;
+    setTight(Math.min(left, clientWidth - right, top + scrollTop) < 14);
+  }, [framed, pxX, pxY, pxW, layout]);
+  const line = tight ? -7 : 7;
+  const strip = 'calc(12px * var(--ui-scale, 1))'; // along a side, to pull it by; the corners are as wide
+  const onLine = `calc(${-line}px - 6px * var(--ui-scale, 1))`;
+  const corner = { width: strip, height: strip, pointerEvents: 'auto' };
+
+  // The lower edge of a block that is a share of the screen sets that share. (A
+  // slideshow with a shape is as high as its width makes it: nothing to pull.)
+  const pullsShare = ownHeight && layout === 'fluid' && isShareOfScreen(block);
+  const pulledBy = !interactive || !selected || isEditing ? [] : Object.keys(DOTS).filter((side) => !ownHeight || side === 'left' || side === 'right' || (side === 'bottom' && pullsShare));
+  const [share, setShare] = useState(null); // the one it is pulled to
+  const pullRef = useRef(null); // { el, from }: the block on the page, and how high it was
+  const percent = pullsShare && selected && itemRef.current ? percentOfScreen(itemRef.current) : 0;
+  const heights = percent ? SHARES.map((to) => (pullRef.current?.from ?? pxH) + (to - shareOf(block)) * percent) : null;
 
   // Column mode snaps horizontally to whole columns.
-  const resizeGrid = [Math.round(cellW * (columnCells || 1)), Math.round(cellH)];
+  const resizeGrid = [Math.round(cellW * (columnCells || 1)), heights ? 1 : Math.round(cellH)];
 
   // ── Drag ────────────────────────────────────────────────────────────────
   // The block itself follows the pointer (moved with a transform, straight on
@@ -253,7 +339,7 @@ export default function FluidBlock({
   // Pixel position → grid placement, kept inside the grid (same width).
   const placementAt = (d) => {
     const colStart = Math.min(Math.max(1, Math.round(d.x / cellW) + 1), gridColumns + 1 - spanCols);
-    const rowStart = Math.max(1, Math.round(d.y / cellH) + 1);
+    const rowStart = Math.max(1, rows.nearest(d.y));
     return { colStart, colEnd: colStart + spanCols, rowStart, rowEnd: rowStart + spanRows };
   };
   // Over a different section? → { sectionIndex, colStart, rowStart } there.
@@ -268,9 +354,8 @@ export default function FluidBlock({
     if (!grid) return null;
     const r = grid.getBoundingClientRect();
     const cols = Number(grid.dataset.gridColumns) || 24;
-    const step = Number(grid.dataset.rowStep) || cellH;
     const colStart = Math.min(cols + 1 - Math.min(spanCols, cols), Math.max(1, Math.floor(((pt.clientX - r.left) / r.width) * cols) + 1));
-    return { sectionIndex: Number(target.dataset.sectionIndex), colStart, rowStart: Math.max(1, Math.floor((pt.clientY - r.top) / step) + 1) };
+    return { sectionIndex: Number(target.dataset.sectionIndex), colStart, rowStart: Math.max(1, rowsOf(grid).at(pt.clientY - r.top)) };
   };
 
   const updateGuides = ({ colStart, colEnd, rowStart, rowEnd }) => {
@@ -288,7 +373,7 @@ export default function FluidBlock({
     });
     onGuidesChange({
       vertical: [...verticalGuides].map((col) => Math.round((col - 1) * cellW)),
-      horizontal: [...horizontalGuides].map((row) => Math.round((row - 1) * cellH)),
+      horizontal: [...horizontalGuides].map((row) => Math.round(rows.top(row))),
     });
   };
 
@@ -339,22 +424,37 @@ export default function FluidBlock({
   };
 
   // ── Resize ──────────────────────────────────────────────────────────────
-  const handleResizeStart = useCallback(() => {
+  const handleResizeStart = (e, dir) => {
     onSelect();
-    onShowGrid();
-  }, [onSelect, onShowGrid]);
+    if (ownHeight && dir === 'bottom') {
+      pullRef.current = { el: itemRef.current.querySelector('.site-block'), from: pxH };
+    } else onShowGrid();
+  };
 
   const resizedPlacement = (ref, position) => {
     const colStart = Math.min(Math.max(1, Math.round(position.x / cellW) + 1), gridColumns);
     const cols = Math.min(Math.max(1, Math.round((ref.offsetWidth + gapH) / cellW)), gridColumns + 1 - colStart);
-    const rows = Math.max(1, Math.round((ref.offsetHeight + gapV) / cellH));
-    const rowStart = Math.max(1, Math.round(position.y / cellH) + 1);
-    return { colStart, colEnd: colStart + cols, rowStart, rowEnd: rowStart + rows };
+    if (ownHeight) return { colStart, colEnd: colStart + cols, rowStart: fluid.rowStart, rowEnd: fluid.rowEnd };
+    const rowStart = Math.max(1, rows.nearest(position.y));
+    return { colStart, colEnd: colStart + cols, rowStart, rowEnd: Math.max(rowStart + 1, rows.nearest(position.y + ref.offsetHeight + gapV)) };
+  };
+
+  const handleResize = (e, dir, ref, delta, position) => {
+    const pull = pullRef.current;
+    if (!pull) { onLanding?.({ sectionIndex, ...resizedPlacement(ref, position) }); return; }
+    pull.share = shareFor(pull.el, pull.from + delta.height);
+    drawShare(pull.el, pull.share);
+    setShare(pull.share);
   };
 
   const handleResizeStop = (e, dir, ref, delta, position) => {
     endGesture();
-    commitPlacement(resizedPlacement(ref, position));
+    const pull = pullRef.current;
+    if (!pull) { commitPlacement(resizedPlacement(ref, position)); return; }
+    pullRef.current = null;
+    setShare(null);
+    if (pull.share && pull.share !== shareOf(block)) onUpdateContent({ height: pull.share });
+    else drawShare(pull.el, shareOf(block));
   };
 
   // ── Toolbar ─────────────────────────────────────────────────────────────
@@ -401,7 +501,7 @@ export default function FluidBlock({
     const room = row.ownerDocument.documentElement.clientWidth - 8;
     const highest = coveredTop(row) + 8;
     const x = Math.round(Math.min(0, Math.max(8 - left, room - left - at.width)));
-    const y = top >= highest ? 0 : Math.round(Math.max(0, (box.height > 3 * at.height ? Math.min(highest, box.bottom - at.height - 8) : box.bottom + 8) - top));
+    const y = top >= highest ? 0 : Math.round(Math.max(0, (box.height > 3 * at.height ? Math.min(highest, box.bottom - at.height - 8) : box.bottom + 16) - top));
     rowShift.current = { x, y };
     row.style.translate = x || y ? `${x}px ${y}px` : '';
   });
@@ -411,15 +511,25 @@ export default function FluidBlock({
     return <div style={itemStyle}><SiteBlock block={block} /></div>;
   }
 
-  // Outline: selected → solid 2px (actions), hover → thin and faint (a
-  // preview, distinct from "active"), inline text editing → dashed.
-  const outlineStyle = isEditing
-    ? { outline: '2px dashed hsl(var(--editor-block))', outlineOffset: '6px', borderRadius: '2px' }
-    : selected
-      ? { outline: '2px solid hsl(var(--editor-block))', outlineOffset: '6px', borderRadius: '2px' }
-      : isHovered
-        ? { outline: '1px solid hsl(var(--editor-block) / 0.45)', outlineOffset: '6px', borderRadius: '2px' }
-        : { outline: '2px solid transparent', outlineOffset: '6px', borderRadius: '2px' };
+  // Frame: selected → solid 2px (actions), hover → thin and faint (a preview,
+  // distinct from "active"), inline text editing → dashed. The line and the dots
+  // on it are one drawing: as boxes of their own, each is rounded to whole
+  // pixels by itself, and a dot can end up a pixel beside the line.
+  const hovered = !selected && !isEditing;
+  const frame = framed && (
+    <svg
+      className="site-editor-chrome pointer-events-none absolute z-[90] overflow-visible"
+      data-block-frame={isEditing ? 'editing' : selected ? 'selected' : 'hover'}
+      aria-hidden="true"
+      style={{ left: -line, top: -line, width: `calc(100% + ${2 * line}px)`, height: `calc(100% + ${2 * line}px)`, fill: 'none', stroke: 'hsl(var(--editor-block))', strokeWidth: 2 }}
+    >
+      {/* A line of one pixel is sharp half a pixel in. */}
+      <rect width="100%" height="100%" rx="1" {...(hovered ? { x: 0.5, y: 0.5, style: { strokeWidth: 1, strokeOpacity: 0.45 } } : { strokeDasharray: isEditing ? '6 4' : undefined })} />
+      {pulledBy.map((side) => (
+        <rect key={side} data-dot={side} x={DOTS[side][0]} y={DOTS[side][1]} width="8" height="8" rx="1" style={{ fill: '#fff', transform: 'translate(-50%, -50%) scale(var(--ui-scale, 1))', transformBox: 'fill-box', transformOrigin: 'center' }} />
+      ))}
+    </svg>
+  );
 
   const typeLabel = blockTypeLabel(block.type);
   const accessibleName = `${typeLabel} block, row ${fluid.rowStart}, column ${fluid.colStart}`;
@@ -432,7 +542,8 @@ export default function FluidBlock({
       ref={rowRef}
       className="web-editor-actions site-editor-chrome site-editor-ui pointer-events-none absolute left-0 z-[100] flex w-max items-stretch gap-1.5"
       data-compact={compact ? '' : undefined}
-      style={{ bottom: 'calc(100% + 6px)', transformOrigin: 'bottom left', '--tw-ring-color': 'hsl(var(--editor-block))' }}
+      data-block-bar=""
+      style={{ bottom: `calc(100% + ${tight ? 6 : 16}px)`, transformOrigin: 'bottom left', ...barColor('block') }}
       onMouseDown={(e) => { if (!e.target.closest('.fluid-drag-handle')) e.stopPropagation(); }}
     >
       {/* Drag handle: the only part of a selected block that moves it, as
@@ -454,11 +565,17 @@ export default function FluidBlock({
               <PencilLine className="h-3.5 w-3.5" aria-hidden="true" /> {compact ? 'Edit' : 'Edit text'}
             </button>
           )}
-          {hasImage && (
-            <button type="button" onClick={replaceImage} aria-label="Replace image" title="Choose another photo" className={TEXT_BUTTON}>
-              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" /> {compact ? 'Replace' : 'Replace image'}
+          {media && media !== 'Add image' && (
+            <button type="button" onClick={() => findMedia()?.click()} aria-label={media} title="Choose another one, or remove it" className={TEXT_BUTTON}>
+              <MediaIcon className="h-3.5 w-3.5" aria-hidden="true" /> {compact ? media.split(' ')[0] : media}
             </button>
           )}
+          <AddToBlock
+            adds={adds}
+            extras={media === 'Add image' ? [{ label: 'Image', Icon: ImageIcon, onSelect: () => findMedia()?.click() }] : []}
+            onAdd={addItem}
+            compact={compact}
+          />
           {linkField && !compact && (
             <QuickLink
               value={block.content?.[linkField]}
@@ -467,8 +584,8 @@ export default function FluidBlock({
               onOpenChange={setLinkOpen}
             />
           )}
-          {onOpenInspector && (
-            <button type="button" onClick={() => onOpenInspector()} title="Content, design and position" aria-label="Block settings" className={TEXT_BUTTON}>
+          {onSettings && (
+            <button type="button" onClick={onSettings} aria-pressed={settingsOpen} title={settingsOpen ? 'Hide the settings' : 'Content, design and position'} aria-label="Block settings" className={TEXT_BUTTON}>
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" /> Settings
             </button>
           )}
@@ -480,7 +597,7 @@ export default function FluidBlock({
             </>
           )}
           {menu.length > 0 && (
-            <EditorMenu label="More block actions" title="Copy, paste, arrange" items={menu} className={`${ICON_BUTTON} aria-expanded:bg-surface-raised`}>
+            <EditorMenu label="More block actions" title="Copy, paste, arrange" items={menu} className={ICON_BUTTON}>
               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
             </EditorMenu>
           )}
@@ -512,7 +629,7 @@ export default function FluidBlock({
         data-dragging={dragging ? '' : undefined}
         style={{
           ...itemStyle,
-          ...outlineStyle,
+          ...(selected || isEditing ? { boxShadow: 'none' } : {}), // else a ring shows where the keyboard is (index.css)
           // In the phone's own stacking: its buttons and menu over the next block.
           ...(!interactive && selected ? { zIndex: 1000 } : {}),
           ...(dragging ? { zIndex: 900, opacity: 0.85, pointerEvents: 'none', boxShadow: '0 16px 40px rgba(16,20,30,0.28)' } : {}),
@@ -551,6 +668,8 @@ export default function FluidBlock({
           onUpdateContent={onUpdateContent}
           onEditingStart={startEditing}
           onEditingEnd={endEditing}
+          adds={adds}
+          selected={selected}
           onAddNestedBlock={block.type === 'grid' && onAddNestedBlock ? (colIndex) => onAddNestedBlock(colIndex, 'text') : undefined}
         >
           <EditorErrorBoundary compact resetKey={block.content}>
@@ -558,7 +677,13 @@ export default function FluidBlock({
           </EditorErrorBoundary>
         </SiteEditProvider>
 
+        {interactive && bare && (sectionActive || selected || isHovered) && !isEditing && (
+          <span className="site-editor-chrome pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden rounded border border-dashed text-[12px] font-semibold" style={{ borderColor: 'hsl(var(--editor-block) / .6)', background: 'hsl(0 0% 100% / .7)', color: 'hsl(var(--editor-block-text))' }} data-bare-block="">
+            {block.type === 'spacer' || block.type === 'divider' ? typeLabel : `Empty ${typeLabel.toLowerCase()}`}
+          </span>
+        )}
         {/* Flow mode has no overlay layer — chrome lives on the block itself. */}
+        {!interactive && frame}
         {!interactive && controls}
         {!interactive && hoverLabel}
       </div>
@@ -570,6 +695,7 @@ export default function FluidBlock({
           position={{ x: pxX, y: pxY }}
           size={{ width: pxW, height: pxH }}
           resizeGrid={resizeGrid}
+          {...(heights ? { snap: { y: heights }, maxHeight: heights[heights.length - 1] } : {})}
           // No `bounds`: react-rnd only computes them when the parent passes
           // `instanceof HTMLElement` — false for elements inside the canvas
           // iframe (different realm), which left the bounds at 0 and blocks
@@ -579,35 +705,24 @@ export default function FluidBlock({
           onDrag={handleDrag}
           onDragStop={handleDragStop}
           onResizeStart={handleResizeStart}
-          onResize={(e, dir, ref, delta, position) => onLanding?.({ sectionIndex, ...resizedPlacement(ref, position) })}
+          onResize={handleResize}
           onResizeStop={handleResizeStop}
-          enableResizing={(selected && !isEditing) && {
-            top: true, right: true, bottom: true, left: true,
-            topLeft: true, topRight: true, bottomLeft: true, bottomRight: true,
+          enableResizing={Object.fromEntries(pulledBy.map((side) => [side, true]))}
+          resizeHandleClasses={{
+            top: 'fluid-resize-t', right: 'fluid-resize-r', bottom: 'fluid-resize-b', left: 'fluid-resize-l',
+            topLeft: 'fluid-resize-tl', topRight: 'fluid-resize-tr', bottomLeft: 'fluid-resize-bl', bottomRight: 'fluid-resize-br',
           }}
-          resizeHandleClasses={{ right: 'fluid-resize-r', bottom: 'fluid-resize-b', bottomRight: 'fluid-resize-br' }}
-          // Eight visible handles (Squarespace comparison P1-6): the edge
-          // handles are full-length strips (easy to grab); a square marks the
-          // middle of each, like the corners.
-          resizeHandleComponent={Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, (
-            <span
-              aria-hidden="true"
-              data-edge-handle={side}
-              style={{ ...corner, position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', pointerEvents: 'none' }}
-            />
-          )]))}
-          // Handles sit just outside the block, except at the canvas edges:
-          // the canvas clips horizontal overflow (B16), which cut a full-width
-          // block's side handle in half and hid its corner handles entirely.
+          // What is seen is the frame with its dots; these are the places to
+          // pull it by, below the dots. A side's is as long as the side.
           resizeHandleStyles={{
-            top:    { height: edge, top: '-6px', cursor: 'ns-resize', pointerEvents: 'auto', background: 'transparent' },
-            bottom: { height: edge, bottom: '-6px', cursor: 'ns-resize', pointerEvents: 'auto', background: 'transparent' },
-            left:   { width: edge, left: atLeftEdge ? '0px' : '-6px', cursor: 'ew-resize', pointerEvents: 'auto', background: 'transparent' },
-            right:  { width: edge, right: atRightEdge ? '0px' : '-6px', cursor: 'ew-resize', pointerEvents: 'auto', background: 'transparent' },
-            topLeft:    { ...corner, top: '-11px', left: atLeftEdge ? '1px' : '-11px', cursor: 'nwse-resize' },
-            topRight:   { ...corner, top: '-11px', right: atRightEdge ? '1px' : '-11px', cursor: 'nesw-resize' },
-            bottomLeft: { ...corner, bottom: '-11px', left: atLeftEdge ? '1px' : '-11px', cursor: 'nesw-resize' },
-            bottomRight:{ ...corner, bottom: '-11px', right: atRightEdge ? '1px' : '-11px', cursor: 'nwse-resize' },
+            top:    { height: strip, top: onLine, cursor: 'ns-resize', pointerEvents: 'auto' },
+            bottom: { height: strip, bottom: onLine, cursor: 'ns-resize', pointerEvents: 'auto' },
+            left:   { width: strip, left: onLine, cursor: 'ew-resize', pointerEvents: 'auto' },
+            right:  { width: strip, right: onLine, cursor: 'ew-resize', pointerEvents: 'auto' },
+            topLeft:    { ...corner, top: onLine, left: onLine, cursor: 'nwse-resize' },
+            topRight:   { ...corner, top: onLine, right: onLine, cursor: 'nesw-resize' },
+            bottomLeft: { ...corner, bottom: onLine, left: onLine, cursor: 'nesw-resize' },
+            bottomRight:{ ...corner, bottom: onLine, right: onLine, cursor: 'nwse-resize' },
           }}
           style={{
             // The selected block's layer (toolbar, menus, link popover) sits
@@ -639,14 +754,36 @@ export default function FluidBlock({
               focusBlock();
             }}
           />
+          {share && (
+            <span
+              className="site-editor-chrome site-editor-ui pointer-events-none absolute bottom-4 left-1/2 z-[100] inline-flex h-7 -translate-x-1/2 items-center whitespace-nowrap rounded-[4px] bg-white px-2.5 text-[12px] font-semibold tabular-nums text-text-base shadow-[0_2px_8px_rgba(16,20,30,0.18)]"
+              style={{ transformOrigin: 'bottom center' }}
+              data-share=""
+            >
+              {shareName(share)}
+            </span>
+          )}
           {/* The controls and the hover chip live in this overlay layer (above
               resize handles and content) so nothing covers them. */}
+          {frame}
           {controls}
           {hoverLabel}
         </Rnd>
       )}
     </>
   );
+}
+
+/** Nothing to see in it: no word (or field for one), no picture, line, or color of its own. */
+function isBare(el) {
+  if (!el) return false;
+  const inside = [...el.children].filter((n) => !n.classList.contains('site-editor-chrome'));
+  if (inside.some((n) => n.textContent.trim() || n.querySelector('img, svg, video, audio, iframe, hr, input, [contenteditable], [data-demo-image], [data-demo-video]'))) return false;
+  const view = el.ownerDocument.defaultView;
+  return !inside.flatMap((n) => [n, ...n.querySelectorAll('*')]).some((n) => {
+    const { backgroundColor, backgroundImage } = view.getComputedStyle(n);
+    return backgroundImage !== 'none' || !/^rgba\(.*, 0\)$|^transparent$/.test(backgroundColor);
+  });
 }
 
 /**
@@ -669,7 +806,7 @@ function QuickLink({ value, onChange, open, onOpenChange }) {
   const apply = (href) => { onChange(String(href).trim()); onOpenChange(false); };
   return (
     <div className="relative" ref={boxRef}>
-      <button type="button" onClick={() => onOpenChange(!open)} className={`${TEXT_BUTTON} aria-expanded:bg-surface-raised`} aria-haspopup="dialog" aria-expanded={open} aria-label="Block link" title={value ? `Link: ${value}` : 'Add a link'}>
+      <button type="button" onClick={() => onOpenChange(!open)} className={TEXT_BUTTON} aria-haspopup="dialog" aria-expanded={open} aria-label="Block link" title={value ? `Link: ${value}` : 'Add a link'}>
         <Link2 className="h-3.5 w-3.5" aria-hidden="true" /> Link
       </button>
       {open && (
