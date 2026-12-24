@@ -105,8 +105,8 @@ A directory JWT can NEVER authorize Hub routes (different cookie name +
   (authoritative) and in `Members.jsx` (`STATUS_OPTIONS`/`ROLE_OPTIONS`) for
   menu rendering — keep them in sync.
 - Saint sessions are NOT Hub sessions: `api.js` only attempts Hub token
-  refresh when `isAuthenticated` is true, so a saint's 401 doesn't clobber
-  Hub auth state.
+  refresh when `isAuthenticated` is true, or for the Hub's own `/auth/me`
+  while it opens, so a saint's 401 doesn't clobber Hub auth state.
 - `serializeMember` relies on `account` being included in queries for
   `hasAccount` — every member `include` carries `account: { select: { id } }`.
 - The 2024 PDF import (`pdf-2024-final` batch): 811 rows, name/phone/district

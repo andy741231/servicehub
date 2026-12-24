@@ -60,7 +60,9 @@ export const verifyDirectoryAccess = async (req, res, next) => {
         clearDirectorySession(res);
         return res.status(401).json({ error: 'Your directory session has ended. Please sign in again.' });
       }
-      throw err;
+      // Not the session's fault: the database is away, say. (Thrown here, nobody
+      // would catch it, and the whole server would end.)
+      return next(err);
     }
   }
   // No directory cookie — fall back to a Hub session (staff/admin context).

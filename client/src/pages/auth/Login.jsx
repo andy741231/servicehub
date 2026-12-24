@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { LogIn, Lock, User } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
@@ -28,9 +28,16 @@ export default function Login() {
   const user = useAuthStore((state) => state.user);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
+  const unreachable = useAuthStore((state) => state.unreachable);
+  const checkAuth = useAuthStore((state) => state.checkAuth);
   const navigate = useNavigate();
 
-  if (isLoading) return <LoadingScreen label="Signing in" />;
+  // Someone who is already signed in goes right on.
+  useEffect(() => {
+    if (isLoading) checkAuth();
+  }, [isLoading, checkAuth]);
+
+  if (isLoading) return <LoadingScreen label="Signing in" unreachable={unreachable} onRetry={checkAuth} />;
   if (isAuthenticated) return <Navigate to={getPostLoginPath(user)} replace />;
 
   const handleSubmit = async (e) => {

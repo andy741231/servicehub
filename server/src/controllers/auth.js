@@ -1,11 +1,16 @@
 import bcrypt from 'bcrypt';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import prisma from '../db/client.js';
 
-const generateTokens = (userId, rememberMe = false) => {
+const fingerprint = (refreshToken) => crypto.createHash('sha256').update(refreshToken).digest('base64url');
+
+// `replaces`: the refresh token whose place the new one takes, if any.
+const generateTokens = (userId, rememberMe = false, replaces = null) => {
   const token = jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: '15m' });
   const refreshTokenExpiry = rememberMe ? '7d' : '1d';
-  const refreshToken = jwt.sign({ id: userId }, process.env.JWT_REFRESH_SECRET, { expiresIn: refreshTokenExpiry });
+  const claims = replaces ? { id: userId, replaces: fingerprint(replaces) } : { id: userId };
+  const refreshToken = jwt.sign(claims, process.env.JWT_REFRESH_SECRET, { expiresIn: refreshTokenExpiry });
   return { token, refreshToken, refreshTokenExpiry };
 };
 
@@ -69,36 +74,54 @@ export const logout = async (req, res) => {
   }
 };
 
+// Each refresh token is renewed once, and the new one takes its place. The old one can
+// still come again: two tabs asked at the same moment, or the answer got lost on the
+// way. For a minute that is no reason to make someone sign in again.
+const STILL_GOOD_SECONDS = 60;
+const justReplaced = (refreshToken, current) => {
+  const { replaces, iat } = jwt.decode(current || '') || {};
+  return replaces === fingerprint(refreshToken) && Date.now() / 1000 - iat < STILL_GOOD_SECONDS;
+};
+
 export const refresh = async (req, res) => {
+  const refreshToken = req.cookies.refreshToken;
+  if (!refreshToken) return res.status(401).json({ error: 'Refresh token required' });
+
+  let decoded = null;
   try {
-    const refreshToken = req.cookies.refreshToken;
-    if (!refreshToken) return res.status(401).json({ error: 'Refresh token required' });
+    decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+  } catch { /* it ran out, or isn't one of ours */ }
+  if (!decoded?.id) return res.status(403).json({ error: 'Invalid or expired refresh token' });
 
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-    const user = await prisma.user.findUnique({ where: { id: decoded.id } });
+  try {
+    // Determine if this was a "remember me" session by how long the token was made to last
+    const rememberMe = decoded.exp - decoded.iat > 2 * 24 * 60 * 60;
 
-    if (!user || !user.isActive || user.refreshToken !== refreshToken) {
-      return res.status(403).json({ error: 'Invalid refresh token' });
+    const renewed = generateTokens(decoded.id, rememberMe, refreshToken);
+    // In one step: of two at the same moment only the first one takes the place.
+    const { count } = await prisma.user.updateMany({
+      where: { id: decoded.id, isActive: true, refreshToken },
+      data: { refreshToken: renewed.refreshToken },
+    });
+    if (!count) {
+      const user = await prisma.user.findUnique({ where: { id: decoded.id } });
+      if (!user?.isActive || !justReplaced(refreshToken, user.refreshToken)) {
+        return res.status(403).json({ error: 'Invalid refresh token' });
+      }
+      renewed.refreshToken = user.refreshToken;
     }
-
-    // Determine if this was a "remember me" session by checking the original token's expiry
-    const originalExpiry = decoded.exp * 1000; // Convert to milliseconds
-    const now = Date.now();
-    const daysUntilExpiry = (originalExpiry - now) / (1000 * 60 * 60 * 24);
-    const rememberMe = daysUntilExpiry > 2; // If more than 2 days left, it was a remember me session
-
-    const { token, refreshToken: newRefreshToken, refreshTokenExpiry } = generateTokens(user.id, rememberMe);
-    await prisma.user.update({ where: { id: user.id }, data: { refreshToken: newRefreshToken } });
 
     // Calculate refresh token maxAge in milliseconds
     const refreshMaxAge = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
 
-    res.cookie('token', token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 15 * 60 * 1000 });
-    res.cookie('refreshToken', newRefreshToken, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: refreshMaxAge });
+    res.cookie('token', renewed.token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 15 * 60 * 1000 });
+    res.cookie('refreshToken', renewed.refreshToken, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: refreshMaxAge });
     // The new sign-in is only in the cookies, out of reach of scripts in the page.
     res.json({ message: 'Signed in' });
   } catch (error) {
-    res.status(403).json({ error: 'Invalid or expired refresh token' });
+    // The server's own fault, not the sign-in's: the page asks again.
+    console.error('Refresh error:', error);
+    res.status(500).json({ error: 'Server error' });
   }
 };
 

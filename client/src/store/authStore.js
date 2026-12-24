@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import api from '../utils/api';
+import whoIsSignedIn from '../utils/whoIsSignedIn';
 import useThemeStore from './themeStore';
 import useDirectoryStore from '../pages/directory/store/directoryStore';
 
@@ -31,25 +32,24 @@ const persistedState = loadPersistedState();
 const useAuthStore = create((set, get) => ({
   user: null,
   isAuthenticated: false,
-  isLoading: true,
+  isLoading: true, // until the server has said who is signed in
+  unreachable: false, // it couldn't be asked: the loading screen says so
   wasLoggedIn: persistedState.wasLoggedIn || false,
   showLoggedOutMessage: persistedState.showLoggedOutMessage || false,
-  
+
+  // Only the server's own word signs someone out, not a server that is away.
   checkAuth: async () => {
-    try {
-      const res = await api.get('/auth/me');
-      set({ user: res.data.user, isAuthenticated: true, isLoading: false, wasLoggedIn: true, showLoggedOutMessage: false });
+    set({ unreachable: false });
+    const answer = await whoIsSignedIn('/auth/me', 'user');
+    if (answer === undefined) {
+      set({ unreachable: true });
+    } else if (answer) {
+      set({ user: answer.user, isAuthenticated: true, isLoading: false, wasLoggedIn: true, showLoggedOutMessage: false });
       savePersistedState(get());
       // Apply the user's saved theme preference (per-user, from DB).
-      useThemeStore.getState().applyUserTheme(res.data.user.preferences);
-    } catch (error) {
-      const currentState = get();
-      set({ 
-        user: null, 
-        isAuthenticated: false, 
-        isLoading: false, 
-        showLoggedOutMessage: currentState.wasLoggedIn 
-      });
+      useThemeStore.getState().applyUserTheme(answer.user.preferences);
+    } else {
+      set({ user: null, isAuthenticated: false, isLoading: false, showLoggedOutMessage: get().wasLoggedIn || get().showLoggedOutMessage });
       savePersistedState(get());
     }
   },
@@ -71,7 +71,9 @@ const useAuthStore = create((set, get) => ({
     // A Hub user may also hold a directory session — clear both so stale
     // role/district data never leaks into the next sign-in.
     useDirectoryStore.getState().logout();
-    set({ user: null, isAuthenticated: false, wasLoggedIn: true, showLoggedOutMessage: true });
+    // wasLoggedIn: false, so that opening the Hub again doesn't renew the sign-in
+    // (utils/api.js), also when the server couldn't be told.
+    set({ user: null, isAuthenticated: false, wasLoggedIn: false, showLoggedOutMessage: true });
     savePersistedState(get());
   },
 

@@ -35,6 +35,7 @@ globalThis.hubTestDb = {
     findFirst: async ({ where }) => rows(users, where)[0] ?? null,
     findMany: async () => users,
     update: async ({ where, data }) => Object.assign(one(users, where), data),
+    updateMany: async ({ where, data }) => ({ count: rows(users, where).map((row) => Object.assign(row, data)).length }),
   },
   userRole: { findMany: async ({ where }) => rows(userRoles, where) },
   appPermission: {

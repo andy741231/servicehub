@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import api from '../../../utils/api';
+import whoIsSignedIn from '../../../utils/whoIsSignedIn';
 
 // Directory session state is separate from the Hub authStore: saints sign in
 // with their own cookie and never get a Hub session. `session` is
@@ -7,16 +8,15 @@ import api from '../../../utils/api';
 const useDirectoryStore = create((set, get) => ({
   // ── Saint-facing session ──
   session: undefined,
+  unreachable: false, // the server couldn't be asked: the loading screen says so
 
+  // Only the server's own word signs someone out, as in the Hub authStore.
   checkSession: async () => {
-    try {
-      const res = await api.get('/directory/auth/me');
-      set({ session: res.data });
-      return res.data;
-    } catch {
-      set({ session: null });
-      return null;
-    }
+    set({ unreachable: false });
+    const session = await whoIsSignedIn('/directory/auth/me', 'member');
+    // Asking can take a while: who signed in meanwhile stays signed in.
+    if (get().session === undefined) set({ session, unreachable: session === undefined });
+    return get().session;
   },
 
   setSession: (session) => set({ session }),
